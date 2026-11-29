@@ -86,7 +86,7 @@
       if (!r.ok) { return r.json().catch(function () { return {}; }).then(function (d) { throw new Error(d.error || 'Autopilot failed (' + r.status + ')'); }); }
       return r.json();
     }).then(function (data) {
-      if (data) { render(data); els.results.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      if (data) { render(data); els.results.scrollIntoView({ behavior: 'smooth', block: 'start' }); if (window.HFEngagement) { HFEngagement.trackAI(); HFEngagement.microSurvey(); } }
     }).catch(function (e) {
       if (window.toast) toast(e.message || 'Something went wrong. Please try again.', { type: 'error', duration: 4500 });
     }).finally(function () { setLoading(false); });

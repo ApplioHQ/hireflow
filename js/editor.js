@@ -4026,6 +4026,7 @@ let _cloudTimer = null;
 function save() {
   resume.updatedAt = Date.now();
   localStorage.setItem('hf_resume', JSON.stringify(resume));
+  try { localStorage.setItem('hf_resume_edit_ts', String(Date.now())); } catch (_) {}
   _syncActiveToList();
   _setSaveStatus('● Unsaved changes', 'var(--warning)');
   clearTimeout(_cloudTimer);
@@ -4237,6 +4238,7 @@ async function ai(endpoint, body) {
     throw new Error(data.error || `Request failed (${r.status})`);
   }
   const data = await r.json();
+  if (window.HFEngagement) HFEngagement.trackAI();
   // Sync the consumed free-trial count and let the user know how many remain.
   if (data && data._trial && CURRENT_USER) {
     CURRENT_USER.aiTrials = CURRENT_USER.aiTrials || {};

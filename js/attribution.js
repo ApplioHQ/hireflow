@@ -84,8 +84,7 @@
     document.body.appendChild(bd);
     // Backdrop click dismisses everything (counts as declining, safe default: no email).
     bd.addEventListener('click', function (e) { if (e.target === bd) { done(); close(); } });
-    // If attribution was already captured on the signup form, skip straight to the nudge opt-in.
-    showStep2();
+    showStep1();
   }
 
   function showStep1() {

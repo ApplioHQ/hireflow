@@ -2467,3 +2467,15 @@ html.light-mode {
 .light-mode .flow-btn:hover { color: #fff; }
 .light-mode .flow-btn:hover .flow-label { color: #fff; }
 .flow-btn:disabled { opacity: .5; pointer-events: none; }
+.flow-btn-filled {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+}
+.flow-btn-filled .flow-label { color: var(--on-accent); }
+.flow-btn-filled .flow-circle { background: #fff; }
+.flow-btn-filled:hover { border-color: transparent; color: var(--accent); }
+.flow-btn-filled:hover .flow-label { color: var(--accent); }
+.flow-btn-filled:hover .flow-circle { background: #fff; }
+.light-mode .flow-btn-filled:hover { color: var(--accent); }
+.light-mode .flow-btn-filled:hover .flow-label { color: var(--accent); }

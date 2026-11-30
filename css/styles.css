@@ -2417,27 +2417,29 @@ html.light-mode {
   gap: 6px;
   transition: transform 800ms cubic-bezier(0.23,1,0.32,1), color 800ms cubic-bezier(0.23,1,0.32,1);
 }
-.flow-btn .flow-arrow-left {
-  position: absolute;
-  left: 16px;
-  z-index: 2;
-  opacity: 0;
-  transform: translateX(-200%);
-  transition: transform 800ms cubic-bezier(0.23,1,0.32,1), opacity 800ms cubic-bezier(0.23,1,0.32,1);
-}
+.flow-btn .flow-arrow-left,
 .flow-btn .flow-arrow-right {
   position: absolute;
-  right: 16px;
   z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  transition: transform 800ms cubic-bezier(0.23,1,0.32,1), opacity 800ms cubic-bezier(0.23,1,0.32,1);
+}
+.flow-btn .flow-arrow-left {
+  left: 16px;
+  opacity: 0;
+  transform: translateX(-200%);
+}
+.flow-btn .flow-arrow-right {
+  right: 16px;
   opacity: 1;
   transform: translateX(0);
-  transition: transform 800ms cubic-bezier(0.23,1,0.32,1), opacity 800ms cubic-bezier(0.23,1,0.32,1);
 }
 .flow-btn .flow-circle {
   position: absolute;
   z-index: 1;
-  width: 4px;
-  height: 4px;
+  width: 0;
+  height: 0;
   border-radius: 50%;
   background: var(--text);
   left: 50%;
@@ -2447,11 +2449,9 @@ html.light-mode {
 }
 .flow-btn:hover {
   border-color: transparent;
-  border-radius: 12px;
   color: var(--bg-0);
 }
 .flow-btn:hover .flow-label {
-  transform: translateX(6px);
   color: var(--bg-0);
 }
 .flow-btn:hover .flow-arrow-left {
@@ -2463,8 +2463,8 @@ html.light-mode {
   transform: translateX(200%);
 }
 .flow-btn:hover .flow-circle {
-  width: 220px;
-  height: 220px;
+  width: 400px;
+  height: 400px;
 }
 .light-mode .flow-btn .flow-circle { background: var(--text); }
 .light-mode .flow-btn:hover { color: #fff; }

@@ -415,7 +415,9 @@ html:has(body.app-body) { overflow: hidden; }
   margin-left: 0;
   transition: max-width .45s cubic-bezier(.2,.8,.2,1), opacity .3s ease, margin-left .4s cubic-bezier(.2,.8,.2,1);
 }
-.exp-act > span.kbd-hint { max-width: none !important; opacity: 1 !important; margin-left: 4px; overflow: visible; }
+.exp-act > span.kbd-hint { margin-left: 0; }
+.exp-act:hover > span.kbd-hint,
+.exp-act:focus-visible > span.kbd-hint { max-width: 80px; opacity: 1; margin-left: 4px; }
 .exp-act:hover > span:not(.ico):not(.kbd-hint),
 .exp-act:focus-visible > span:not(.ico):not(.kbd-hint) { max-width: 160px; opacity: 1; margin-left: 6px; }
 @media (prefers-reduced-motion: reduce) {

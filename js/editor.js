@@ -273,7 +273,8 @@ function hydrate() {
   document.getElementById('btn-save').innerHTML = `${ICON('check')} <span>Save</span><span class="kbd-hint">${_mod}S</span>`;
   document.getElementById('btn-export').innerHTML = `${ICON('arrowRight')} <span>Preview &amp; Export</span>`;
   document.getElementById('copilot-label').innerHTML = `${ICON('sparkle')} <span>Smart writing copilot</span>`;
-  document.getElementById('rp-export').innerHTML = `${ICON('download')} <span>Export PDF</span>`;
+  document.getElementById('rp-export').innerHTML = `<span class="flow-arrow-left"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M5 12l6-6"/><path d="M5 12l6 6"/></svg></span><span class="flow-label">${ICON('download')} Export PDF</span><span class="flow-circle"></span><span class="flow-arrow-right"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M19 12l-6-6"/><path d="M19 12l-6 6"/></svg></span>`;
+  document.getElementById('rp-preview').innerHTML = `<span class="flow-arrow-left"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M5 12l6-6"/><path d="M5 12l6 6"/></svg></span><span class="flow-label">Full Preview</span><span class="flow-circle"></span><span class="flow-arrow-right"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M19 12l-6-6"/><path d="M19 12l-6 6"/></svg></span>`;
   document.getElementById('rp-history').innerHTML = `${ICON('clock')} <span>Version History</span>`;
   document.getElementById('modal-import-title').innerHTML = `${ICON('upload','ico ico-lg')} <span class="icon-label-sm">Import Your Resume</span>`;
   document.getElementById('modal-version-title').innerHTML = `${ICON('clock','ico ico-lg')} <span class="icon-label-sm">Version History</span>`;
@@ -2238,22 +2239,16 @@ function renderATS() {
     <div class="section-card ai-card ai-card-emerald">
       ${_aiHead('emerald', 'check', 'ATS Check', 'Scan for parse errors and missing keywords before a recruiter does', 'aiATS()', 'Run scan', 'btn-success')}
       <div class="ai-card-body">
-        <div class="ats-split">
-          <div class="ats-input">
-            <div class="ats-console">
-              <div class="ats-console-head">
-                <span class="ats-console-dots"><i></i><i></i><i></i></span>
-                <span class="ats-console-title">Paste the job description</span>
-                <button type="button" class="ats-paste-btn" onclick="_atsPaste()">${ICON('doc','ico ico-sm')} Paste</button>
-                <span id="ats-wc" class="ats-wc"></span>
-              </div>
-              <textarea id="ats-jd" rows="9"
-                placeholder="Paste the full job description here: title, responsibilities, and requirements. We'll keyword-match it against your resume and score ATS compatibility."
-                oninput="document.getElementById('ats-wc').textContent=_jdWordCount(this.value);_runJDRedFlags(this.value)"></textarea>
-            </div>
-            <div id="jd-redflags-result"></div>
+        <div class="ats-single">
+          <textarea id="ats-jd" class="ats-ta" rows="6"
+            placeholder="Paste the full job description here: title, responsibilities, and requirements."
+            oninput="document.getElementById('ats-wc').textContent=_jdWordCount(this.value);_runJDRedFlags(this.value)"></textarea>
+          <div class="ats-ta-bar">
+            <button type="button" class="ats-paste-btn" onclick="_atsPaste()">${ICON('doc','ico ico-sm')} Paste from clipboard</button>
+            <span id="ats-wc" class="ats-wc"></span>
           </div>
-          <div class="ats-output" id="ats-result">${_atsEmptyState()}</div>
+          <div id="jd-redflags-result"></div>
+          <div id="ats-result">${_atsEmptyState()}</div>
         </div>
         ${navRow('tailor','analysis')}
       </div>
@@ -2366,8 +2361,8 @@ function _atsEmptyState() {
       <div><b>${title}</b><span>${sub}</span></div>
     </div>`;
   return `
-    <div class="an-pre">
-      <p class="an-pre-lead">Paste a job posting and Applio scores how well your resume clears the applicant-tracking systems most companies screen with, plus the exact fixes to raise it.</p>
+    <div class="ats-empty">
+      <div class="ats-empty-label">What you get</div>
       <div class="an-pre-grid">
         ${tile('check', 'Keyword match', 'What the posting asks for vs yours')}
         ${tile('doc', 'Parse check', 'Formatting that trips up the ATS')}

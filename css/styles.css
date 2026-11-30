@@ -1028,6 +1028,17 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 .ats-stat-num { font-size: 21px; font-weight: 900; color: #34d399; line-height: 1; }
 .ats-stat-lbl { font-size: 11px; color: var(--muted); line-height: 1.35; }
 
+/* ATS single-column layout */
+.ats-single { display: flex; flex-direction: column; gap: 10px; }
+.ats-ta { width: 100%; box-sizing: border-box; min-height: 120px; padding: 12px 14px; background: var(--bg-1); border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--text); font-size: 13px; line-height: 1.6; resize: vertical; font-family: inherit; transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
+.ats-ta:focus { outline: none; border-color: rgba(16,185,129,.5); box-shadow: 0 0 0 3px rgba(16,185,129,.12); }
+.ats-ta-bar { display: flex; align-items: center; gap: 10px; }
+.ats-paste-btn { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: var(--muted); background: var(--bg-2); border: 1px solid var(--border); padding: 6px 12px; border-radius: 8px; cursor: pointer; transition: border-color .15s, color .15s; }
+.ats-paste-btn:hover { border-color: rgba(16,185,129,.5); color: var(--text); }
+.ats-wc { font-size: 11px; color: var(--muted); margin-left: auto; }
+.ats-empty { border-top: 1px solid var(--border); padding-top: 14px; margin-top: 4px; }
+.ats-empty-label { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 10px; }
+/* Legacy ats-console kept for tailor panel which still uses it */
 .ats-console { border: 1px solid var(--border); border-radius: 13px; overflow: hidden; background: var(--bg-1); box-shadow: inset 0 1px 0 rgba(255,255,255,.03); }
 .ats-console-head { display: flex; align-items: center; gap: 10px; padding: 9px 13px; background: var(--bg-2); border-bottom: 1px solid var(--border); flex-wrap: nowrap; }
 .ats-console-dots { display: inline-flex; gap: 5px; }
@@ -1036,9 +1047,6 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 .ats-console-dots i:nth-child(2) { background: #f59e0baa; }
 .ats-console-dots i:nth-child(3) { background: #22c55eaa; }
 .ats-console-title { font-size: 12.5px; font-weight: 700; color: var(--text); white-space: nowrap; }
-.ats-paste-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: var(--success-text); background: var(--success-soft); border: 1px solid var(--success-line); padding: 5px 11px; border-radius: 8px; cursor: pointer; transition: background .15s; }
-.ats-paste-btn:hover { background: rgba(16,185,129,.22); }
-.ats-wc { font-size: 11px; color: var(--muted); min-width: 54px; text-align: right; }
 .ats-console textarea { width: 100%; border: 0 !important; background: transparent !important; border-radius: 0 !important; resize: vertical; font-size: 13px; line-height: 1.65; padding: 14px 14px 16px; color: var(--text); }
 .ats-console textarea:focus { outline: none; box-shadow: none !important; }
 .ats-console:focus-within { border-color: rgba(16,185,129,.5); box-shadow: 0 0 0 3px rgba(16,185,129,.12); }
@@ -2379,3 +2387,83 @@ html.light-mode {
 .vd-skill-add { background:rgba(34,197,94,.12); color:#22c55e; }
 .vd-skill-del { background:rgba(239,68,68,.12); color:#ef4444; text-decoration:line-through; }
 .vd-empty { text-align:center; padding:24px; color:var(--muted); font-size:13px; }
+
+/* ── FlowButton: animated pill button with arrow + circle expand ── */
+.flow-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  padding: 12px 20px;
+  width: 100%;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  background: transparent;
+  border: 1.5px solid var(--border);
+  border-radius: 100px;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 600ms cubic-bezier(0.23,1,0.32,1), border-radius 600ms cubic-bezier(0.23,1,0.32,1), color 600ms cubic-bezier(0.23,1,0.32,1), transform 600ms cubic-bezier(0.23,1,0.32,1);
+}
+.flow-btn:active { transform: scale(0.95); }
+.flow-btn .flow-label {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: transform 800ms cubic-bezier(0.23,1,0.32,1), color 800ms cubic-bezier(0.23,1,0.32,1);
+}
+.flow-btn .flow-arrow-left {
+  position: absolute;
+  left: -25%;
+  z-index: 2;
+  opacity: 0;
+  transition: left 800ms cubic-bezier(0.23,1,0.32,1), opacity 800ms cubic-bezier(0.23,1,0.32,1);
+}
+.flow-btn .flow-arrow-right {
+  position: absolute;
+  right: 16px;
+  z-index: 2;
+  transition: right 800ms cubic-bezier(0.23,1,0.32,1), opacity 800ms cubic-bezier(0.23,1,0.32,1);
+}
+.flow-btn .flow-circle {
+  position: absolute;
+  z-index: 1;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--text);
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  transition: width 800ms cubic-bezier(0.23,1,0.32,1), height 800ms cubic-bezier(0.23,1,0.32,1);
+}
+.flow-btn:hover {
+  border-color: transparent;
+  border-radius: 12px;
+  color: var(--bg-0);
+}
+.flow-btn:hover .flow-label {
+  transform: translateX(6px);
+  color: var(--bg-0);
+}
+.flow-btn:hover .flow-arrow-left {
+  left: 16px;
+  opacity: 1;
+}
+.flow-btn:hover .flow-arrow-right {
+  right: -25%;
+  opacity: 0;
+}
+.flow-btn:hover .flow-circle {
+  width: 220px;
+  height: 220px;
+}
+.light-mode .flow-btn .flow-circle { background: var(--text); }
+.light-mode .flow-btn:hover { color: #fff; }
+.light-mode .flow-btn:hover .flow-label { color: #fff; }
+.flow-btn:disabled { opacity: .5; pointer-events: none; }

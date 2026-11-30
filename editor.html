@@ -140,7 +140,7 @@
     <div class="preview-panel">
       <div id="copilot-rail"></div>
       <h4>Live Preview</h4>
-      <button class="btn btn-secondary btn-block btn-sm" style="margin-bottom:10px;" onclick="openFullPreview()">Full preview</button>
+      <button class="flow-btn" style="margin-bottom:10px; padding:9px 16px; font-size:13px;" onclick="openFullPreview()" id="rp-preview"></button>
       <div class="preview-controls">
         <button class="preview-btn" onclick="setMiniZoom(-0.15)" title="Zoom out">−</button>
         <button class="preview-btn" id="mini-zoom-label" onclick="setMiniZoom('fit')" title="Reset zoom">Fit</button>
@@ -150,7 +150,7 @@
       <div class="preview-mini" id="preview"></div>
       <div id="resume-health"></div>
       <div style="margin-top:14px; display:flex; flex-direction:column; gap:6px;">
-        <button class="btn btn-secondary btn-block btn-sm" onclick="location.href='export'" id="rp-export"></button>
+        <button class="flow-btn" onclick="location.href='export'" id="rp-export"></button>
         <button class="btn btn-ghost btn-block btn-sm" onclick="openModal('version')" id="rp-history"></button>
       </div>
     </div>

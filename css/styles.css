@@ -2419,16 +2419,19 @@ html.light-mode {
 }
 .flow-btn .flow-arrow-left {
   position: absolute;
-  left: -25%;
+  left: 16px;
   z-index: 2;
   opacity: 0;
-  transition: left 800ms cubic-bezier(0.23,1,0.32,1), opacity 800ms cubic-bezier(0.23,1,0.32,1);
+  transform: translateX(-200%);
+  transition: transform 800ms cubic-bezier(0.23,1,0.32,1), opacity 800ms cubic-bezier(0.23,1,0.32,1);
 }
 .flow-btn .flow-arrow-right {
   position: absolute;
   right: 16px;
   z-index: 2;
-  transition: right 800ms cubic-bezier(0.23,1,0.32,1), opacity 800ms cubic-bezier(0.23,1,0.32,1);
+  opacity: 1;
+  transform: translateX(0);
+  transition: transform 800ms cubic-bezier(0.23,1,0.32,1), opacity 800ms cubic-bezier(0.23,1,0.32,1);
 }
 .flow-btn .flow-circle {
   position: absolute;
@@ -2452,12 +2455,12 @@ html.light-mode {
   color: var(--bg-0);
 }
 .flow-btn:hover .flow-arrow-left {
-  left: 16px;
   opacity: 1;
+  transform: translateX(0);
 }
 .flow-btn:hover .flow-arrow-right {
-  right: -25%;
   opacity: 0;
+  transform: translateX(200%);
 }
 .flow-btn:hover .flow-circle {
   width: 220px;

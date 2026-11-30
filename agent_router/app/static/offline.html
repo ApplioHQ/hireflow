@@ -24,6 +24,24 @@
   <p>Start it from the agent-router folder, then try again:</p>
   <code>npm run app</code>
   <button type="button" onclick="location.reload()">Try again</button>
+  <p id="status" style="font-size:13px;margin-top:12px;"></p>
 </main>
+<script>
+(function() {
+  var status = document.getElementById("status");
+  var tries = 0;
+  function check() {
+    tries++;
+    status.textContent = "Reconnecting" + ".".repeat((tries % 3) + 1);
+    fetch("/api/state").then(function(r) {
+      if (r.ok) location.reload();
+      else setTimeout(check, 3000);
+    }).catch(function() {
+      setTimeout(check, 3000);
+    });
+  }
+  setTimeout(check, 3000);
+})();
+</script>
 </body>
 </html>

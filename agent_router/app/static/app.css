@@ -408,7 +408,7 @@ h4.agent-heading { font-size: 13px; color: var(--muted); }
 .agent-pick button .badge svg { width: 10px; height: 10px; }
 .agent-pick button .badge img { width: 14px; height: 14px; border-radius: 3px; }
 
-.composer-note { flex: 1; font-size: 11px; color: var(--faint); min-width: 0; }
+.composer-note { flex: 1; font-size: 11px; color: var(--faint); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ghost { border: 0; background: none; font-size: 13px; color: var(--muted); padding: 6px 8px; border-radius: 8px; }
 .ghost:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .send {

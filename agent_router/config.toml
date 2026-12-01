@@ -15,7 +15,7 @@ auto_commit = true
 agent = "hermes"
 coders = ["chatgpt", "claude"]
 # After a coder finishes, Hermes writes a short update for you.
-report = true
+report = false
 # Hermes also names each new chat in a few words (set namer = "" to keep quick names only).
 namer = "hermes"
 # Hermes always works in a throwaway copy of the project, so it can read everything but never change

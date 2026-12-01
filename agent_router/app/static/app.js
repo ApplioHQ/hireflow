@@ -944,12 +944,12 @@ function renderComposer() {
   }
   const input = $("#input");
   const busy = chat && isBusy(pid, cid);
-  input.disabled = Boolean(busy) || !p;
+  input.disabled = !p;
   input.placeholder = busy ? "Working. You can send another message when it finishes." : chat ? "Reply..." : "Ask anything or describe a change...";
-  $("#attach-btn").disabled = input.disabled;
+  $("#attach-btn").disabled = !p;
   $("#composer-note").textContent = !p ? "" : pickedAgent === "hermes_only" ? "Hermes answers directly, no delegation" : pickedAgent === "auto" ? "Hermes picks the best coder for this prompt" : pickedAgent ? `Goes straight to ${nameOf(pickedAgent)}` : `Hermes answers, or hands code to ${nameOf(defaultCoder(p))}`;
   const uploading = attachments.some((a) => a.uploading);
-  $("#send-btn").disabled = input.disabled || uploading;
+  $("#send-btn").disabled = Boolean(busy) || !p || uploading;
   if (uploading) $("#composer-note").textContent = "Uploading attachments...";
 }
 

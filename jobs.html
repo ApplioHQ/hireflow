@@ -137,6 +137,15 @@
 <script>
 const TOKEN = localStorage.getItem('hf_token');
 if (!TOKEN) location.href = 'login';
+function _track(name) {
+  if (!TOKEN) return;
+  fetch(window.HIREFLOW_CONFIG.API_URL + '/track', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN },
+    body: JSON.stringify({ name }),
+  }).catch(() => {});
+}
+_track('job_tracker_open');
 let jobs = (function () {
   try { const j = JSON.parse(localStorage.getItem('hf_jobs') || '[]'); return Array.isArray(j) ? j : []; }
   catch { return []; }  // corrupt storage must not white-screen the tracker
@@ -195,6 +204,7 @@ function saveJob(){
     jobs.unshift(addedJob);
   }
   _save();
+  _track('job_tracker_save');
   ['j-title','j-company','j-location','j-notes','j-jd'].forEach(id=>document.getElementById(id).value='');
   editingId = null;
   toggleForm(); render();

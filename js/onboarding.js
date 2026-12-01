@@ -348,6 +348,13 @@
     saveToProfile();
     sendAnswers();
     try { localStorage.setItem('hf_onboarded', '1'); } catch (e) {}
+    if (API && TOKEN) {
+      fetch(API + '/track', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN },
+        body: JSON.stringify({ name: 'onboarding_complete' })
+      }).catch(function () {});
+    }
     if (overlay) { overlay.style.transition = 'opacity .2s'; overlay.style.opacity = '0'; setTimeout(function () { if (overlay) overlay.remove(); }, 210); }
     document.documentElement.style.overflow = '';
     if (typeof goSection === 'function') { try { goSection('personal'); } catch (e) {} }

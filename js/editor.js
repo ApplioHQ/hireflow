@@ -4063,6 +4063,7 @@ async function saveResume(silent) {
     } catch (_) {}
   }
   _setSaveStatus('✓ Saved', 'var(--success)');
+  track('version_save');
   // Open version history (button save) so users can restore versions. A keyboard
   // save (⌘S) stays quiet so it doesn't yank focus into a modal mid-edit.
   if (!silent) openModal('version');

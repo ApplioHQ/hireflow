@@ -447,8 +447,12 @@ function renderMarketingDashboard(menu) {
     <div class="mkt-recent"><h3>Recent posts</h3>${recent}</div></div>`;
 }
 
+let _fetchingMkt = false;
 async function fetchMarketingStatus() {
-  try { marketingStatus = await api("/api/marketing/status"); } catch {}
+  if (_fetchingMkt) return;
+  _fetchingMkt = true;
+  try { marketingStatus = await api("/api/marketing/status", {}); } catch {}
+  _fetchingMkt = false;
   renderHead();
 }
 
@@ -480,7 +484,7 @@ document.addEventListener("click", async (e) => {
   }
   if (e.target.id === "mkt-toggle-btn") {
     e.target.disabled = true;
-    try { const r = await api("/api/marketing/toggle"); marketingStatus.enabled = r.enabled; renderHead(); }
+    try { const r = await api("/api/marketing/toggle", {}); marketingStatus.enabled = r.enabled; renderHead(); }
     catch (err) { toast(err.message); }
     return;
   }

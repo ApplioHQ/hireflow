@@ -27,6 +27,9 @@ let attachments = [];  // {id, name, size, path, url, uploading, error}
 const MAX_FILE = 25 * 1024 * 1024;
 const IMAGE = /\.(png|jpe?g|gif|webp)$/i;
 try { collapsed = JSON.parse(localStorage.getItem("collapsed") || "{}"); } catch { collapsed = {}; }
+let appMode = "agents";
+try { appMode = localStorage.getItem("appMode") || "agents"; } catch {}
+let marketingStatus = null;
 
 // ---- helpers ----
 
@@ -76,6 +79,7 @@ function project(pid) {
 
 function currentProject() {
   const { pid } = route();
+  if (!pid && appMode === "marketing") return project("__marketing__") || null;
   return project(pid) || state.projects[0] || null;
 }
 
@@ -339,7 +343,10 @@ function renderSidebar() {
     </div>`).join("")}</div>` : "";
   const active = pid || state.projects[0]?.id;
   const multiBar = multiSelectMode ? `<div class="multi-bar"><button type="button" class="btn small bad-text" id="delete-selected">Delete selected (${selectedChats.size})</button><button type="button" class="btn small" id="cancel-multi">Cancel</button></div>` : "";
-  nav.innerHTML = strip + pinnedHtml + multiBar + state.projects.map((p) => {
+  const filteredProjects = appMode === "marketing"
+    ? state.projects.filter((p) => p.id === "__marketing__")
+    : state.projects.filter((p) => p.id !== "__marketing__");
+  nav.innerHTML = strip + pinnedHtml + multiBar + filteredProjects.map((p) => {
     const open = !collapsed[p.id];
     let lastGroup = "";
     const chats = open ? p.chats.slice(0, 40).map((c) => {
@@ -380,6 +387,10 @@ function renderHead() {
   const p = project(pid);
   const menu = `<button type="button" class="icon-btn menu-btn" id="menu-btn" aria-label="Chats">
     <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>`;
+  if (appMode === "marketing" && !chat) {
+    renderMarketingDashboard(menu);
+    return;
+  }
   if (!chat || !p) {
     const cp = currentProject();
     $("#head").innerHTML = `${menu}<div class="head-title"><h1>New chat${cp ? " in " + esc(cp.name) : ""}</h1>
@@ -409,6 +420,71 @@ function renderHead() {
       <button type="button" class="bad-text" data-action="delete">Delete</button>
     </div>`;
 }
+
+function renderMarketingDashboard(menu) {
+  const ms = marketingStatus;
+  if (!ms) {
+    $("#head").innerHTML = `${menu}<div class="head-title"><h1>Marketing</h1><div class="head-meta">Loading...</div></div>`;
+    fetchMarketingStatus();
+    return;
+  }
+  const channelLabels = { linkedin: "LinkedIn", substack: "Substack", indiehackers: "Indie Hackers" };
+  const cards = (ms.channels || []).map((ch) => {
+    const next = ms.next_tasks.find((t) => t.channel === ch);
+    const nextTime = next ? new Date(next.time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "none";
+    return `<div class="mkt-card"><h3>${esc(channelLabels[ch] || ch)}</h3>
+      <div class="mkt-next">Next: ${esc(nextTime)}</div>
+      <button type="button" class="btn small" data-mkt-trigger="${esc(ch)}">Post now</button></div>`;
+  }).join("");
+  const recent = (ms.recent_posts || []).slice(0, 5).map((p) =>
+    `<div class="mkt-recent-item">${esc(p.summary)} - ${esc(p.status)} - ${esc(new Date(p.time).toLocaleDateString())}</div>`
+  ).join("") || `<div class="mkt-recent-item">No posts yet</div>`;
+  $("#head").innerHTML = `${menu}<div class="mkt-dashboard">
+    <h2>Content Marketing</h2>
+    <div class="mkt-toggle"><span>${ms.enabled ? "Scheduler running" : "Scheduler paused"}</span>
+      <button type="button" class="btn small" id="mkt-toggle-btn">${ms.enabled ? "Pause" : "Resume"}</button></div>
+    <div class="mkt-channels">${cards}</div>
+    <div class="mkt-recent"><h3>Recent posts</h3>${recent}</div></div>`;
+}
+
+async function fetchMarketingStatus() {
+  try { marketingStatus = await api("/api/marketing/status"); } catch {}
+  renderHead();
+}
+
+// mode-switch handler
+document.addEventListener("change", (e) => {
+  if (e.target.id === "mode-switch") {
+    appMode = e.target.value;
+    try { localStorage.setItem("appMode", appMode); } catch {}
+    marketingStatus = null;
+    location.hash = "";
+    chat = null;
+    renderSidebar();
+    renderHead();
+    renderComposer();
+  }
+});
+
+// marketing dashboard actions
+document.addEventListener("click", async (e) => {
+  const trigger = e.target.closest("[data-mkt-trigger]");
+  if (trigger) {
+    const channel = trigger.dataset.mktTrigger;
+    trigger.disabled = true;
+    trigger.textContent = "Posting...";
+    try { await api("/api/marketing/trigger", { channel }); toast(`${channel} post triggered`); }
+    catch (err) { toast(err.message); }
+    setTimeout(fetchMarketingStatus, 2000);
+    return;
+  }
+  if (e.target.id === "mkt-toggle-btn") {
+    e.target.disabled = true;
+    try { const r = await api("/api/marketing/toggle"); marketingStatus.enabled = r.enabled; renderHead(); }
+    catch (err) { toast(err.message); }
+    return;
+  }
+});
 
 // ---- messages ----
 
@@ -945,7 +1021,7 @@ function renderComposer() {
   const input = $("#input");
   const busy = chat && isBusy(pid, cid);
   input.disabled = !p;
-  input.placeholder = busy ? "Working. You can send another message when it finishes." : chat ? "Reply..." : "Ask anything or describe a change...";
+  input.placeholder = busy ? "Working. You can send another message when it finishes." : appMode === "marketing" && !chat ? "Override next post topic..." : chat ? "Reply..." : "Ask anything or describe a change...";
   $("#attach-btn").disabled = !p;
   $("#composer-note").textContent = !p ? "" : pickedAgent === "hermes_only" ? "Hermes answers directly, no delegation" : pickedAgent === "auto" ? "Hermes picks the best coder for this prompt" : pickedAgent ? `Goes straight to ${nameOf(pickedAgent)}` : `Hermes answers, or hands code to ${nameOf(defaultCoder(p))}`;
   const uploading = attachments.some((a) => a.uploading);
@@ -1156,6 +1232,8 @@ async function refresh(force = false) {
     if (key !== lastStateKey || force) {
       lastStateKey = key;
       renderSidebar();
+      const modeEl = $("#mode-switch");
+      if (modeEl && modeEl.value !== appMode) modeEl.value = appMode;
       renderHead();
     }
     renderMessages(force);
@@ -1333,7 +1411,12 @@ function requestNotifPermission() {
 document.addEventListener("click", async (e) => {
   const el = e.target.closest("button, .tip");
   if (!el || (el.type === "submit" && el.closest("form"))) return;
-  if (el.id === "new-chat") { go(currentProject()?.id || ""); $("#input").focus(); return; }
+  if (el.id === "new-chat") {
+    const pid = appMode === "marketing" ? "__marketing__" : (currentProject()?.id || "");
+    go(pid);
+    $("#input").focus();
+    return;
+  }
   if (el.id === "menu-btn") { $(".app").classList.add("nav-open"); return; }
   if (el.id === "head-more") { const m = $("#head-menu"); if (m) m.hidden = !m.hidden; return; }
   if (el.id === "panel-close") { $("#panel").hidden = true; return; }

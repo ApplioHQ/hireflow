@@ -356,12 +356,37 @@ class Handler(BaseHTTPRequestHandler):
                 return {"ok": False, "code": 124, "stdout": "", "stderr": "timed out after 30s"}
             except Exception as exc:
                 return {"ok": False, "code": 1, "stdout": "", "stderr": str(exc)}
+        if path == "/api/marketing/status":
+            sched = getattr(eng, "marketing_scheduler", None)
+            if not sched:
+                return {"enabled": False, "error": "Marketing mode not configured"}
+            return sched.status()
+        if path == "/api/marketing/trigger":
+            sched = getattr(eng, "marketing_scheduler", None)
+            if not sched:
+                raise ApiError(400, "Marketing mode not configured")
+            channel = str(b.get("channel", ""))
+            if not channel:
+                raise ApiError(400, "channel is required")
+            sched.trigger_now(channel, topic=b.get("topic") or None)
+            return {"ok": True, "channel": channel}
+        if path == "/api/marketing/toggle":
+            sched = getattr(eng, "marketing_scheduler", None)
+            if not sched:
+                raise ApiError(400, "Marketing mode not configured")
+            sched.enabled = not sched.enabled
+            return {"enabled": sched.enabled}
         raise ApiError(404, "not found")
 
 
 def make_server(cfg, port=PORT, store=None):
     eng = engine.Engine(cfg, store)
     eng.ensure_defaults()
+    marketing_cfg = cfg.get("marketing", {})
+    if marketing_cfg.get("enabled"):
+        from marketing.scheduler import MarketingScheduler
+        eng.marketing_scheduler = MarketingScheduler(eng, marketing_cfg)
+        eng.marketing_scheduler.start()
     stale = eng.store.home / "uploads"
     for folder in stale.glob("*") if stale.exists() else []:  # attachments that were never sent
         if time.time() - folder.stat().st_mtime > 86400:

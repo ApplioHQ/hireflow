@@ -1,0 +1,211 @@
+"""Marketing scheduler -- runs content generation on a daily schedule."""
+import logging
+import threading
+from datetime import datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from .history import PostHistory
+
+log = logging.getLogger(__name__)
+
+MARKETING_PROJECT_ID = "__marketing__"
+
+MARKETING_PROMPT = """You are Hermes, running in marketing mode for Applio.
+
+{brain}
+
+---
+TASK: Write a {channel_label} for Applio.
+CHANNEL: {channel}
+PREVIOUS POSTS ON THIS CHANNEL (avoid repeating these):
+{previous}
+
+{topic_line}
+Write the content now. Make it original and genuinely useful. Do NOT repeat themes from previous posts.
+
+When you're done, output the final content inside a block like this:
+---POST---
+(your content here)
+---END---
+
+{delegate_instructions}"""
+
+DELEGATE_DRAFT = "This is a DRAFT for manual posting. Just write the content -- no delegation needed."
+
+DELEGATE_AUTO = """After writing the content, delegate to {coder} to post it.
+DELEGATE: {coder}
+REVIEW: no
+BRIEF:
+## Goal
+Post this exact content to {channel}.
+## Content
+(paste the content from above)
+## Constraints
+Post exactly as written. Do not edit or summarize."""
+
+
+class MarketingScheduler(threading.Thread):
+    def __init__(self, engine, config):
+        super().__init__(daemon=True, name="marketing-scheduler")
+        self.engine = engine
+        self.config = config
+        self.tz = ZoneInfo(config.get("timezone", "America/Chicago"))
+        self.coder = config.get("coder", "chatgpt")
+        self.stopped = threading.Event()
+        self.enabled = config.get("enabled", True)
+        self._brain_cache = None
+
+        workspace = self._workspace()
+        self.history = PostHistory(workspace / "post_history.json")
+        self._ensure_brain(workspace)
+
+    def _workspace(self):
+        return self.engine.store.home / "marketing"
+
+    def _ensure_brain(self, workspace):
+        brain_name = self.config.get("brain", "MARKETING_BRAIN.md")
+        brain_path = workspace / brain_name
+        if not brain_path.exists():
+            template = Path(__file__).parent / "brain_template.md"
+            workspace.mkdir(parents=True, exist_ok=True)
+            if template.exists():
+                brain_path.write_text(template.read_text())
+            else:
+                brain_path.write_text("# Marketing Brain\n\nAdd your brand guidelines here.\n")
+        return brain_path
+
+    def brain(self):
+        if self._brain_cache is None:
+            brain_name = self.config.get("brain", "MARKETING_BRAIN.md")
+            brain_path = self._workspace() / brain_name
+            try:
+                self._brain_cache = brain_path.read_text()
+            except OSError:
+                self._brain_cache = "(no brain doc found)"
+        return self._brain_cache
+
+    def reload_brain(self):
+        self._brain_cache = None
+
+    def _schedules(self):
+        sched = self.config.get("schedule", {})
+        tasks = []
+        for channel, cfg in sched.items():
+            for time_str in cfg.get("times", []):
+                h, m = map(int, time_str.split(":"))
+                tasks.append({"channel": channel, "hour": h, "minute": m,
+                              "auto_post": cfg.get("auto_post", False)})
+        return tasks
+
+    def _next_task(self):
+        now = datetime.now(self.tz)
+        best = None
+        best_dt = None
+        for task in self._schedules():
+            candidate = now.replace(hour=task["hour"], minute=task["minute"], second=0, microsecond=0)
+            if candidate <= now:
+                candidate += timedelta(days=1)
+            if best_dt is None or candidate < best_dt:
+                best_dt = candidate
+                best = task
+        if best:
+            best["time"] = best_dt
+        return best
+
+    def next_tasks(self, limit=5):
+        now = datetime.now(self.tz)
+        upcoming = []
+        for task in self._schedules():
+            candidate = now.replace(hour=task["hour"], minute=task["minute"], second=0, microsecond=0)
+            if candidate <= now:
+                candidate += timedelta(days=1)
+            upcoming.append({**task, "time": candidate.isoformat()})
+        upcoming.sort(key=lambda t: t["time"])
+        return upcoming[:limit]
+
+    def run(self):
+        log.info("Marketing scheduler started (tz=%s)", self.tz)
+        while not self.stopped.is_set():
+            if not self.enabled:
+                self.stopped.wait(60)
+                continue
+            task = self._next_task()
+            if not task:
+                self.stopped.wait(300)
+                continue
+            wait = (task["time"] - datetime.now(self.tz)).total_seconds()
+            if wait > 0:
+                log.info("Next marketing task: %s at %s (in %.0fs)", task["channel"], task["time"], wait)
+                self.stopped.wait(min(wait, 300))
+                if self.stopped.is_set():
+                    break
+                if wait > 300:
+                    continue
+            if not self.stopped.is_set() and self.enabled:
+                self._execute(task["channel"], task.get("auto_post", False))
+
+    def _execute(self, channel, auto_post=False, topic=None):
+        try:
+            self._ensure_project()
+            self.reload_brain()
+            previous = self.history.recent(channel, limit=5)
+            prev_text = "\n".join(f"- {p['summary']}" for p in previous) or "(none yet)"
+
+            channel_labels = {"linkedin": "LinkedIn post", "substack": "Substack blog article",
+                              "indiehackers": "Indie Hackers post"}
+            label = channel_labels.get(channel, f"{channel} post")
+
+            if auto_post:
+                delegate = DELEGATE_AUTO.format(coder=self.coder, channel=channel)
+            else:
+                delegate = DELEGATE_DRAFT
+
+            topic_line = f"TOPIC OVERRIDE: Focus on this topic: {topic}" if topic else ""
+
+            prompt = MARKETING_PROMPT.format(
+                brain=self.brain(), channel=channel, channel_label=label,
+                previous=prev_text, topic_line=topic_line, delegate_instructions=delegate)
+
+            cid = self.engine.new_chat(MARKETING_PROJECT_ID, prompt, agent="hermes_only")
+            summary = f"{label}: {topic or 'scheduled post'}"
+            self.history.add(channel, cid, summary, status="posted" if auto_post else "drafted")
+            log.info("Marketing post created: %s -> chat %s", channel, cid)
+        except Exception:
+            log.exception("Marketing scheduler failed for %s", channel)
+
+    def _ensure_project(self):
+        try:
+            self.engine.store.project(MARKETING_PROJECT_ID)
+        except Exception:
+            workspace = self._workspace()
+            workspace.mkdir(parents=True, exist_ok=True)
+            self.engine.store.add_project(str(workspace), project_name="Marketing",
+                                          coders=[self.coder], check="")
+            with self.engine.store.lock:
+                projects = self.engine.store.projects()
+                for p in projects:
+                    if p["path"] == str(workspace):
+                        p["id"] = MARKETING_PROJECT_ID
+                        break
+                self.engine.store.save_projects(projects)
+
+    def trigger_now(self, channel, topic=None):
+        auto_post = False
+        for task in self._schedules():
+            if task["channel"] == channel:
+                auto_post = task.get("auto_post", False)
+                break
+        threading.Thread(target=self._execute, args=(channel, auto_post, topic), daemon=True).start()
+
+    def stop(self):
+        self.stopped.set()
+
+    def status(self):
+        return {
+            "enabled": self.enabled,
+            "timezone": str(self.tz),
+            "next_tasks": self.next_tasks(),
+            "recent_posts": self.history.recent(limit=10),
+            "channels": list(self.config.get("schedule", {}).keys()),
+        }

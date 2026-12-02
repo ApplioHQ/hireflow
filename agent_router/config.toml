@@ -67,3 +67,23 @@ format = "stream-json"
 # Model selection: Codex uses -m flag.
 model_flag = ["-m", "{model}"]
 models = ["o3", "gpt-4.1", "codex-mini"]
+
+# ---- Marketing mode ----
+# Hermes drafts content for each channel on a schedule; coders post where APIs exist.
+[marketing]
+enabled = true
+brain = "MARKETING_BRAIN.md"
+timezone = "America/Chicago"
+coder = "chatgpt"
+
+[marketing.schedule.linkedin]
+times = ["11:00", "20:00"]
+auto_post = false
+
+[marketing.schedule.substack]
+times = ["09:00"]
+auto_post = false
+
+[marketing.schedule.indiehackers]
+times = ["14:00"]
+auto_post = false

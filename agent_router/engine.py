@@ -794,10 +794,14 @@ class Engine:
             for c in chats:
                 c["status"] = self.status(p["id"], c["id"])
             projects.append({**p, "exists": Path(p["path"]).is_dir(), "chats": chats})
-        return {"projects": projects, "agents": list(self.cfg["agents"]), "coders": self.coders,
-                "orchestrator": self.orchestrator, "running": [list(k) for k in self.running()],
-                "unavailable": {a: r for a, (until, r) in self.unavailable.items() if until > time.time()},
-                "models": self.models_info()}
+        result = {"projects": projects, "agents": list(self.cfg["agents"]), "coders": self.coders,
+                  "orchestrator": self.orchestrator, "running": [list(k) for k in self.running()],
+                  "unavailable": {a: r for a, (until, r) in self.unavailable.items() if until > time.time()},
+                  "models": self.models_info()}
+        sched = getattr(self, "marketing_scheduler", None)
+        if sched:
+            result["marketing"] = sched.status()
+        return result
 
     # ---- actions ----
 

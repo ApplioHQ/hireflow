@@ -1151,6 +1151,17 @@ html.light-mode .bm-track { background: rgba(0,0,0,.08); }
 }
 .mob-overlay.open { display: block; }
 
+/* When anonymous sign-in/sign-up buttons are present, hide non-essential editor
+   controls at any width so the auth CTAs have room and don't wrap. */
+.topbar-right:has(#anon-signup-btn) #focus-toggle,
+.topbar-right:has(#anon-signup-btn) #cmdk-trigger,
+.topbar-right:has(#anon-signup-btn) #btn-import,
+.topbar-right:has(#anon-signup-btn) #health-badge,
+.topbar-right:has(#anon-signup-btn) #save-status,
+.topbar-right:has(#anon-signup-btn) #btn-save { display: none !important; }
+.topbar-right:has(#anon-signup-btn) #anon-signup-btn,
+.topbar-right:has(#anon-signup-btn) #anon-signin-btn { white-space: nowrap; }
+
 @media (max-width: 900px) {
   /* Let the page scroll normally on mobile instead of locking to viewport height */
   html:has(body.app-body) { overflow: auto; }

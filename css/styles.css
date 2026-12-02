@@ -1814,6 +1814,14 @@ html.light-mode .bm-track { background: rgba(0,0,0,.08); }
 .dashboard-mode .sidebar .sidebar-item[data-section="dashboard"] .s-check,
 .dashboard-mode .sidebar .sidebar-item[data-section="dashboard"] .s-dot { display: none; }
 .dashboard-mode .main-area { padding: 36px 48px; }
+body:has(.dashboard-mode) #focus-toggle,
+body:has(.dashboard-mode) #cmdk-trigger,
+body:has(.dashboard-mode) #btn-import,
+body:has(.dashboard-mode) #save-status,
+body:has(.dashboard-mode) #health-badge,
+body:has(.dashboard-mode) #btn-save,
+body:has(.dashboard-mode) .topbar-tabs,
+body:has(.dashboard-mode) #btn-export { display: none !important; }
 /* Prevent the slim-sidebar hover-expand from showing hidden editing items. */
 .dashboard-mode.app-slim .sidebar:hover { width: 76px; box-shadow: none; }
 .dashboard-mode.app-slim .sidebar:hover .sidebar-section,

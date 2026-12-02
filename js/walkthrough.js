@@ -1,32 +1,70 @@
-/* walkthrough.js, interactive guided tour of the editor. Runs ONCE after onboarding
-   (or on first editor visit for already-onboarded users), spotlighting real UI elements
-   with anchored tooltips so users learn where the tools are. Self-contained. */
+/* walkthrough.js -- guided tour of the resume builder (10 desktop / 5 mobile steps).
+   Runs once after onboarding, or on first editor visit for already-onboarded users.
+   Self-contained IIFE. */
 (function () {
   'use strict';
   var FLAG = 'hf_walkthrough_done';
 
+  function scrollSidebarTo(sel) {
+    return function () {
+      var el = document.querySelector(sel);
+      if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    };
+  }
+
   var STEPS_DESKTOP = [
-    { find: function () { return document.querySelector('.app-dock'); }, place: 'top',
-      title: 'Your tool dock', body: 'Everything lives here -- Resume Builder, Interview Prep, Cover Letter, Salary Insights, and more. Hover any icon to see its name.' },
     { find: function () { return document.querySelector('.sidebar'); }, place: 'right',
-      title: 'Build your resume here', body: 'Add each section of your resume on the left. It saves and previews as you go.' },
+      title: 'Your resume sections',
+      body: 'Build your resume step by step on the left. Sections with a purple dot still need content.' },
+    { find: function () { return document.querySelector('.sidebar-item[data-section="template"]'); }, place: 'right',
+      title: 'Pick a template',
+      body: 'Start with a professional template. Switch anytime -- your content carries over.' },
+    { find: function () { return document.querySelector('.sidebar-item[data-section="personal"]'); }, place: 'right',
+      title: 'Start with your info',
+      body: 'Add your name, email, phone, and links. This is the first thing recruiters see.' },
+    { find: function () { return document.querySelector('.sidebar-item[data-section="quickfix"]'); }, place: 'right',
+      before: scrollSidebarTo('.sidebar-item[data-section="quickfix"]'),
+      title: 'Quick Fixes',
+      body: 'Instant checks for formatting, missing sections, and resume best practices. Fix issues in one click.' },
     { find: function () { return document.querySelector('.sidebar-item[data-section="tailor"]'); }, place: 'right',
-      title: 'Tailor to any job', body: 'Paste a job description and AI rewrites your bullets to match. Hit "I applied" to save it to your tracker.' },
+      before: scrollSidebarTo('.sidebar-item[data-section="tailor"]'),
+      title: 'Tailor to any job',
+      body: 'Paste a job description and AI rewrites your bullets to match. The single most impactful thing you can do.' },
     { find: function () { return document.querySelector('.sidebar-item[data-section="ats"]'); }, place: 'right',
-      title: 'ATS score + keyword heatmap', body: 'See how your resume scores against ATS filters, with matched and missing keywords highlighted right on your preview.' },
+      before: scrollSidebarTo('.sidebar-item[data-section="ats"]'),
+      title: 'ATS score + keywords',
+      body: 'See how your resume scores against applicant tracking systems, with a keyword heatmap on your preview.' },
+    { find: function () { return document.querySelector('.sidebar-item[data-section="analysis"]'); }, place: 'right',
+      before: scrollSidebarTo('.sidebar-item[data-section="analysis"]'),
+      title: 'AI Analysis + more',
+      body: 'Get a deep AI critique, age-proof your language, optimize for LinkedIn, or run a 6-second recruiter scan.' },
+    { find: function () { return document.getElementById('copilot-rail') || document.querySelector('.rh-card'); }, place: 'left',
+      title: 'Your resume copilot',
+      body: 'Tracks your resume health score and suggests the best next action. Updates as you build.' },
+    { find: function () { return document.getElementById('preview'); }, place: 'left',
+      title: 'Live preview',
+      body: 'Your resume renders in real time as you type. Zoom in or open full-page mode anytime.' },
     { find: function () { return document.getElementById('btn-export'); }, place: 'bottom',
-      title: 'Export when ready', body: 'Download a clean, ATS-safe PDF in one click.' }
+      title: 'Export when ready',
+      body: 'Download an ATS-safe PDF in one click, or open Version History to compare past drafts.' }
   ];
 
   var STEPS_MOBILE = [
     { find: function () { return document.querySelector('.app-dock'); }, place: 'top',
-      title: 'Your tool dock', body: 'All your tools are here -- Resume Builder, Interview Prep, Cover Letter, and more. Swipe sideways to see them all.' },
+      title: 'Your tool dock',
+      body: 'All your career tools live here. Swipe to see them all.' },
     { find: function () { return document.getElementById('mob-menu-btn'); }, place: 'top',
-      title: 'Build your resume', body: 'Tap Sections to add each part of your resume, plus ATS Check, Tailor, and more.' },
+      title: 'Build your resume',
+      body: 'Tap Sections to open the sidebar. Build each part from Personal Info through Skills.' },
+    { find: function () { return document.getElementById('mob-menu-btn'); }, place: 'top',
+      title: 'AI tools inside',
+      body: 'The sidebar also has Tailor, ATS Check, Quick Fixes, and AI Analysis -- scroll down past your sections.' },
     { find: function () { return document.getElementById('mob-preview-btn'); }, place: 'top',
-      title: 'Preview anytime', body: 'See exactly how your resume looks as you build it.' },
+      title: 'Preview anytime',
+      body: 'See exactly how your resume looks as you build. Updates in real time.' },
     { find: function () { return document.querySelector('a.mobile-nav-btn[href="export"]'); }, place: 'top',
-      title: 'Export a PDF', body: 'When you are ready, download a clean, recruiter-ready PDF here.' }
+      title: 'Export a PDF',
+      body: 'Download a clean, ATS-safe PDF when you are ready.' }
   ];
 
   function isVisible(el) {
@@ -46,9 +84,7 @@
       + '#wt-tip h4{font-size:15px;font-weight:800;margin:0 0 6px;}'
       + '#wt-tip p{font-size:13px;line-height:1.55;color:var(--muted,#9aa3c7);margin:0 0 14px;}'
       + '.wt-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;}'
-      + '.wt-dots{display:flex;gap:5px;}'
-      + '.wt-dot{width:6px;height:6px;border-radius:50%;background:var(--border,#2a2f55);}'
-      + '.wt-dot.on{background:var(--accent,#6d4dfc);}'
+      + '.wt-counter{font-size:11.5px;color:var(--muted,#9aa3c7);font-weight:600;white-space:nowrap;}'
       + '.wt-btns{display:flex;gap:8px;}'
       + '.wt-btn{border:0;border-radius:9px;font-size:13px;font-weight:700;padding:8px 16px;cursor:pointer;background:var(--accent,#6d4dfc);color:#fff;}'
       + '.wt-skip{background:none;color:var(--muted,#9aa3c7);font-size:12.5px;font-weight:600;border:0;cursor:pointer;padding:8px 6px;}'
@@ -67,15 +103,12 @@
 
   function onKey(e) { if (e.key === 'Escape') done(); else if (e.key === 'Enter' || e.key === 'ArrowRight') next(); }
 
-  function dots() {
-    return '<div class="wt-dots">' + steps.map(function (_, n) { return '<span class="wt-dot' + (n === i ? ' on' : '') + '"></span>'; }).join('') + '</div>';
-  }
-
   function renderTip() {
     var s = steps[i];
     var last = i === steps.length - 1;
     tip.innerHTML = '<h4>' + s.title + '</h4><p>' + s.body + '</p>'
-      + '<div class="wt-foot">' + dots()
+      + '<div class="wt-foot">'
+      + '<span class="wt-counter">' + (i + 1) + ' of ' + steps.length + '</span>'
       + '<div class="wt-btns">'
       + (last ? '' : '<button class="wt-skip" data-wt="skip">Skip</button>')
       + '<button class="wt-btn" data-wt="next">' + (last ? 'Done' : 'Next') + '</button>'
@@ -114,10 +147,14 @@
 
   function show() {
     var s = steps[i];
-    try { s.el.scrollIntoView({ block: 'center', behavior: 'auto' }); } catch (e) {}
-    renderTip();
-    position();
-    setTimeout(position, 80);
+    if (s.before) s.before();
+    var delay = s.before ? 120 : 0;
+    setTimeout(function () {
+      try { s.el.scrollIntoView({ block: 'center', behavior: 'auto' }); } catch (e) {}
+      renderTip();
+      position();
+      setTimeout(position, 80);
+    }, delay);
   }
 
   function next() { if (i < steps.length - 1) { i++; show(); } else { done(); } }
@@ -132,7 +169,7 @@
     overlay = document.createElement('div');
     overlay.id = 'wt-overlay';
     overlay.style.transition = 'opacity .2s ease';
-    overlay.innerHTML = '<div id="wt-hole"></div><div id="wt-tip"></div>';
+    overlay.innerHTML = '<div id="wt-hole"></div><div id="wt-tip" aria-live="polite"></div>';
     document.body.appendChild(overlay);
     hole = document.getElementById('wt-hole');
     tip = document.getElementById('wt-tip');
@@ -159,8 +196,8 @@
         setTimeout(tryStart, 500);
         return;
       }
-      var dock = document.querySelector('.app-dock');
-      if (!dock || !isVisible(dock)) {
+      var sidebar = document.querySelector('.sidebar');
+      if (!sidebar || !isVisible(sidebar)) {
         setTimeout(tryStart, 1000);
         return;
       }

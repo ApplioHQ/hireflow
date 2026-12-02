@@ -87,3 +87,11 @@ auto_post = false
 [marketing.schedule.indiehackers]
 times = ["14:00"]
 auto_post = false
+
+[marketing.schedule.devto]
+times = ["10:00"]
+auto_post = false
+
+[marketing.schedule.facebook]
+times = ["12:00", "19:00"]
+auto_post = false

@@ -428,12 +428,15 @@ function renderMarketingDashboard(menu) {
     fetchMarketingStatus();
     return;
   }
-  const channelLabels = { linkedin: "LinkedIn", substack: "Substack", indiehackers: "Indie Hackers" };
+  const channelLabels = { linkedin: "LinkedIn", substack: "Substack", indiehackers: "Indie Hackers", devto: "Dev.to", facebook: "Facebook" };
+  const creds = ms.credentials || {};
   const cards = (ms.channels || []).map((ch) => {
     const next = ms.next_tasks.find((t) => t.channel === ch);
     const nextTime = next ? new Date(next.time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "none";
-    return `<div class="mkt-card"><h3>${esc(channelLabels[ch] || ch)}</h3>
-      <div class="mkt-next">Next: ${esc(nextTime)}</div>
+    const connected = creds[ch];
+    const dot = connected ? '<span class="status-dot available" title="API connected"></span>' : '<span class="status-dot unavailable" title="No credentials"></span>';
+    return `<div class="mkt-card"><h3>${dot} ${esc(channelLabels[ch] || ch)}</h3>
+      <div class="mkt-next">Next: ${esc(nextTime)}${connected ? "" : " (draft)"}</div>
       <button type="button" class="btn small" data-mkt-trigger="${esc(ch)}">Post now</button></div>`;
   }).join("");
   const recent = (ms.recent_posts || []).slice(0, 5).map((p) =>
@@ -451,7 +454,13 @@ let _fetchingMkt = false;
 async function fetchMarketingStatus() {
   if (_fetchingMkt) return;
   _fetchingMkt = true;
-  try { marketingStatus = await api("/api/marketing/status", {}); } catch {}
+  try {
+    const [status, creds] = await Promise.all([
+      api("/api/marketing/status", {}),
+      api("/api/marketing/credentials", {})
+    ]);
+    marketingStatus = { ...status, credentials: creds.connected || {} };
+  } catch {}
   _fetchingMkt = false;
   renderHead();
 }

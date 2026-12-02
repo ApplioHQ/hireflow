@@ -376,6 +376,16 @@ class Handler(BaseHTTPRequestHandler):
                 raise ApiError(400, "Marketing mode not configured")
             sched.enabled = not sched.enabled
             return {"enabled": sched.enabled}
+        if path == "/api/marketing/credentials":
+            creds_path = HERE.parent / "marketing" / "credentials.json"
+            connected = {}
+            try:
+                data = json.loads(creds_path.read_text())
+                for ch, vals in data.items():
+                    connected[ch] = all(v and v != f"your-{k}" for k, v in vals.items())
+            except (OSError, ValueError):
+                pass
+            return {"connected": connected}
         raise ApiError(404, "not found")
 
 

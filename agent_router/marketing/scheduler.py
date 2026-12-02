@@ -1,4 +1,5 @@
 """Marketing scheduler -- runs content generation on a daily schedule."""
+import json
 import logging
 import threading
 from datetime import datetime, timedelta
@@ -39,6 +40,11 @@ REVIEW: no
 BRIEF:
 ## Goal
 Post this exact content to {channel}.
+## How
+1. Save the content to a temp file (e.g. post.md or post.txt)
+2. Run the posting script: python posters/{channel}.py --file post.md (add --title if needed)
+3. The script reads credentials from credentials.json and posts via the API.
+4. Report the result URL back.
 ## Content
 (paste the content from above)
 ## Constraints
@@ -61,6 +67,15 @@ class MarketingScheduler(threading.Thread):
         self._ensure_brain(workspace)
         self._ensure_project()
         self._sync_memory()
+
+    def has_credentials(self, channel):
+        creds_path = Path(__file__).parent / "credentials.json"
+        try:
+            data = json.loads(creds_path.read_text())
+            ch_creds = data.get(channel, {})
+            return bool(ch_creds) and all(v and not v.startswith("your-") for v in ch_creds.values())
+        except (OSError, ValueError):
+            return False
 
     def _workspace(self):
         return self.engine.store.home / "marketing"
@@ -163,10 +178,11 @@ class MarketingScheduler(threading.Thread):
             prev_text = "\n".join(f"- {p['summary']}" for p in previous) or "(none yet)"
 
             channel_labels = {"linkedin": "LinkedIn post", "substack": "Substack blog article",
-                              "indiehackers": "Indie Hackers post"}
+                              "indiehackers": "Indie Hackers post", "devto": "Dev.to article",
+                              "facebook": "Facebook post"}
             label = channel_labels.get(channel, f"{channel} post")
 
-            if auto_post:
+            if auto_post and self.has_credentials(channel):
                 delegate = DELEGATE_AUTO.format(coder=self.coder, channel=channel)
             else:
                 delegate = DELEGATE_DRAFT

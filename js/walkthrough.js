@@ -192,6 +192,7 @@
       if (localStorage.getItem(FLAG)) return;
     } catch (e) { return; }
     function tryStart() {
+      if (document.querySelector('.dashboard-mode')) return;
       if (document.getElementById('attr-backdrop') || document.getElementById('onb-overlay')) {
         setTimeout(tryStart, 500);
         return;

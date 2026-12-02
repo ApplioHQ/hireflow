@@ -1988,6 +1988,9 @@ html.light-mode .bm-track { background: rgba(0,0,0,.08); }
     background: var(--bg-1); border-top: 1px solid var(--border);
     padding-bottom: env(safe-area-inset-bottom, 0);
   }
+  .dashboard-mode ~ .mobile-nav { display: none; }
+  body:has(.app-shell-inner:not(.dashboard-mode)):has(.mobile-nav) .app-dock { display: none; }
+  body:has(.app-shell-inner:not(.dashboard-mode)):has(.mobile-nav) { padding-bottom: 52px !important; }
   .mobile-nav-btn {
     flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
     background: none; border: none; color: var(--muted); font-size: 10px; font-weight: 600;

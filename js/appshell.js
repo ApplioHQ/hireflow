@@ -11,7 +11,6 @@
 (function () {
   'use strict';
   if (document.querySelector('.app-dock')) return;
-  if (document.querySelector('.mobile-nav')) return;
 
   // Tabler icons (stroke-width 2, currentColor). Only the inner elements, the dock
   // wraps them with the <svg> element.

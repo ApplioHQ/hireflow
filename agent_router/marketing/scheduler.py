@@ -59,6 +59,8 @@ class MarketingScheduler(threading.Thread):
         workspace = self._workspace()
         self.history = PostHistory(workspace / "post_history.json")
         self._ensure_brain(workspace)
+        self._ensure_project()
+        self._sync_memory()
 
     def _workspace(self):
         return self.engine.store.home / "marketing"
@@ -74,6 +76,14 @@ class MarketingScheduler(threading.Thread):
             else:
                 brain_path.write_text("# Marketing Brain\n\nAdd your brand guidelines here.\n")
         return brain_path
+
+    def _sync_memory(self):
+        try:
+            mem_path = self.engine.store.memory_path(MARKETING_PROJECT_ID)
+            mem_path.parent.mkdir(parents=True, exist_ok=True)
+            mem_path.write_text(self.brain())
+        except Exception:
+            pass
 
     def brain(self):
         if self._brain_cache is None:
@@ -181,7 +191,8 @@ class MarketingScheduler(threading.Thread):
             workspace = self._workspace()
             workspace.mkdir(parents=True, exist_ok=True)
             self.engine.store.add_project(str(workspace), project_name="Marketing",
-                                          coders=[self.coder], check="")
+                                          coders=[self.coder], check="",
+                                          notes="This is the marketing project. Your job is to draft content for Applio's social channels (LinkedIn, Substack, Indie Hackers). Read the MARKETING_BRAIN.md file for brand voice and rules. When asked to post, write the full content ready to publish.")
             with self.engine.store.lock:
                 projects = self.engine.store.projects()
                 for p in projects:
@@ -189,6 +200,9 @@ class MarketingScheduler(threading.Thread):
                         p["id"] = MARKETING_PROJECT_ID
                         break
                 self.engine.store.save_projects(projects)
+            mem_path = self.engine.store.memory_path(MARKETING_PROJECT_ID)
+            mem_path.parent.mkdir(parents=True, exist_ok=True)
+            mem_path.write_text(self.brain())
 
     def trigger_now(self, channel, topic=None):
         auto_post = False

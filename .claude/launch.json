@@ -6,6 +6,18 @@
       "runtimeExecutable": "npx",
       "runtimeArgs": ["--yes", "http-server", ".", "-p", "4318", "-s", "-c-1"],
       "port": 4318
+    },
+    {
+      "name": "agent-ui",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["--yes", "http-server", "agent_router/app/static", "-p", "4319", "-s", "-c-1"],
+      "port": 4319
+    },
+    {
+      "name": "agent-app",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["agent_router/app/server.py", "--no-open"],
+      "port": 4747
     }
   ]
 }

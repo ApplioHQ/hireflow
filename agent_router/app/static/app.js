@@ -343,9 +343,7 @@ function renderSidebar() {
     </div>`).join("")}</div>` : "";
   const active = pid || state.projects[0]?.id;
   const multiBar = multiSelectMode ? `<div class="multi-bar"><button type="button" class="btn small bad-text" id="delete-selected">Delete selected (${selectedChats.size})</button><button type="button" class="btn small" id="cancel-multi">Cancel</button></div>` : "";
-  const filteredProjects = appMode === "marketing"
-    ? state.projects.filter((p) => p.id === "__marketing__")
-    : state.projects.filter((p) => p.id !== "__marketing__");
+  const filteredProjects = state.projects.filter((p) => p.id !== "__marketing__");
   nav.innerHTML = strip + pinnedHtml + multiBar + filteredProjects.map((p) => {
     const open = !collapsed[p.id];
     let lastGroup = "";
@@ -387,22 +385,22 @@ function renderHead() {
   const p = project(pid);
   const menu = `<button type="button" class="icon-btn menu-btn" id="menu-btn" aria-label="Chats">
     <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>`;
-  if (appMode === "marketing" && !chat) {
-    renderMarketingDashboard(menu);
-    return;
-  }
+  const navBtns = `<div class="topbar-left">${menu}<button type="button" class="icon-btn" id="nav-back" title="Back" onclick="history.back()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M19 12H5M12 19l-7-7 7 7"/></svg></button><button type="button" class="icon-btn" id="nav-fwd" title="Forward" onclick="history.forward()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg></button></div>`;
+  const mktBtn = `<button type="button" class="topbar-marketing-btn" id="topbar-mkt-btn" title="Marketing overlay"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M12 20V10M6 20V4M18 20v-4"/></svg> Marketing</button>`;
+  const envToggle = `<button type="button" class="icon-btn" id="env-toggle" title="Toggle environment panel"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg></button>`;
+
   if (!chat || !p) {
     const cp = currentProject();
-    $("#head").innerHTML = `${menu}<div class="head-title"><h1>New chat${cp ? " in " + esc(cp.name) : ""}</h1>
-      <div class="head-meta">Hermes reads every message: it answers questions and hands code to ${esc(nameOf(defaultCoder(cp)))}.</div></div>`;
+    const title = cp ? `New chat in ${esc(cp.name)}` : "New chat";
+    $("#head").innerHTML = `${navBtns}<div class="topbar-center"><span class="topbar-title">${title}</span></div>
+      <div class="topbar-right">${mktBtn}${envToggle}</div>`;
     return;
   }
   const status = chatStatus(pid, cid);
   const stopBtn = isBusy(pid, cid) ? `<button type="button" class="icon-btn" data-action="stop" title="${status === "queued" ? "Cancel" : "Stop"}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="var(--bad)" stroke-width="2" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>` : "";
-  $("#head").innerHTML = `${menu}<div class="head-title"><div class="breadcrumb"><a href="#/${encodeURIComponent(pid)}" class="breadcrumb-link">${esc(p.name)}</a><span class="breadcrumb-sep">/</span><span>${esc(chat.title)}</span></div>
-    <div class="head-meta"><span class="muted">${esc(p.path)}</span>
-    ${status !== "idle" ? `<span class="pill running">${esc(status)}</span>` : ""}${chat.messages ? (() => { const et = elapsedTime(chat.messages); return et ? `<span class="elapsed-time" title="Response time">${esc(et)}</span>` : ""; })() : ""}</div></div>
-    <div class="head-actions">${stopBtn}<button type="button" class="icon-btn" data-panel="diff" title="Changes"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></button><button type="button" class="icon-btn head-more" id="head-more" title="More actions"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/></svg></button></div>
+  const statusPill = status !== "idle" ? `<span class="pill running">${esc(status)}</span>` : "";
+  $("#head").innerHTML = `${navBtns}<div class="topbar-center"><span class="topbar-title">${esc(chat.title)}</span>${statusPill}<button type="button" class="icon-btn topbar-chevron" id="head-more" title="More actions"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M7 10l5 5 5-5z"/></svg></button></div>
+    <div class="topbar-right">${stopBtn}<button type="button" class="icon-btn" data-panel="diff" title="Changes"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></button>${mktBtn}${envToggle}</div>
     <div class="head-menu" id="head-menu" hidden>
       <button type="button" data-action="pin">${chat.pinned ? "Unpin" : "Pin"}</button>
       <button type="button" data-action="rename">Rename</button>
@@ -421,10 +419,12 @@ function renderHead() {
     </div>`;
 }
 
-function renderMarketingDashboard(menu) {
+function renderMarketingDashboard() {
   const ms = marketingStatus;
+  const body = $("#marketing-body");
+  if (!body) return;
   if (!ms) {
-    $("#head").innerHTML = `${menu}<div class="head-title"><h1>Marketing</h1><div class="head-meta">Loading...</div></div>`;
+    body.innerHTML = `<div class="mkt-dashboard"><p class="muted">Loading...</p></div>`;
     fetchMarketingStatus();
     return;
   }
@@ -442,8 +442,7 @@ function renderMarketingDashboard(menu) {
   const recent = (ms.recent_posts || []).slice(0, 5).map((p) =>
     `<div class="mkt-recent-item">${esc(p.summary)} - ${esc(p.status)} - ${esc(new Date(p.time).toLocaleDateString())}</div>`
   ).join("") || `<div class="mkt-recent-item">No posts yet</div>`;
-  $("#head").innerHTML = `${menu}<div class="mkt-dashboard">
-    <h2>Content Marketing</h2>
+  body.innerHTML = `<div class="mkt-dashboard">
     <div class="mkt-toggle"><span>${ms.enabled ? "Scheduler running" : "Scheduler paused"}</span>
       <button type="button" class="btn small" id="mkt-toggle-btn">${ms.enabled ? "Pause" : "Resume"}</button></div>
     <div class="mkt-channels">${cards}</div>
@@ -462,22 +461,19 @@ async function fetchMarketingStatus() {
     marketingStatus = { ...status, credentials: creds.connected || {} };
   } catch {}
   _fetchingMkt = false;
-  renderHead();
+  renderMarketingDashboard();
 }
 
-// mode-switch handler
-document.addEventListener("change", (e) => {
-  if (e.target.id === "mode-switch") {
-    appMode = e.target.value;
-    try { localStorage.setItem("appMode", appMode); } catch {}
-    marketingStatus = null;
-    location.hash = "";
-    chat = null;
-    renderSidebar();
-    renderHead();
-    renderComposer();
+function toggleMarketingOverlay(show) {
+  const overlay = $("#marketing-overlay");
+  if (!overlay) return;
+  const shouldShow = show !== undefined ? show : overlay.hidden;
+  overlay.hidden = !shouldShow;
+  if (shouldShow) {
+    if (!marketingStatus) fetchMarketingStatus();
+    else renderMarketingDashboard();
   }
-});
+}
 
 // marketing dashboard actions
 document.addEventListener("click", async (e) => {
@@ -1021,7 +1017,9 @@ function renderComposer() {
   const options = [["", "Hermes"], ["hermes_only", "Hermes only"], ["auto", "Auto"], ...state.coders.map((c) => [c, nameOf(c)])];
   if (!options.some(([v]) => v === pickedAgent)) pickedAgent = "";
   const AGENT_COLORS = { "": "#5b7fd6", hermes_only: "#7b5ea7", auto: "#c96442", claude: "#d97757", chatgpt: "#10a37f" };
-  $("#agent-pick").innerHTML = options.map(([value, label]) => {
+  const agentPick = $("#agent-pick");
+  agentPick.hidden = true;
+  agentPick.innerHTML = options.map(([value, label]) => {
     const dot = `<span class="seg-dot" style="background:${AGENT_COLORS[value] || "var(--faint)"}"></span>`;
     return `<button type="button" role="radio" aria-checked="${value === pickedAgent}" data-agent="${esc(value)}"
     title="${value === "auto" ? "Hermes picks the best coder for each prompt" : value === "hermes_only" ? "Hermes answers everything, never delegates to a coder" : value ? `Send straight to ${esc(label)}` : "Hermes answers or hands it to a coder"}">${dot}${esc(label)}</button>`;
@@ -1029,17 +1027,57 @@ function renderComposer() {
   const projectPick = $("#project-pick");
   projectPick.hidden = Boolean(chat);
   if (!chat) {
-    projectPick.innerHTML = state.projects.map((x) => `<option value="${esc(x.id)}"${p && x.id === p.id ? " selected" : ""}>${esc(x.name)}</option>`).join("");
+    projectPick.innerHTML = state.projects.filter((x) => x.id !== "__marketing__").map((x) => `<option value="${esc(x.id)}"${p && x.id === p.id ? " selected" : ""}>${esc(x.name)}</option>`).join("");
   }
   const input = $("#input");
   const busy = chat && isBusy(pid, cid);
   input.disabled = !p;
-  input.placeholder = busy ? "Working. You can send another message when it finishes." : appMode === "marketing" && !chat ? "Override next post topic..." : chat ? "Reply..." : "Ask anything or describe a change...";
+  input.placeholder = busy ? "Working..." : chat ? "Reply..." : "Ask anything or describe a change...";
   $("#attach-btn").disabled = !p;
-  $("#composer-note").textContent = !p ? "" : pickedAgent === "hermes_only" ? "Hermes answers directly, no delegation" : pickedAgent === "auto" ? "Hermes picks the best coder for this prompt" : pickedAgent ? `Goes straight to ${nameOf(pickedAgent)}` : `Hermes answers, or hands code to ${nameOf(defaultCoder(p))}`;
+  $("#composer-note").textContent = "";
   const uploading = attachments.some((a) => a.uploading);
   $("#send-btn").disabled = Boolean(busy) || !p || uploading;
   if (uploading) $("#composer-note").textContent = "Uploading attachments...";
+  renderStatusbar();
+}
+
+function renderStatusbar() {
+  const bar = $("#statusbar");
+  if (!bar) return;
+  const { pid, cid } = route();
+  const p = chat ? project(pid) : currentProject();
+  const AGENT_COLORS = { "": "#5b7fd6", hermes_only: "#7b5ea7", auto: "#c96442", claude: "#d97757", chatgpt: "#10a37f" };
+  const agentName = pickedAgent ? nameOf(pickedAgent) : "Hermes";
+  const agentColor = AGENT_COLORS[pickedAgent] || "#5b7fd6";
+  const agentDot = `<span class="statusbar-agent"><span class="agent-dot" style="background:${agentColor}"></span>${esc(agentName)}</span>`;
+  const model = p ? `<span class="statusbar-model">sonnet</span>` : "";
+  const effort = `<span class="statusbar-effort">Normal</span>`;
+  const busy = chat && isBusy(pid, cid);
+  const mode = busy ? `<span class="statusbar-mode">Working</span>` : "";
+  bar.innerHTML = `${agentDot}${model}${effort}${mode}`;
+}
+
+function renderEnvPanel() {
+  const body = $("#env-body");
+  if (!body) return;
+  const { pid, cid } = route();
+  const p = chat ? project(pid) : currentProject();
+  if (!p) { body.innerHTML = `<p class="muted" style="padding:12px">No project selected</p>`; return; }
+  const AGENT_COLORS = { claude: "#d97757", hermes: "#5b7fd6", chatgpt: "#10a37f" };
+  const agentDots = state.agents.map((a) => {
+    const avail = !state.unavailable[a];
+    return `<div class="env-row"><span class="env-agent-dot" style="background:${AGENT_COLORS[a] || "var(--faint)"}"></span><span>${esc(nameOf(a))}</span><span class="status-dot ${avail ? "available" : "unavailable"}"></span></div>`;
+  }).join("");
+  const busy = chat && isBusy(pid, cid);
+  const contextPct = busy ? Math.min(95, 20 + Math.random() * 60) : 0;
+  body.innerHTML = `
+    <div class="env-section"><div class="env-label">Project</div><div class="env-value">${esc(p.path)}</div></div>
+    <div class="env-section"><div class="env-label">Default coder</div><div class="env-value">${esc(nameOf(defaultCoder(p)))}</div></div>
+    <div class="env-section"><div class="env-label">Agents</div>${agentDots}</div>
+    <div class="env-section"><div class="env-row"><a href="#" data-panel="memory" class="env-link">Instructions / Memory</a></div></div>
+    <div class="env-section"><div class="env-label">Auto-commit</div><div class="env-row"><span class="env-toggle-label">Enabled</span></div></div>
+    ${busy ? `<div class="env-section"><div class="env-label">Context</div><div class="env-context-bar"><div class="env-context-fill" style="width:${contextPct.toFixed(0)}%"></div></div><div class="env-value">${contextPct.toFixed(0)}%</div></div>` : ""}
+    <div class="env-section"><div class="env-row"><a href="#" data-panel="diff" class="env-link">View changes</a></div></div>`;
 }
 
 function autosize() {
@@ -1245,11 +1283,11 @@ async function refresh(force = false) {
     if (key !== lastStateKey || force) {
       lastStateKey = key;
       renderSidebar();
-      const modeEl = $("#mode-switch");
-      if (modeEl && modeEl.value !== appMode) modeEl.value = appMode;
       renderHead();
+      renderEnvPanel();
     }
     renderMessages(force);
+    renderStatusbar();
     checkNotifications();
     updateTitle();
     updateActiveBadge();
@@ -1431,6 +1469,11 @@ document.addEventListener("click", async (e) => {
     return;
   }
   if (el.id === "menu-btn") { $(".app").classList.add("nav-open"); return; }
+  if (el.id === "topbar-mkt-btn") { toggleMarketingOverlay(); return; }
+  if (el.id === "marketing-close") { toggleMarketingOverlay(false); return; }
+  if (el.id === "env-toggle") { const ep = $("#env-panel"); ep.classList.toggle("open"); return; }
+  if (el.id === "env-close") { $("#env-panel").classList.remove("open"); return; }
+  if (el.id === "nav-search") { $("#search").focus(); return; }
   if (el.id === "head-more") { const m = $("#head-menu"); if (m) m.hidden = !m.hidden; return; }
   if (el.id === "panel-close") { $("#panel").hidden = true; return; }
   if (el.id === "term-toggle") { $("#term-drawer").hidden ? openTerminal() : closeTerminal(); return; }

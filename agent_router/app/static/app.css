@@ -161,11 +161,11 @@ code, pre { font-family: var(--mono); font-size: 13px; }
 }
 .new-task:hover { border-color: var(--faint); }
 .new-task.active { border-color: var(--accent); }
-.list-label { font-size: 11px; color: var(--faint); padding: 16px 10px 4px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.5px; }
+.list-label { font-size: 11px; color: var(--faint); padding: 12px 10px 3px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.5px; }
 .task-list { flex: 1; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
 .task {
   display: flex; gap: 10px; align-items: center; width: 100%; text-align: left;
-  padding: 7px 10px; border: 0; border-radius: 8px; background: none; margin-bottom: 1px;
+  padding: 5px 10px; border: 0; border-radius: 8px; background: none; margin-bottom: 0;
 }
 .task:hover { background: var(--hover); }
 .task.active { background: var(--hover); }
@@ -213,13 +213,9 @@ code, pre { font-family: var(--mono); font-size: 13px; }
 .topbar-title:hover { background: var(--hover); }
 .topbar-title .chev { font-size: 10px; color: var(--faint); }
 .topbar-right { display: flex; align-items: center; gap: 2px; flex: none; }
-.topbar-marketing-btn {
-  border: 0; background: var(--hermes); color: #fff; padding: 4px 10px;
-  border-radius: 6px; font-size: 11px; font-weight: 600; display: flex;
-  align-items: center; gap: 5px; cursor: pointer;
-}
-.topbar-marketing-btn:hover { opacity: .9; }
-.topbar-marketing-btn svg { width: 14px; height: 14px; }
+.topbar-nav { padding: 4px; color: var(--faint); }
+.topbar-nav:hover { color: var(--muted); background: var(--hover); }
+.topbar-chevron { padding: 2px 4px; }
 
 /* legacy head alias */
 .head {
@@ -459,7 +455,7 @@ h4.agent-heading { font-size: 13px; color: var(--muted); }
   font: inherit; font-size: 14px; max-height: 240px; padding: 4px 0;
 }
 .composer textarea::placeholder { color: var(--faint); }
-.composer-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.composer-row { display: flex; align-items: center; gap: 4px; margin-top: 2px; }
 
 /* segmented agent picker */
 .agent-pick {
@@ -480,12 +476,12 @@ h4.agent-heading { font-size: 13px; color: var(--muted); }
 .agent-pick button .badge svg { width: 10px; height: 10px; }
 .agent-pick button .badge img { width: 14px; height: 14px; border-radius: 3px; }
 
-.composer-note { flex: 1; font-size: 11px; color: var(--faint); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer-note { flex: 1; font-size: 11px; color: var(--faint); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: none; }
 .ghost { border: 0; background: none; font-size: 13px; color: var(--muted); padding: 6px 8px; border-radius: 8px; }
 .ghost:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .send {
-  width: 32px; height: 32px; border-radius: 10px; border: 0; display: grid; place-items: center;
-  background: var(--accent); color: var(--accent-text); flex: none;
+  width: 30px; height: 30px; border-radius: 50%; border: 0; display: grid; place-items: center;
+  background: var(--accent); color: var(--accent-text); flex: none; margin-left: auto;
 }
 
 /* ---- side panel ---- */
@@ -539,9 +535,9 @@ h4.agent-heading { font-size: 13px; color: var(--muted); }
 
 /* ---- projects and chats ---- */
 .search { width: 100%; margin-top: 10px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); font: inherit; font-size: 13px; }
-.project { margin-top: 6px; }
+.project { margin-top: 2px; }
 .project-row { display: flex; align-items: center; gap: 2px; padding: 0 4px 0 2px; }
-.project-name { flex: 1; min-width: 0; text-align: left; border: 0; background: none; font-weight: 600; font-size: 13px; padding: 6px; border-radius: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.project-name { flex: 1; min-width: 0; text-align: left; border: 0; background: none; font-weight: 600; font-size: 13px; padding: 4px 6px; border-radius: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .project-name:hover { background: var(--hover); }
 .chev { display: inline-block; width: 14px; color: var(--faint); }
 .project-coder { font-size: 11px; color: var(--faint); padding: 0 4px; }

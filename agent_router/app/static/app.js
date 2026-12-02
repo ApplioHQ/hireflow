@@ -311,10 +311,7 @@ function renderSidebar() {
       </button>`).join("") : `<div class="list-label">No matches</div>`;
     return;
   }
-  const strip = state.agents.length ? `<div class="agent-strip">${state.agents.map((a) => {
-    const avail = !state.unavailable[a];
-    return `<span class="agent-chip">${badge(a)}<span class="agent-name">${esc(nameOf(a))}</span><span class="status-dot ${avail ? "available" : "unavailable"}"></span></span>`;
-  }).join("")}</div>` : "";
+  const strip = "";
   const pinned = [];
   for (const p of state.projects) {
     for (const c of p.chats) {
@@ -365,9 +362,7 @@ function renderSidebar() {
         <button type="button" class="project-name" data-toggle="${esc(p.id)}" title="${esc(p.path)}">
           <span class="chev">${open ? "&#9662;" : "&#9656;"}</span>${esc(p.name)}${p.exists ? "" : " (missing)"}
         </button>
-        <span class="project-coder" title="Default coder">${esc(nameOf(defaultCoder(p)))}</span>
-        <button type="button" class="icon-btn small" data-settings="${esc(p.id)}" aria-label="${esc(p.name)} settings">&#9881;</button>
-        <button type="button" class="icon-btn small" data-new="${esc(p.id)}" aria-label="New chat in ${esc(p.name)}">+</button>
+        <button type="button" class="icon-btn small project-action" data-new="${esc(p.id)}" aria-label="New chat in ${esc(p.name)}" title="New chat">+</button>
       </div>
       ${open ? (chats || `<div class="empty-chats">No chats yet</div>`) : ""}
     </div>`;
@@ -385,8 +380,8 @@ function renderHead() {
   const p = project(pid);
   const menu = `<button type="button" class="icon-btn menu-btn" id="menu-btn" aria-label="Chats">
     <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>`;
-  const navBtns = `<div class="topbar-left">${menu}<button type="button" class="icon-btn" id="nav-back" title="Back" onclick="history.back()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M19 12H5M12 19l-7-7 7 7"/></svg></button><button type="button" class="icon-btn" id="nav-fwd" title="Forward" onclick="history.forward()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg></button></div>`;
-  const mktBtn = `<button type="button" class="topbar-marketing-btn" id="topbar-mkt-btn" title="Marketing overlay"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M12 20V10M6 20V4M18 20v-4"/></svg> Marketing</button>`;
+  const navBtns = `<div class="topbar-left">${menu}<button type="button" class="icon-btn topbar-nav" id="nav-back" title="Back" onclick="history.back()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button><button type="button" class="icon-btn topbar-nav" id="nav-fwd" title="Forward" onclick="history.forward()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg></button></div>`;
+  const mktBtn = `<button type="button" class="icon-btn" id="topbar-mkt-btn" title="Marketing"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 20V10M6 20V4M18 20v-4"/></svg></button>`;
   const envToggle = `<button type="button" class="icon-btn" id="env-toggle" title="Toggle environment panel"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg></button>`;
 
   if (!chat || !p) {
@@ -1025,7 +1020,7 @@ function renderComposer() {
     title="${value === "auto" ? "Hermes picks the best coder for each prompt" : value === "hermes_only" ? "Hermes answers everything, never delegates to a coder" : value ? `Send straight to ${esc(label)}` : "Hermes answers or hands it to a coder"}">${dot}${esc(label)}</button>`;
   }).join("");
   const projectPick = $("#project-pick");
-  projectPick.hidden = Boolean(chat);
+  projectPick.hidden = true;
   if (!chat) {
     projectPick.innerHTML = state.projects.filter((x) => x.id !== "__marketing__").map((x) => `<option value="${esc(x.id)}"${p && x.id === p.id ? " selected" : ""}>${esc(x.name)}</option>`).join("");
   }

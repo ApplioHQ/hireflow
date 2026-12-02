@@ -11,6 +11,7 @@
 (function () {
   'use strict';
   if (document.querySelector('.app-dock')) return;
+  if (document.querySelector('.mobile-nav')) return;
 
   // Tabler icons (stroke-width 2, currentColor). Only the inner elements, the dock
   // wraps them with the <svg> element.
@@ -97,7 +98,7 @@
     // sets colour and would otherwise win in light mode.
     '.dock-item[aria-current="page"],html.light-mode .dock-item[aria-current="page"]{color:var(--accent,#6d4dfc);}' +
     // Touch targets below 44px are hard to hit, and coarse pointers never magnify.
-    '@media(pointer:coarse){.dock-item{min-width:44px;min-height:44px;}}' +
+    '@media(pointer:coarse){.dock-item{min-width:44px;min-height:44px;}.dock-icon{width:24px!important;height:24px!important;}}' +
     '@media(prefers-reduced-motion:no-preference){.dock-label{transition:opacity .2s,transform .2s;}}' +
     // Forced colors replaces background, so lean on system colors and a real border.
     '@media(forced-colors:active){.dock-panel,.dock-item,.dock-label{border-color:ButtonText;}' +

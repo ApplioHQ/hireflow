@@ -1192,7 +1192,12 @@ html.light-mode .bm-track { background: rgba(0,0,0,.08); }
   .topbar-right #anon-signin-btn,
   .topbar-right > .btn-ghost { display: none; }            /* anon: keep only the primary CTA */
   .topbar-right > .btn-primary,
-  .topbar-right #anon-signup-btn { white-space: nowrap; font-size: 12px; padding: 6px 10px; }
+  .topbar-right #anon-signup-btn { white-space: nowrap; }
+  .topbar-right #focus-toggle,
+  .topbar-right #cmdk-trigger,
+  .topbar-right #btn-import,
+  .topbar-right #save-status { display: none; }
+  .brand span { display: none; }
 
   /* The editor's bottom .mobile-nav already owns Save and Export down here, so the
      topbar copies of them are pure duplicates, and together they overflowed the bar
@@ -1217,9 +1222,6 @@ html.light-mode .bm-track { background: rgba(0,0,0,.08); }
   .brand span { display: none; }
   .topbar-right { gap: 6px; }
   .topbar-right #save-status { display: none; }
-  .topbar-right #focus-toggle,
-  .topbar-right #cmdk-trigger { display: none; }
-  .topbar-right #anon-signup-btn { font-size: 12px; padding: 6px 10px; white-space: nowrap; }
   .template-grid { grid-template-columns: repeat(auto-fill, minmax(125px, 1fr)); gap: 8px; }
   .main-area { padding: 12px; }
 }

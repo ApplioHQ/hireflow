@@ -2511,7 +2511,10 @@ function probeBrowserRendering(env) {
 function probeWorkersAI(env) {
   return sentryProbe("workers_ai", async () => {
     if (!env.AI) return { status: "fail", message: "AI binding missing" };
-    await env.AI.run("@cf/meta/llama-3.1-8b-instruct-fast", { prompt: "ping", max_tokens: 1 });
+    await Promise.race([
+      env.AI.run("@cf/meta/llama-3.1-8b-instruct-fast", { prompt: "ping", max_tokens: 1 }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("AI timeout")), SENTRY_TIMEOUT_MS)),
+    ]);
     return { message: "AI inference OK" };
   });
 }

@@ -1015,12 +1015,19 @@ function renderComposer() {
   if (!options.some(([v]) => v === pickedAgent)) pickedAgent = "";
   const AGENT_COLORS = { "": "#5b7fd6", hermes_only: "#7b5ea7", auto: "#c96442", claude: "#d97757", chatgpt: "#10a37f" };
   const agentPick = $("#agent-pick");
-  agentPick.hidden = true;
-  agentPick.innerHTML = options.map(([value, label]) => {
-    const dot = `<span class="seg-dot" style="background:${AGENT_COLORS[value] || "var(--faint)"}"></span>`;
-    return `<button type="button" role="radio" aria-checked="${value === pickedAgent}" data-agent="${esc(value)}"
-    title="${value === "auto" ? "Hermes picks the best coder for each prompt" : value === "hermes_only" ? "Hermes answers everything, never delegates to a coder" : value ? `Send straight to ${esc(label)}` : "Hermes answers or hands it to a coder"}">${dot}${esc(label)}</button>`;
-  }).join("");
+  agentPick.hidden = false;
+  const currentLabel = options.find(([v]) => v === pickedAgent)?.[1] || "Hermes";
+  const currentColor = AGENT_COLORS[pickedAgent] || "#5b7fd6";
+  agentPick.innerHTML = `<button type="button" class="agent-dropdown-trigger" id="agent-dropdown-trigger">
+    <span class="seg-dot" style="background:${currentColor}"></span>${esc(currentLabel)}<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
+  </button>
+  <div class="agent-dropdown-menu" id="agent-dropdown-menu" hidden>
+    ${options.map(([value, label]) => {
+      const dot = `<span class="seg-dot" style="background:${AGENT_COLORS[value] || "var(--faint)"}"></span>`;
+      const desc = value === "auto" ? "Auto-routes to best coder" : value === "hermes_only" ? "Answers directly, no delegation" : value ? `Send straight to ${esc(label)}` : "Answers or delegates to a coder";
+      return `<button type="button" class="agent-dropdown-item${value === pickedAgent ? " selected" : ""}" data-agent="${esc(value)}">${dot}<span class="agent-dropdown-label"><span class="agent-dropdown-name">${esc(label)}</span><span class="agent-dropdown-desc">${desc}</span></span></button>`;
+    }).join("")}
+  </div>`;
   const projectPick = $("#project-pick");
   projectPick.hidden = true;
   if (!chat) {
@@ -1519,7 +1526,17 @@ document.addEventListener("click", async (e) => {
   if (el.dataset.setModel) { const [a, m] = el.dataset.setModel.split("|"); setModel(a, m); return; }
   if (el.dataset.settings) { openPanel("settings", el.dataset.settings); return; }
   if (el.dataset.panel) { openPanel(el.dataset.panel); return; }
-  if (el.dataset.agent !== undefined && el.closest("#agent-pick")) { pickedAgent = el.dataset.agent; renderComposer(); $("#input").focus(); return; }
+  if (el.id === "agent-dropdown-trigger" || el.closest("#agent-dropdown-trigger")) {
+    const menu = $("#agent-dropdown-menu");
+    if (menu) { menu.hidden = !menu.hidden; }
+    return;
+  }
+  if (el.dataset.agent !== undefined && el.closest("#agent-pick")) {
+    pickedAgent = el.dataset.agent;
+    const menu = $("#agent-dropdown-menu");
+    if (menu) menu.hidden = true;
+    renderComposer(); $("#input").focus(); return;
+  }
   if (el.dataset.tip) { $("#input").value = el.dataset.tip; autosize(); $("#input").focus(); return; }
   const action = el.dataset.action;
   const { pid, cid } = route();
@@ -3363,5 +3380,13 @@ renderMessages = function(force) {
     if (name) name.appendChild(dot);
   });
 };
+
+// close agent dropdown on click outside
+document.addEventListener("mousedown", (e) => {
+  const menu = document.getElementById("agent-dropdown-menu");
+  if (menu && !menu.hidden && !e.target.closest("#agent-pick")) {
+    menu.hidden = true;
+  }
+});
 
 refresh(true);

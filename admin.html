@@ -456,6 +456,7 @@
       <div class="section-hd">
         <div><h2>User Directory</h2><div class="sub" id="user-dir-count">Loading...</div></div>
         <div style="display:flex;gap:8px;align-items:center">
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--t2);cursor:pointer;white-space:nowrap"><input type="checkbox" id="user-hide-emails" onchange="renderUserDir()" style="accent-color:#6d4dfc;cursor:pointer"> Hide emails</label>
           <input type="text" id="user-search" placeholder="Search email, name, country..." oninput="filterUsers()" style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:7px 12px;font-size:12.5px;color:#fff;width:220px;outline:none;">
           <select id="user-sort" onchange="filterUsers()" style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:7px 10px;font-size:12px;color:#fff;outline:none;cursor:pointer;">
             <option value="newest">Newest first</option>
@@ -472,8 +473,9 @@
           </tr></thead>
           <tbody id="user-dir-body"></tbody>
         </table>
-        <div id="user-dir-more" style="text-align:center;padding:14px 0;">
-          <button class="btn btn-ghost btn-sm" onclick="showMoreUsers()" style="font-size:12px;padding:6px 16px;border:1px solid var(--hair);border-radius:10px;color:var(--t2)">Show more</button>
+        <div id="user-dir-more" style="text-align:center;padding:14px 0;display:flex;justify-content:center;gap:8px;">
+          <button class="btn btn-ghost btn-sm" id="user-less-btn" onclick="showLessUsers()" style="font-size:12px;padding:6px 16px;border:1px solid var(--hair);border-radius:10px;color:var(--t2);display:none">Show less</button>
+          <button class="btn btn-ghost btn-sm" id="user-more-btn" onclick="showMoreUsers()" style="font-size:12px;padding:6px 16px;border:1px solid var(--hair);border-radius:10px;color:var(--t2)">Show more</button>
         </div>
       </div>
     </div>
@@ -1273,10 +1275,18 @@ function filterUsers(){
   _userPage=1;
   renderUserDir();
 }
+function maskEmail(e){
+  var parts=e.split('@');if(parts.length<2)return'***';
+  var local=parts[0],domain=parts[1];
+  return local.charAt(0)+'***@'+domain;
+}
 function renderUserDir(){
   var tbody=document.getElementById('user-dir-body');if(!tbody)return;
   var countEl=document.getElementById('user-dir-count');
-  var moreEl=document.getElementById('user-dir-more');
+  var moreBtn=document.getElementById('user-more-btn');
+  var lessBtn=document.getElementById('user-less-btn');
+  var moreWrap=document.getElementById('user-dir-more');
+  var hideEmails=document.getElementById('user-hide-emails')&&document.getElementById('user-hide-emails').checked;
   var slice=_filteredUsers.slice(0,_userPage*USER_PAGE_SIZE);
   if(countEl)countEl.textContent=_filteredUsers.length+' users'+(document.getElementById('user-search').value?' (filtered)':'');
   tbody.innerHTML=slice.map(function(u){
@@ -1285,8 +1295,9 @@ function renderUserDir(){
     var city=(u.geo&&u.geo.city)||'';
     var loc=city?city+', '+country:country;
     var ago=u.lastSeen?timeAgo(u.lastSeen):'Never';
+    var displayEmail=hideEmails?maskEmail(u.email):u.email;
     return '<tr>'
-      +'<td style="font-weight:600;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(u.email)+'">'+esc(u.email)+'</td>'
+      +'<td style="font-weight:600;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+(hideEmails?'Hidden':esc(u.email))+'">'+esc(displayEmail)+'</td>'
       +'<td style="color:var(--t2)">'+esc(u.name||'--')+'</td>'
       +'<td style="color:var(--t3);white-space:nowrap">'+fmtDate(u.createdAt)+'</td>'
       +'<td style="color:var(--t3);white-space:nowrap">'+esc(ago)+'</td>'
@@ -1297,9 +1308,14 @@ function renderUserDir(){
       +'<td><button class="btn btn-ghost btn-sm" onclick="deleteUserPrompt(\''+esc(u.email).replace(/'/g,"\\'")+'\')" style="font-size:11px;padding:3px 8px;color:var(--t3);border:1px solid rgba(255,255,255,.08);border-radius:8px" title="Delete user">Delete</button></td>'
       +'</tr>';
   }).join('');
-  if(moreEl)moreEl.style.display=slice.length<_filteredUsers.length?'':'none';
+  var hasMore=slice.length<_filteredUsers.length;
+  var canLess=_userPage>1;
+  if(moreBtn)moreBtn.style.display=hasMore?'':'none';
+  if(lessBtn)lessBtn.style.display=canLess?'':'none';
+  if(moreWrap)moreWrap.style.display=(hasMore||canLess)?'flex':'none';
 }
 function showMoreUsers(){_userPage++;renderUserDir();}
+function showLessUsers(){_userPage=1;renderUserDir();document.getElementById('user-dir-table').scrollIntoView({behavior:'smooth',block:'start'});}
 function timeAgo(ts){
   if(!ts)return'Never';
   var s=Math.floor((Date.now()-ts)/1000);

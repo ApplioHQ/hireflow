@@ -2690,7 +2690,7 @@ async function adminGetSentry(req, env) {
 }
 
 async function adminRunSentry(req, env) {
-  await requireAdmin(req, env, true);
+  await requireAdmin(req, env);
   const report = await runSentryChecks(env);
   const incidentKeys = await env.HIREFLOW_KV.list({ prefix: "sentry:incident:", limit: 100 });
   const incidents = [];

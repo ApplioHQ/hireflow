@@ -901,7 +901,7 @@ function renderMessage(m) {
   return `<div class="msg agent${m.step === "report" ? " report" : ""} msg-fadein">${avatar(agent)}<div class="msg-body">
     <div class="msg-name">${esc(nameOf(agent))} ${modelBadge} ${label} ${agentTs} ${respTime}${wordCount > 200 ? `<span class="read-time">${Math.ceil(wordCount / 200)} min read</span>` : ""}${msgIdx >= 0 ? `<button type="button" class="msg-action anchor-btn" data-anchor="${msgIdx}" title="Copy link to message">#</button>` : ""}</div>
     <div class="body">${body}</div>${working}
-    <div class="msg-actions">${bookmarkBtn}${copyMsg}${!m.live && visibleText ? `<button type="button" class="msg-action react-btn" data-react="${esc(bmKey)}" title="React">&#x1F44D;</button>` : ""}${!m.live && msgIdx >= 0 ? `<button type="button" class="msg-action pin-msg-btn${pinnedMsgs.has(bmKey) ? " active" : ""}" data-pinmsg="${esc(bmKey)}" title="${pinnedMsgs.has(bmKey) ? "Unpin" : "Pin to top"}">&#x1F4CC;</button>` : ""}</div>
+    <div class="msg-actions">${bookmarkBtn}${copyMsg}${!m.live && visibleText ? `<button type="button" class="msg-action react-btn" data-react="${esc(bmKey)}" title="React"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 9V5a3 3 0 0 0-6 0v1.5"/><path d="M4 14h2a2 2 0 0 1 2 2v0a2 2 0 0 1-2 2H4a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1z"/><path d="M8 14v4l1.5 2h5a2 2 0 0 0 2-1.6l1-5A2 2 0 0 0 15.5 11H12"/></svg></button>` : ""}${!m.live && msgIdx >= 0 ? `<button type="button" class="msg-action pin-msg-btn${pinnedMsgs.has(bmKey) ? " active" : ""}" data-pinmsg="${esc(bmKey)}" title="${pinnedMsgs.has(bmKey) ? "Unpin" : "Pin to top"}"><svg viewBox="0 0 24 24" width="14" height="14" fill="${pinnedMsgs.has(bmKey) ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 17v5M9 11V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v7l3 3H6z"/></svg></button>` : ""}</div>
     ${!m.live && msgIdx >= 0 ? `<div class="msg-reactions" data-rkey="${esc(bmKey)}">${(reactions[bmKey] || []).map((r) => `<span class="reaction">${r}</span>`).join("")}</div>` : ""}
     </div></div>`;
 }
@@ -3328,7 +3328,7 @@ document.addEventListener("mouseover", (e) => {
   if (activeToolbar) { activeToolbar.remove(); activeToolbar = null; }
   const bar = document.createElement("div");
   bar.className = "hover-toolbar";
-  bar.innerHTML = `<button type="button" class="ht-btn copy-msg" title="Copy">&#x1F4CB;</button><button type="button" class="ht-btn" data-tip="Summarize this response" title="Summarize">&#x1F4DD;</button>`;
+  bar.innerHTML = `<button type="button" class="ht-btn copy-msg" title="Copy"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg></button><button type="button" class="ht-btn" data-tip="Summarize this response" title="Summarize"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h10M4 18h14"/></svg></button>`;
   msg.appendChild(bar);
   activeToolbar = bar;
   bar.querySelector("[data-tip]")?.addEventListener("click", () => {

@@ -25,3 +25,8 @@ hireflow-main.zip
 .dev.vars*
 !.dev.vars.example
 !.env.example
+
+# Stale / unrelated projects (kept locally, not deployed)
+glass-folder-demo.html
+modernization-prompt.md
+brag-output/

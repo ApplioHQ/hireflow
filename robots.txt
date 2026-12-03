@@ -1,20 +1,53 @@
 # Paths that are never useful to index: app pages behind auth, internal
 # renderers, and operational data. Kept in one list and repeated verbatim for
 # the named crawler groups below.
+#
+# Use trailing $ where a bare prefix would block unrelated pages
+# (e.g. /jobs$ blocks /jobs but not /jobscan-alternative).
 User-agent: *
 Allow: /
 Disallow: /dashboard
 Disallow: /editor
 Disallow: /export
-Disallow: /jobs
+Disallow: /jobs$
+Disallow: /jobs.html
 Disallow: /feedback
 Disallow: /admin
 Disallow: /login
 Disallow: /success
-Disallow: /testimonial
+Disallow: /testimonial$
+Disallow: /testimonial.html
+Disallow: /testimonial-email
 Disallow: /email-preferences
 Disallow: /preview-shot
 Disallow: /backups/
+Disallow: /offline
+Disallow: /resume-pdf
+Disallow: /resume-preview
+Disallow: /profile
+Disallow: /cover-letter$
+Disallow: /cover-letter.html
+Disallow: /letters
+Disallow: /linkedin-optimizer
+Disallow: /resume-website
+Disallow: /assistant
+Disallow: /autopilot
+Disallow: /demo
+Disallow: /glass-folder-demo
+Disallow: /index-new
+Disallow: /interview$
+Disallow: /interview.html
+Disallow: /match$
+Disallow: /match.html
+Disallow: /brag-doc
+Disallow: /first-90-days
+Disallow: /skill-gap
+Disallow: /atomedu-website-main/
+Disallow: /acoustic-echo-mapper/
+Disallow: /mockups/
+Disallow: /brag-output/
+Disallow: /modernization-prompt
+Disallow: /chrome-extension/
 
 # Allow AI / generative-engine crawlers (GEO): the broader the allowlist, the
 # more assistants can read and cite Applio.
@@ -48,14 +81,44 @@ Allow: /
 Disallow: /dashboard
 Disallow: /editor
 Disallow: /export
-Disallow: /jobs
+Disallow: /jobs$
+Disallow: /jobs.html
 Disallow: /feedback
 Disallow: /admin
 Disallow: /login
 Disallow: /success
-Disallow: /testimonial
+Disallow: /testimonial$
+Disallow: /testimonial.html
+Disallow: /testimonial-email
 Disallow: /email-preferences
 Disallow: /preview-shot
 Disallow: /backups/
+Disallow: /offline
+Disallow: /resume-pdf
+Disallow: /resume-preview
+Disallow: /profile
+Disallow: /cover-letter$
+Disallow: /cover-letter.html
+Disallow: /letters
+Disallow: /linkedin-optimizer
+Disallow: /resume-website
+Disallow: /assistant
+Disallow: /autopilot
+Disallow: /demo
+Disallow: /glass-folder-demo
+Disallow: /index-new
+Disallow: /interview$
+Disallow: /interview.html
+Disallow: /match$
+Disallow: /match.html
+Disallow: /brag-doc
+Disallow: /first-90-days
+Disallow: /skill-gap
+Disallow: /atomedu-website-main/
+Disallow: /acoustic-echo-mapper/
+Disallow: /mockups/
+Disallow: /brag-output/
+Disallow: /modernization-prompt
+Disallow: /chrome-extension/
 
 Sitemap: https://appliohq.com/sitemap.xml

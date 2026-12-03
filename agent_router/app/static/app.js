@@ -454,7 +454,9 @@ async function fetchMarketingStatus() {
       api("/api/marketing/credentials", {})
     ]);
     marketingStatus = { ...status, credentials: creds.connected || {} };
-  } catch {}
+  } catch (err) {
+    marketingStatus = { enabled: false, channels: [], next_tasks: [], recent_posts: [], credentials: {}, error: err.message };
+  }
   _fetchingMkt = false;
   renderMarketingDashboard();
 }
@@ -1968,12 +1970,14 @@ function toastUndo(message, undoFn) {
 function updateActiveBadge() {
   const count = state.running.length;
   let badge = document.getElementById("active-count");
+  const parent = $(".sidebar-top") || $(".brand");
+  if (!parent) return;
   if (count > 0) {
     if (!badge) {
       badge = document.createElement("span");
       badge.id = "active-count";
       badge.className = "active-count";
-      $(".brand").appendChild(badge);
+      parent.appendChild(badge);
     }
     badge.textContent = count;
   } else if (badge) {

@@ -964,11 +964,23 @@ async function _readAllProfileRecords(env) {
 async function adminListUsers(req, env) {
   await requireAdmin(req, env);
   const records = await _readAllUserRecords(env);
-  // Privacy: individual users are never displayed in the admin, so we never send
-  // emails (or any per-user PII) to the client. Emails remain stored/logged in KV.
-  // We return only the plan for each record, which is all the admin needs to show
-  // aggregate counts (total users, paid users).
-  const users = records.map(u => ({ plan: u.plan || "free" }));
+  const users = records.map(u => ({
+    email: u.email,
+    plan: u.plan || "free",
+    createdAt: u.createdAt || null,
+    lastSeen: u.lastSeen || null,
+    category: u.category || null,
+    oauth: u.oauth || null,
+    name: u.name || null,
+    geo: u.geo || null,
+    downloadsUsed: u.downloadsUsed || 0,
+    coverLettersUsed: u.coverLettersUsed || 0,
+    referralCode: u.referralCode || null,
+    referralCount: u.referralCount || 0,
+    studentUntil: u.studentUntil || null,
+    attribution: u.attribution || null,
+  }));
+  users.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   return { users, total: users.length };
 }
 

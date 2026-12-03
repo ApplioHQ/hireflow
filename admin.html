@@ -447,10 +447,35 @@
 
   <!-- ==================== USERS ==================== -->
   <section class="band" id="users">
-    <div class="band-hd"><h2>Users &amp; Feedback</h2><span class="band-note">Aggregate only</span></div>
+    <div class="band-hd"><h2>Users &amp; Feedback</h2></div>
     <div class="section-card">
       <div class="section-hd"><div><h2>Users</h2><div class="sub" id="user-summary">Loading...</div></div></div>
       <div class="section-bd" id="user-stats-row" style="display:none;padding-top:0"></div>
+    </div>
+    <div class="section-card">
+      <div class="section-hd">
+        <div><h2>User Directory</h2><div class="sub" id="user-dir-count">Loading...</div></div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input type="text" id="user-search" placeholder="Search email, name, country..." oninput="filterUsers()" style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:7px 12px;font-size:12.5px;color:#fff;width:220px;outline:none;">
+          <select id="user-sort" onchange="filterUsers()" style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:7px 10px;font-size:12px;color:#fff;outline:none;cursor:pointer;">
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="recent">Recently active</option>
+            <option value="downloads">Most downloads</option>
+          </select>
+        </div>
+      </div>
+      <div class="section-bd" style="overflow-x:auto;padding:0;">
+        <table class="user-table" id="user-dir-table">
+          <thead><tr>
+            <th>Email</th><th>Name</th><th>Joined</th><th>Last seen</th><th>Source</th><th>Country</th><th>Downloads</th><th>Category</th><th></th>
+          </tr></thead>
+          <tbody id="user-dir-body"></tbody>
+        </table>
+        <div id="user-dir-more" style="text-align:center;padding:14px 0;">
+          <button class="btn btn-ghost btn-sm" onclick="showMoreUsers()" style="font-size:12px;padding:6px 16px;border:1px solid var(--hair);border-radius:10px;color:var(--t2)">Show more</button>
+        </div>
+      </div>
     </div>
     <div class="section-card">
       <div class="section-hd">
@@ -1225,6 +1250,68 @@ function renderUsers(){
     var today=d.signupsToday||0,wk=d.last7Signups||0,mo=d.last30Signups||0,act=d.activationRate||0;
     row.innerHTML=[['Today',today,'#6d4dfc'],['This week',wk,'#8a73f8'],['This month',mo,'#A9B2FF'],['Activation',act+'%','#10b981']].map(function(r){
       return'<div style="display:flex;align-items:center;gap:8px;padding:8px 0"><i style="width:4px;height:24px;border-radius:2px;background:'+r[2]+';flex:0 0 4px"></i><div><div style="font-size:10px;color:var(--t3);font-weight:700;text-transform:uppercase;letter-spacing:.06em">'+r[0]+'</div><div class="mono" style="font-size:16px;font-weight:700;margin-top:2px">'+r[1]+'</div></div></div>';}).join('');}
+  filterUsers();
+}
+
+var USER_PAGE_SIZE=50,_userPage=1,_filteredUsers=[];
+function filterUsers(){
+  var q=(document.getElementById('user-search').value||'').toLowerCase().trim();
+  var sort=document.getElementById('user-sort').value;
+  _filteredUsers=ALL_USERS.filter(function(u){
+    if(!q)return true;
+    return (u.email||'').toLowerCase().indexOf(q)!==-1
+      ||(u.name||'').toLowerCase().indexOf(q)!==-1
+      ||(u.category||'').toLowerCase().indexOf(q)!==-1
+      ||(u.attribution||'').toLowerCase().indexOf(q)!==-1
+      ||(u.geo&&u.geo.country||'').toLowerCase().indexOf(q)!==-1
+      ||(u.geo&&u.geo.city||'').toLowerCase().indexOf(q)!==-1;
+  });
+  if(sort==='oldest')_filteredUsers.sort(function(a,b){return(a.createdAt||0)-(b.createdAt||0);});
+  else if(sort==='recent')_filteredUsers.sort(function(a,b){return(b.lastSeen||0)-(a.lastSeen||0);});
+  else if(sort==='downloads')_filteredUsers.sort(function(a,b){return(b.downloadsUsed||0)-(a.downloadsUsed||0);});
+  else _filteredUsers.sort(function(a,b){return(b.createdAt||0)-(a.createdAt||0);});
+  _userPage=1;
+  renderUserDir();
+}
+function renderUserDir(){
+  var tbody=document.getElementById('user-dir-body');if(!tbody)return;
+  var countEl=document.getElementById('user-dir-count');
+  var moreEl=document.getElementById('user-dir-more');
+  var slice=_filteredUsers.slice(0,_userPage*USER_PAGE_SIZE);
+  if(countEl)countEl.textContent=_filteredUsers.length+' users'+(document.getElementById('user-search').value?' (filtered)':'');
+  tbody.innerHTML=slice.map(function(u){
+    var source=u.oauth?'Google':'Email';
+    var country=(u.geo&&u.geo.country)||'--';
+    var city=(u.geo&&u.geo.city)||'';
+    var loc=city?city+', '+country:country;
+    var ago=u.lastSeen?timeAgo(u.lastSeen):'Never';
+    return '<tr>'
+      +'<td style="font-weight:600;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(u.email)+'">'+esc(u.email)+'</td>'
+      +'<td style="color:var(--t2)">'+esc(u.name||'--')+'</td>'
+      +'<td style="color:var(--t3);white-space:nowrap">'+fmtDate(u.createdAt)+'</td>'
+      +'<td style="color:var(--t3);white-space:nowrap">'+esc(ago)+'</td>'
+      +'<td><span style="display:inline-block;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:700;background:'+(u.oauth?'rgba(66,133,244,.15);color:#4285f4':'rgba(109,77,252,.12);color:#8a73f8')+'">'+source+'</span></td>'
+      +'<td style="color:var(--t2);white-space:nowrap" title="'+esc(loc)+'">'+esc(country)+'</td>'
+      +'<td class="mono" style="text-align:right">'+(u.downloadsUsed||0)+'</td>'
+      +'<td style="color:var(--t3);font-size:12px">'+esc(u.category||'--')+'</td>'
+      +'<td><button class="btn btn-ghost btn-sm" onclick="deleteUserPrompt(\''+esc(u.email).replace(/'/g,"\\'")+'\')" style="font-size:11px;padding:3px 8px;color:var(--t3);border:1px solid rgba(255,255,255,.08);border-radius:8px" title="Delete user">Delete</button></td>'
+      +'</tr>';
+  }).join('');
+  if(moreEl)moreEl.style.display=slice.length<_filteredUsers.length?'':'none';
+}
+function showMoreUsers(){_userPage++;renderUserDir();}
+function timeAgo(ts){
+  if(!ts)return'Never';
+  var s=Math.floor((Date.now()-ts)/1000);
+  if(s<60)return'Just now';if(s<3600)return Math.floor(s/60)+'m ago';
+  if(s<86400)return Math.floor(s/3600)+'h ago';
+  var d=Math.floor(s/86400);if(d<30)return d+'d ago';
+  if(d<365)return Math.floor(d/30)+'mo ago';return Math.floor(d/365)+'y ago';
+}
+async function deleteUserPrompt(email){
+  if(!confirm('Delete user '+email+'? This removes their account and resume data permanently.'))return;
+  try{await apiPost('/admin/users/delete',{email:email});toast('Deleted '+email,{type:'success'});refresh();}
+  catch(e){toast('Delete failed: '+e.message,{type:'error'});}
 }
 
 function renderStatus(s){

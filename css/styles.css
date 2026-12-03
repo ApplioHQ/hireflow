@@ -2456,6 +2456,7 @@ html.light-mode {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  padding-right: 22px;
   transition: transform 800ms cubic-bezier(0.23,1,0.32,1), color 800ms cubic-bezier(0.23,1,0.32,1);
 }
 .flow-btn .flow-arrow-left,
@@ -2475,6 +2476,7 @@ html.light-mode {
   right: 16px;
   opacity: 1;
   transform: translateX(0);
+  pointer-events: none;
 }
 .flow-btn .flow-circle {
   position: absolute;

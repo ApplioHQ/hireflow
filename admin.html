@@ -200,6 +200,15 @@
 #refresh-btn.is-refreshing{opacity:.75;cursor:wait}
 @keyframes refreshSpin{to{transform:rotate(360deg)}}
 @keyframes fadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+@keyframes sentryPulse{0%,100%{opacity:1}50%{opacity:.4}}
+.sentry-card{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:16px 18px;transition:border-color .3s}
+.sentry-card.fail{border-color:rgba(239,68,68,.4)}
+.sentry-card.warn{border-color:rgba(234,179,8,.3)}
+.sentry-card .sc-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.sentry-card.fail .sc-dot{animation:sentryPulse 1.5s ease infinite}
+.sentry-card .sc-name{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--t2)}
+.sentry-card .sc-latency{font-size:22px;font-weight:200;letter-spacing:-.03em;margin:6px 0 2px;font-variant-numeric:tabular-nums}
+.sentry-card .sc-msg{font-size:11.5px;color:var(--t3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* ---- tab row ---- */
 .ab .tab-row{display:flex;gap:2px}
@@ -263,6 +272,7 @@
     <a href="#engagement">Engagement</a>
     <a href="#outcomes">Outcomes</a>
     <a href="#content">Content</a>
+    <a href="#sentry">Sentry</a>
     <a href="#users">Users</a>
     <a href="#system">System</a>
   </nav>
@@ -408,6 +418,30 @@
     <div class="section-card">
       <div class="section-hd"><div><h2>Template Picks</h2></div></div>
       <div class="section-bd" id="template-bars"></div>
+    </div>
+  </section>
+
+  <!-- ==================== SENTRY ==================== -->
+  <section class="band" id="sentry">
+    <div class="band-hd"><h2>Sentry</h2><span class="band-note">External service monitoring</span></div>
+    <div class="section-card">
+      <div class="section-hd">
+        <div><h2 id="sentry-overall-label" style="display:flex;align-items:center;gap:10px;">System Health <span id="sentry-overall-dot" style="width:10px;height:10px;border-radius:50%;background:#64748b;display:inline-block;"></span></h2>
+        <span class="section-sub" id="sentry-last-check">Last check: --</span></div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <span id="sentry-overall-pill" style="display:inline-flex;align-items:center;height:26px;padding:0 12px;border-radius:13px;font:700 11px 'Geist Mono',monospace;letter-spacing:.02em;background:rgba(100,116,139,.15);color:#94a3b8;border:1px solid rgba(100,116,139,.2);">--</span>
+          <button class="btn btn-ghost btn-sm" id="sentry-run-btn" onclick="runSentryNow()" style="color:#fff;border:1px solid var(--hair);border-radius:11px;padding:6px 14px;font-size:12.5px;font-weight:600;">Run check now</button>
+        </div>
+      </div>
+      <div class="section-bd">
+        <div id="sentry-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;"></div>
+      </div>
+    </div>
+    <div class="section-card" style="margin-top:18px;">
+      <div class="section-hd"><div><h2>Incident Log</h2><span class="section-sub" id="sentry-incident-count">Recent service disruptions</span></div></div>
+      <div class="section-bd" id="sentry-incidents" style="max-height:50vh;overflow-y:auto;">
+        <div style="color:var(--t3);font-size:13px;">Loading...</div>
+      </div>
     </div>
   </section>
 
@@ -1370,6 +1404,95 @@ function setupNav(){
   bands.forEach(function(b){io.observe(b);});
 }
 
+/* ================================================================
+   SENTRY
+   ================================================================ */
+var SENTRY_STATUS_COLOR={ok:'#22c55e',warn:'#eab308',fail:'#ef4444'};
+var SENTRY_STATUS_LABEL={ok:'Healthy',warn:'Degraded',fail:'Down'};
+var SENTRY_FRIENDLY={kv:'KV Store',stripe:'Stripe',resend:'Resend Email',google_oauth:'Google OAuth',linkedin_oauth:'LinkedIn OAuth',adzuna:'Adzuna',bls:'BLS (Labor Stats)',jsearch:'JSearch / RapidAPI',browser_rendering:'PDF Rendering',workers_ai:'Workers AI',static_site:'Static Site',system_flags:'System Flags',cron_health:'Cron Jobs'};
+
+function renderSentryGrid(report){
+  var grid=document.getElementById('sentry-grid');if(!grid||!report||!report.checks)return;
+  grid.innerHTML=report.checks.map(function(c){
+    var color=SENTRY_STATUS_COLOR[c.status]||'#64748b';
+    var label=SENTRY_STATUS_LABEL[c.status]||'Unknown';
+    var latency=c.latencyMs!=null?c.latencyMs+'ms':'--';
+    var friendly=SENTRY_FRIENDLY[c.name]||c.name;
+    return '<div class="sentry-card '+esc(c.status)+'">'
+      +'<div style="display:flex;align-items:center;gap:7px;">'
+      +'<span class="sc-dot" style="background:'+color+'"></span>'
+      +'<span class="sc-name">'+esc(friendly)+'</span></div>'
+      +'<div class="sc-latency">'+latency+'</div>'
+      +'<div class="sc-msg">'+esc(label+(c.message?' -- '+c.message:''))+'</div>'
+      +'</div>';
+  }).join('');
+}
+
+function renderSentryOverall(report){
+  var pill=document.getElementById('sentry-overall-pill');
+  var dot=document.getElementById('sentry-overall-dot');
+  var lastCheck=document.getElementById('sentry-last-check');
+  if(!pill||!report)return;
+  var map={
+    ok:{text:'ALL SYSTEMS GO',bg:'rgba(34,197,94,.12)',color:'#22c55e',border:'rgba(34,197,94,.25)'},
+    degraded:{text:'DEGRADED',bg:'rgba(234,179,8,.12)',color:'#eab308',border:'rgba(234,179,8,.25)'},
+    down:{text:'OUTAGE DETECTED',bg:'rgba(239,68,68,.12)',color:'#ef4444',border:'rgba(239,68,68,.25)'}
+  };
+  var s=map[report.overallStatus]||map.down;
+  pill.textContent=s.text;
+  pill.style.cssText='display:inline-flex;align-items:center;height:26px;padding:0 12px;border-radius:13px;font:700 11px "Geist Mono",monospace;letter-spacing:.02em;background:'+s.bg+';color:'+s.color+';border:1px solid '+s.border;
+  if(dot)dot.style.background=s.color;
+  if(lastCheck&&report.checkedAt){
+    var d=new Date(report.checkedAt);
+    lastCheck.textContent='Last check: '+d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit',second:'2-digit'})+' ('+report.selfLatencyMs+'ms)';
+  }
+}
+
+function renderSentryIncidents(incidents){
+  var el=document.getElementById('sentry-incidents');if(!el)return;
+  var countEl=document.getElementById('sentry-incident-count');
+  if(!incidents||!incidents.length){
+    el.innerHTML='<div style="text-align:center;color:var(--t3);font-size:13px;padding:28px 0;">No incidents recorded</div>';
+    if(countEl)countEl.textContent='No disruptions';
+    return;
+  }
+  if(countEl){var open=incidents.filter(function(i){return !i.resolvedAt;}).length;countEl.textContent=open?open+' ongoing':'All resolved';}
+  el.innerHTML=incidents.map(function(inc){
+    var resolved=inc.resolvedAt;
+    var color=resolved?'#22c55e':'#ef4444';
+    var friendly=SENTRY_FRIENDLY[inc.service]||inc.service;
+    var dur=resolved?Math.round((inc.resolvedAt-inc.detectedAt)/60000)+' min':'ongoing';
+    return '<div style="border-left:3px solid '+color+';background:rgba(255,255,255,.03);border-radius:14px;padding:14px 16px;margin-bottom:10px;">'
+      +'<div style="display:flex;justify-content:space-between;align-items:center;">'
+      +'<strong style="color:#fff;font-size:13px;">'+esc(friendly)+'</strong>'
+      +'<span style="font-size:11px;color:var(--t3);">'+fmtDate(inc.detectedAt)+'</span></div>'
+      +'<div style="font-size:12px;color:var(--t3);margin-top:4px;">'+esc(inc.message||'')
+      +' &middot; Duration: '+dur+'</div></div>';
+  }).join('');
+}
+
+async function loadSentry(){
+  try{
+    var data=await apiGet('/admin/sentry');
+    renderSentryOverall(data.report);
+    renderSentryGrid(data.report);
+    renderSentryIncidents(data.incidents);
+  }catch(e){}
+}
+
+async function runSentryNow(){
+  var btn=document.getElementById('sentry-run-btn');
+  if(btn){btn.disabled=true;btn.textContent='Checking...';}
+  try{
+    var data=await apiPost('/admin/sentry/run');
+    renderSentryOverall(data.report||data);
+    renderSentryGrid(data.report||data);
+    if(data.incidents)renderSentryIncidents(data.incidents);
+    toast('Sentry check complete',{type:'success'});
+  }catch(e){toast('Sentry check failed: '+e.message,{type:'error'});}
+  if(btn){btn.disabled=false;btn.textContent='Run check now';}
+}
+
 var _refreshing=false;
 async function refresh(){
   if(_refreshing)return;_refreshing=true;
@@ -1379,7 +1502,7 @@ async function refresh(){
   var usersAndStatus=Promise.all([apiGet('/admin/users'),apiGet('/status')]).then(function(r){
     ALL_USERS=r[0].users||[];renderUsers();renderStatus(r[1]);LAST_STATUS=r[1];
   });
-  await Promise.allSettled([usersAndStatus,loadAnalytics(),loadFeedback(),loadExcludedIps(),renderTestimonials()]);
+  await Promise.allSettled([usersAndStatus,loadAnalytics(),loadFeedback(),loadExcludedIps(),renderTestimonials(),loadSentry()]);
 
   var upd=document.getElementById('asof');
   if(upd)upd.textContent='Updated '+new Date().toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});

@@ -191,6 +191,8 @@ export default {
       if (path === "/admin/admin-access")      return json(await adminSetAdminAccess(req, env), 200, cors);
       if (path === "/admin/test-win-nudge")    return json(await adminTestWinNudge(req, env), 200, cors);
       if (path === "/admin/excluded-ips")      return json(await adminExcludedIps(req, env), 200, cors);
+      if (path === "/admin/sentry" && req.method === "GET")  return json(await adminGetSentry(req, env), 200, cors);
+      if (path === "/admin/sentry/run" && req.method === "POST") return json(await adminRunSentry(req, env), 200, cors);
       if (path === "/referral/code" && req.method === "POST") return json(await referralGetCode(req, env), 200, cors);
       if (path === "/referral/stats")            return json(await referralStats(req, env), 200, cors);
       if (path === "/interview-win" && req.method === "POST") return json(await recordInterviewWin(req, env), 200, cors);
@@ -217,6 +219,7 @@ export default {
     if (event.cron === "0 16 * * 5") ctx.waitUntil(runWeeklyWinNudge(env).catch(() => {}));
     if (event.cron === "0 14 * * *") ctx.waitUntil(runPostDownloadReviewNudge(env).catch(() => {}));
     if (event.cron === "0 9 * * *") ctx.waitUntil(runTestimonialFollowup(env).catch(() => {}));
+    if (event.cron === "*/5 * * * *") ctx.waitUntil(runSentryChecks(env).catch(() => {}));
     // Re-engagement drip disabled until ready to activate
     // ctx.waitUntil(runReEngagementDrip(env).catch(() => {}));
   },
@@ -2386,6 +2389,315 @@ async function listFeedback(req, env) {
   return { feedback };
 }
 
+// ============ Sentry: health monitoring ============
+const SENTRY_TIMEOUT_MS = 5000;
+const SENTRY_SLOW_MS = 2000;
+const SENTRY_CRON_STALE_MULTIPLIER = 1.5;
+const CRON_EXPECTED_MS = {
+  weekly_win: 7 * 24 * 3600 * 1000,
+  review_nudge: 24 * 3600 * 1000,
+  testimonial_followup: 24 * 3600 * 1000,
+};
+const SENTRY_CRITICAL = new Set(["kv", "stripe", "resend", "google_oauth", "workers_ai", "static_site"]);
+
+async function sentryProbe(name, fn) {
+  const t0 = Date.now();
+  try {
+    const result = await fn();
+    const latencyMs = Date.now() - t0;
+    const status = result.status || (latencyMs > SENTRY_SLOW_MS ? "warn" : "ok");
+    return { name, status, latencyMs, message: result.message || "Reachable", checkedAt: t0 };
+  } catch (e) {
+    return { name, status: "fail", latencyMs: Date.now() - t0, message: e.message || "Unreachable", checkedAt: t0 };
+  }
+}
+
+function sentryFetch(url, opts = {}) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), SENTRY_TIMEOUT_MS);
+  return fetch(url, { ...opts, signal: ctrl.signal }).finally(() => clearTimeout(timer));
+}
+
+function probeKV(env) {
+  return sentryProbe("kv", async () => {
+    await env.HIREFLOW_KV.get("system:maintenance_until");
+    return { message: "KV read OK" };
+  });
+}
+
+function probeStripe(env) {
+  return sentryProbe("stripe", async () => {
+    if (!env.STRIPE_SECRET_KEY) return { status: "warn", message: "Key not configured" };
+    const r = await sentryFetch("https://api.stripe.com/v1/balance", {
+      headers: { "Authorization": `Bearer ${env.STRIPE_SECRET_KEY}` },
+    });
+    if (!r.ok) return { status: "fail", message: `HTTP ${r.status}` };
+    return { message: "Balance endpoint OK" };
+  });
+}
+
+function probeResend(env) {
+  return sentryProbe("resend", async () => {
+    if (!env.RESEND_API_KEY) return { status: "warn", message: "Key not configured" };
+    const r = await sentryFetch("https://api.resend.com/domains", {
+      headers: { "Authorization": `Bearer ${env.RESEND_API_KEY}` },
+    });
+    if (!r.ok) return { status: "fail", message: `HTTP ${r.status}` };
+    return { message: "Domains endpoint OK" };
+  });
+}
+
+function probeGoogleOAuth() {
+  return sentryProbe("google_oauth", async () => {
+    const r = await sentryFetch("https://accounts.google.com/.well-known/openid-configuration");
+    if (!r.ok) return { status: "fail", message: `HTTP ${r.status}` };
+    return { message: "OpenID config OK" };
+  });
+}
+
+function probeLinkedIn() {
+  return sentryProbe("linkedin_oauth", async () => {
+    const r = await sentryFetch("https://www.linkedin.com/oauth/v2/.well-known/openid-configuration");
+    if (!r.ok) return { status: "fail", message: `HTTP ${r.status}` };
+    return { message: "OpenID config OK" };
+  });
+}
+
+function probeAdzuna(env) {
+  return sentryProbe("adzuna", async () => {
+    if (!env.ADZUNA_APP_ID || !env.ADZUNA_APP_KEY) return { status: "warn", message: "Key not configured" };
+    const r = await sentryFetch(`https://api.adzuna.com/v1/api/jobs/us/categories?app_id=${env.ADZUNA_APP_ID}&app_key=${env.ADZUNA_APP_KEY}`);
+    if (!r.ok) return { status: "fail", message: `HTTP ${r.status}` };
+    return { message: "Categories endpoint OK" };
+  });
+}
+
+function probeBLS() {
+  return sentryProbe("bls", async () => {
+    const r = await sentryFetch("https://api.bls.gov/publicAPI/v1/timeseries/data/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ seriesid: [] }),
+    });
+    if (r.status === 400 || r.ok) return { message: "API reachable" };
+    return { status: "fail", message: `HTTP ${r.status}` };
+  });
+}
+
+function probeJSearch(env) {
+  return sentryProbe("jsearch", async () => {
+    if (!env.RAPIDAPI_KEY) return { status: "warn", message: "Key not configured" };
+    const r = await sentryFetch("https://jsearch.p.rapidapi.com/search-v2?query=test&num_pages=1", {
+      headers: { "x-rapidapi-key": env.RAPIDAPI_KEY, "x-rapidapi-host": "jsearch.p.rapidapi.com" },
+    });
+    if (!r.ok) return { status: "fail", message: `HTTP ${r.status}` };
+    return { message: "Search endpoint OK" };
+  });
+}
+
+function probeBrowserRendering(env) {
+  return sentryProbe("browser_rendering", async () => {
+    if (!env.CF_BROWSER_RENDERING_ACCOUNT_ID || !env.CF_BROWSER_RENDERING_TOKEN)
+      return { status: "warn", message: "Not configured" };
+    const r = await sentryFetch(
+      `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(env.CF_BROWSER_RENDERING_ACCOUNT_ID)}/browser-rendering`,
+      { headers: { "Authorization": `Bearer ${env.CF_BROWSER_RENDERING_TOKEN}` } }
+    );
+    if (r.status === 404 || r.ok) return { message: "API reachable" };
+    return { status: "fail", message: `HTTP ${r.status}` };
+  });
+}
+
+function probeWorkersAI(env) {
+  return sentryProbe("workers_ai", async () => {
+    if (!env.AI) return { status: "fail", message: "AI binding missing" };
+    await env.AI.run("@cf/meta/llama-3.1-8b-instruct-fast", { prompt: "ping", max_tokens: 1 });
+    return { message: "AI inference OK" };
+  });
+}
+
+function probeStaticSite() {
+  return sentryProbe("static_site", async () => {
+    const r = await sentryFetch("https://appliohq.com", { method: "HEAD" });
+    if (!r.ok) return { status: "fail", message: `HTTP ${r.status}` };
+    return { message: "Site reachable" };
+  });
+}
+
+async function probeSystemFlags(env) {
+  const [aiRaw, maintRaw, adminRaw] = await Promise.all([
+    env.HIREFLOW_KV.get("system:ai_disabled_until"),
+    env.HIREFLOW_KV.get("system:maintenance_until"),
+    env.HIREFLOW_KV.get("system:admin_disabled"),
+  ]);
+  const now = Date.now();
+  const flags = [];
+  if (aiRaw && Number(aiRaw) > now) flags.push("AI disabled");
+  if (maintRaw && Number(maintRaw) > now) flags.push("Maintenance mode");
+  if (adminRaw === "1") flags.push("Admin access disabled");
+  return {
+    name: "system_flags", checkedAt: now, latencyMs: 0,
+    status: flags.length ? "warn" : "ok",
+    message: flags.length ? flags.join(", ") : "No flags active",
+  };
+}
+
+async function probeCronHealth(env) {
+  const now = Date.now();
+  const warnings = [];
+  for (const [key, expectedMs] of Object.entries(CRON_EXPECTED_MS)) {
+    const lastRun = await env.HIREFLOW_KV.get(`sentry:cron:${key}`);
+    if (!lastRun) { warnings.push(`${key}: never ran`); continue; }
+    const age = now - Number(lastRun);
+    if (age > expectedMs * SENTRY_CRON_STALE_MULTIPLIER) warnings.push(`${key}: ${Math.round(age / 3600000)}h ago`);
+  }
+  return {
+    name: "cron_health", checkedAt: now, latencyMs: 0,
+    status: warnings.length ? "warn" : "ok",
+    message: warnings.length ? warnings.join("; ") : "All crons on schedule",
+  };
+}
+
+async function runSentryChecks(env) {
+  const t0 = Date.now();
+  const prevRaw = await env.HIREFLOW_KV.get("sentry:latest");
+  const prev = prevRaw ? JSON.parse(prevRaw) : null;
+  const prevMap = {};
+  if (prev && prev.checks) prev.checks.forEach(c => { prevMap[c.name] = c; });
+
+  const checks = await Promise.allSettled([
+    probeKV(env), probeStripe(env), probeResend(env), probeGoogleOAuth(),
+    probeLinkedIn(), probeAdzuna(env), probeBLS(), probeJSearch(env),
+    probeBrowserRendering(env), probeWorkersAI(env), probeStaticSite(),
+    probeSystemFlags(env), probeCronHealth(env),
+  ]);
+
+  const results = checks.map(c => c.status === "fulfilled" ? c.value : {
+    name: "unknown", status: "fail", latencyMs: 0, message: c.reason?.message || "Check crashed", checkedAt: t0,
+  });
+
+  const failedCritical = results.some(c => c.status === "fail" && SENTRY_CRITICAL.has(c.name));
+  const anyWarn = results.some(c => c.status === "warn");
+  const anyFail = results.some(c => c.status === "fail");
+  const overallStatus = failedCritical ? "down" : anyFail ? "degraded" : anyWarn ? "degraded" : "ok";
+
+  const report = { overallStatus, checkedAt: t0, selfLatencyMs: Date.now() - t0, checks: results };
+  await env.HIREFLOW_KV.put("sentry:latest", JSON.stringify(report));
+
+  const newFailures = [];
+  for (const c of results) {
+    if (c.status !== "fail") {
+      await env.HIREFLOW_KV.delete(`sentry:consecutive_fail:${c.name}`);
+      const wasFailing = prevMap[c.name] && prevMap[c.name].status === "fail";
+      if (wasFailing) {
+        const incKeys = await env.HIREFLOW_KV.list({ prefix: "sentry:incident:", limit: 50 });
+        for (const ik of incKeys.keys) {
+          try {
+            const inc = JSON.parse(await env.HIREFLOW_KV.get(ik.name) || "null");
+            if (inc && inc.service === c.name && !inc.resolvedAt) {
+              inc.resolvedAt = t0;
+              await env.HIREFLOW_KV.put(ik.name, JSON.stringify(inc), { expirationTtl: 2592000 });
+            }
+          } catch {}
+        }
+      }
+      continue;
+    }
+    const countRaw = await env.HIREFLOW_KV.get(`sentry:consecutive_fail:${c.name}`);
+    const count = (Number(countRaw) || 0) + 1;
+    await env.HIREFLOW_KV.put(`sentry:consecutive_fail:${c.name}`, String(count), { expirationTtl: 900 });
+    if (count >= 2) {
+      const dedupKey = `sentry:alert_sent:${c.name}`;
+      if (!(await env.HIREFLOW_KV.get(dedupKey))) {
+        newFailures.push(c);
+        await env.HIREFLOW_KV.put(dedupKey, "1", { expirationTtl: 900 });
+      }
+      await env.HIREFLOW_KV.put(`sentry:incident:${t0}:${c.name}`, JSON.stringify({
+        service: c.name, status: c.status, message: c.message,
+        detectedAt: t0, resolvedAt: null,
+      }), { expirationTtl: 2592000 });
+    }
+  }
+
+  if (newFailures.length) await sendSentryAlert(env, newFailures);
+
+  const prevOverall = prev ? prev.overallStatus : "ok";
+  if (prevOverall !== "ok" && overallStatus === "ok") await sendSentryRecovery(env);
+
+  return report;
+}
+
+async function sendSentryAlert(env, failedChecks) {
+  if (!env.RESEND_API_KEY || !env.SUPERADMIN_EMAIL) return;
+  const names = failedChecks.map(c => c.name).join(", ");
+  const rows = failedChecks.map(c =>
+    `<tr><td style="padding:6px 12px;border-bottom:1px solid #2a2f55;color:#fff;">${c.name}</td>`
+    + `<td style="padding:6px 12px;border-bottom:1px solid #2a2f55;color:#ef4444;">${c.message}</td>`
+    + `<td style="padding:6px 12px;border-bottom:1px solid #2a2f55;color:#9aa3c7;">${c.latencyMs}ms</td></tr>`
+  ).join("");
+  await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { "Authorization": `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from: "Applio Sentry <sentry@appliohq.com>",
+      to: [env.SUPERADMIN_EMAIL],
+      subject: `[Applio Sentry] ${failedChecks.length} service${failedChecks.length > 1 ? "s" : ""} down: ${names}`,
+      html: `<div style="font-family:-apple-system,sans-serif;background:#0b0b0c;color:#e6e9f5;padding:32px;border-radius:16px;">`
+        + `<h2 style="color:#ef4444;margin:0 0 16px;">Service Alert</h2>`
+        + `<table style="width:100%;border-collapse:collapse;font-size:14px;">`
+        + `<tr><th style="text-align:left;padding:6px 12px;color:#9aa3c7;">Service</th>`
+        + `<th style="text-align:left;padding:6px 12px;color:#9aa3c7;">Error</th>`
+        + `<th style="text-align:left;padding:6px 12px;color:#9aa3c7;">Latency</th></tr>`
+        + rows + `</table>`
+        + `<p style="margin-top:20px;font-size:13px;color:#9aa3c7;">Check <a href="https://appliohq.com/admin#sentry" style="color:#6d4dfc;">Admin Sentry</a> for details.</p>`
+        + `</div>`,
+    }),
+  }).catch(() => {});
+}
+
+async function sendSentryRecovery(env) {
+  if (!env.RESEND_API_KEY || !env.SUPERADMIN_EMAIL) return;
+  await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { "Authorization": `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from: "Applio Sentry <sentry@appliohq.com>",
+      to: [env.SUPERADMIN_EMAIL],
+      subject: "[Applio Sentry] All clear -- services recovered",
+      html: `<div style="font-family:-apple-system,sans-serif;background:#0b0b0c;color:#e6e9f5;padding:32px;border-radius:16px;">`
+        + `<h2 style="color:#22c55e;margin:0 0 16px;">All Systems Go</h2>`
+        + `<p style="color:#9aa3c7;">All monitored services are healthy again.</p>`
+        + `<p style="margin-top:20px;font-size:13px;color:#9aa3c7;">Check <a href="https://appliohq.com/admin#sentry" style="color:#6d4dfc;">Admin Sentry</a> for details.</p>`
+        + `</div>`,
+    }),
+  }).catch(() => {});
+}
+
+async function adminGetSentry(req, env) {
+  await requireAdmin(req, env);
+  const reportRaw = await env.HIREFLOW_KV.get("sentry:latest");
+  const report = reportRaw ? JSON.parse(reportRaw) : null;
+  const incidentKeys = await env.HIREFLOW_KV.list({ prefix: "sentry:incident:", limit: 100 });
+  const incidents = [];
+  for (const k of incidentKeys.keys) {
+    try { incidents.push(JSON.parse(await env.HIREFLOW_KV.get(k.name) || "null")); } catch {}
+  }
+  incidents.sort((a, b) => (b?.detectedAt || 0) - (a?.detectedAt || 0));
+  return { report, incidents: incidents.filter(Boolean).slice(0, 50) };
+}
+
+async function adminRunSentry(req, env) {
+  await requireAdmin(req, env, true);
+  const report = await runSentryChecks(env);
+  const incidentKeys = await env.HIREFLOW_KV.list({ prefix: "sentry:incident:", limit: 100 });
+  const incidents = [];
+  for (const k of incidentKeys.keys) {
+    try { incidents.push(JSON.parse(await env.HIREFLOW_KV.get(k.name) || "null")); } catch {}
+  }
+  incidents.sort((a, b) => (b?.detectedAt || 0) - (a?.detectedAt || 0));
+  return { report, incidents: incidents.filter(Boolean).slice(0, 50) };
+}
+
 // ============ Weekly "log your win" email nudge (cron-driven) ============
 // Retention loop: if someone who has used the Win Journal hasn't logged a win in a
 // week, send ONE gentle prompt. Fully inert until env.RESEND_API_KEY is set.
@@ -2451,6 +2763,7 @@ async function adminTestWinNudge(req, env) {
 }
 
 async function runWeeklyWinNudge(env) {
+  await env.HIREFLOW_KV.put("sentry:cron:weekly_win", String(Date.now()));
   if (!env.RESEND_API_KEY) return { ok: false, reason: "email not configured" };
   const now = Date.now();
   const WEEK = 7 * 86400000;
@@ -5022,6 +5335,7 @@ async function sendTestimonialFollowupEmail(env, email) {
 }
 
 async function runTestimonialFollowup(env) {
+  await env.HIREFLOW_KV.put("sentry:cron:testimonial_followup", String(Date.now()));
   if (!env.RESEND_API_KEY) return { ok: false, reason: "email not configured" };
   const now = Date.now(); let cursor, scanned = 0, sent = 0;
   do {
@@ -5055,6 +5369,7 @@ async function runTestimonialFollowup(env) {
 }
 
 async function runPostDownloadReviewNudge(env) {
+  await env.HIREFLOW_KV.put("sentry:cron:review_nudge", String(Date.now()));
   if (!env.RESEND_API_KEY) return { ok: false, reason: "email not configured" };
   const now = Date.now();
   let cursor, scanned = 0, sent = 0;

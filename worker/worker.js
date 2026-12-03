@@ -2457,7 +2457,7 @@ function probeGoogleOAuth() {
 
 function probeLinkedIn() {
   return sentryProbe("linkedin_oauth", async () => {
-    const r = await sentryFetch("https://www.linkedin.com/oauth/v2/.well-known/openid-configuration");
+    const r = await sentryFetch("https://www.linkedin.com/oauth/.well-known/openid-configuration");
     if (!r.ok) return { status: "fail", message: `HTTP ${r.status}` };
     return { message: "OpenID config OK" };
   });

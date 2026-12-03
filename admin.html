@@ -1265,7 +1265,7 @@ function filterUsers(){
       ||(u.name||'').toLowerCase().indexOf(q)!==-1
       ||(u.category||'').toLowerCase().indexOf(q)!==-1
       ||(u.attribution||'').toLowerCase().indexOf(q)!==-1
-      ||(u.geo&&u.geo.country||'').toLowerCase().indexOf(q)!==-1
+      ||countryName(u.geo&&u.geo.country||'').toLowerCase().indexOf(q)!==-1
       ||(u.geo&&u.geo.city||'').toLowerCase().indexOf(q)!==-1;
   });
   if(sort==='oldest')_filteredUsers.sort(function(a,b){return(a.createdAt||0)-(b.createdAt||0);});
@@ -1275,6 +1275,8 @@ function filterUsers(){
   _userPage=1;
   renderUserDir();
 }
+var _countryNames=new Intl.DisplayNames(['en'],{type:'region'});
+function countryName(code){if(!code||code==='--')return'--';try{return _countryNames.of(code);}catch(e){return code;}}
 function maskEmail(e){
   var parts=e.split('@');if(parts.length<2)return'***';
   var local=parts[0],domain=parts[1];
@@ -1291,7 +1293,8 @@ function renderUserDir(){
   if(countEl)countEl.textContent=_filteredUsers.length+' users'+(document.getElementById('user-search').value?' (filtered)':'');
   tbody.innerHTML=slice.map(function(u){
     var source=u.oauth?'Google':'Email';
-    var country=(u.geo&&u.geo.country)||'--';
+    var countryCode=(u.geo&&u.geo.country)||'--';
+    var country=countryName(countryCode);
     var city=(u.geo&&u.geo.city)||'';
     var loc=city?city+', '+country:country;
     var ago=u.lastSeen?timeAgo(u.lastSeen):'Never';
@@ -1302,7 +1305,7 @@ function renderUserDir(){
       +'<td style="color:var(--t3);white-space:nowrap">'+fmtDate(u.createdAt)+'</td>'
       +'<td style="color:var(--t3);white-space:nowrap">'+esc(ago)+'</td>'
       +'<td><span style="display:inline-block;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:700;background:'+(u.oauth?'rgba(66,133,244,.15);color:#4285f4':'rgba(109,77,252,.12);color:#8a73f8')+'">'+source+'</span></td>'
-      +'<td style="color:var(--t2);white-space:nowrap" title="'+esc(loc)+'">'+esc(country)+'</td>'
+      +'<td style="color:var(--t2);white-space:nowrap" title="'+esc(loc)+'">'+esc(loc)+'</td>'
       +'<td class="mono" style="text-align:right">'+(u.downloadsUsed||0)+'</td>'
       +'<td style="color:var(--t3);font-size:12px">'+esc(u.category||'--')+'</td>'
       +'<td><button class="btn btn-ghost btn-sm" onclick="deleteUserPrompt(\''+esc(u.email).replace(/'/g,"\\'")+'\')" style="font-size:11px;padding:3px 8px;color:var(--t3);border:1px solid rgba(255,255,255,.08);border-radius:8px" title="Delete user">Delete</button></td>'

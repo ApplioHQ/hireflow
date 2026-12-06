@@ -8,7 +8,7 @@
   var API = (window.HIREFLOW_CONFIG && window.HIREFLOW_CONFIG.API_URL) || '';
   function token() { return localStorage.getItem('hf_token'); }
   function logged() { return !!token(); }
-  function readJSON(k, fb) { try { var v = JSON.parse(localStorage.getItem(k)); return v || fb; } catch (_) { return fb; } }
+  function readJSON(k, fb) { try { var v = JSON.parse(localStorage.getItem(k)); return (v && typeof v === 'object') ? v : fb; } catch (_) { return fb; } }
 
   // Shared toast-style slide-in prompt
   function slideIn(html, opts) {

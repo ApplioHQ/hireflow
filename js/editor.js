@@ -6332,6 +6332,15 @@ async function _hydrateFromCloud() {
   _ensureCustomSections();
   hydrate();
   renderCustomNav();
+  // Apply template from signup flow (?tpl= param persisted through login)
+  var _signupTpl = localStorage.getItem('hf_signup_tpl');
+  if (_signupTpl) {
+    localStorage.removeItem('hf_signup_tpl');
+    if (TEMPLATE_DEFS.some(function (t) { return t.id === _signupTpl; }) && !_tplLocked(_signupTpl)) {
+      resume.template = _signupTpl;
+      save();
+    }
+  }
   renderMain();
   if (IS_ANON) _initAnonUI();
   // Only auto-open the ATS-funnel import for ALREADY-onboarded users; for brand-new

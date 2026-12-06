@@ -155,6 +155,8 @@ export default {
       if (path === "/auth/signup")             return json(await signup(req, env), 200, cors);
       if (path === "/auth/login")              return json(await login(req, env), 200, cors);
       if (path === "/auth/google")             return json(await googleAuth(req, env), 200, cors);
+      if (path === "/auth/reset-request")      return json(await resetPasswordRequest(req, env), 200, cors);
+      if (path === "/auth/reset-confirm")      return json(await resetPasswordConfirm(req, env), 200, cors);
       if (path === "/auth/linkedin/callback")  return linkedinCallback(req, env);
       if (path === "/me")                      return json(await me(req, env), 200, cors);
       if (path === "/me/sync")                 return json(await syncWithStripe(req, env), 200, cors);
@@ -663,17 +665,18 @@ async function signup(req, env) {
   if (password.length < 8) throw err(400, "Password must be at least 8 characters");
   const cleanEmail = await _validateSignupEmail(email);   // blocks junk/disposable/unreachable
   const ALLOWED_CATEGORIES = ["student","internship","no-experience","software-engineer","finance","project-manager","nurse","teacher","career-changer","other"];
-  if (!category || !ALLOWED_CATEGORIES.includes(category)) throw err(400, "Please select a category");
+  const safeCategory = (category && ALLOWED_CATEGORIES.includes(category)) ? category : "other";
   if (await getUser(env, cleanEmail)) throw err(409, "Account already exists");
   await _assertIpMayCreateAccount(req, env);   // one account per IP (unless disabled)
   const { salt, hash } = await hashPassword(password);
-  const user = { email: cleanEmail, salt, hash, category, createdAt: Date.now(), plan: "free", downloadsUsed: 0 };
+  const user = { email: cleanEmail, salt, hash, category: safeCategory, createdAt: Date.now(), plan: "free", downloadsUsed: 0 };
   if (req.cf) user.geo = { country: req.cf.country||null, city: req.cf.city||null, region: req.cf.region||null, timezone: req.cf.timezone||null, continent: req.cf.continent||null };
   const gotPromo = await _grantEarlyBirdIfEligible(env, user);
   try { await _applyReferral(env, user, referralCode); } catch (_) {}
   await putUser(env, user);
   await _recordIpAccount(req, env, cleanEmail);
   try { await applySignupConsent(env, cleanEmail, consent); } catch (_) {}
+  sendWelcomeEmail(env, cleanEmail).catch(() => {});
   const token = await signToken({ email: cleanEmail, exp: Math.floor(Date.now()/1000)+86400*30 }, env.JWT_SECRET);
   return { token, email: cleanEmail, promoEarlyBird: gotPromo, isNew: true };
 }
@@ -705,6 +708,7 @@ async function googleAuth(req, env) {
     try { await _applyReferral(env, user, referralCode); } catch (_) {}
     await putUser(env, user);
     await _recordIpAccount(req, env, email);
+    sendWelcomeEmail(env, email).catch(() => {});
   }
   await touchActivity(env, user, req);
   const token = await signToken({ email, exp: Math.floor(Date.now()/1000) + 86400*30 }, env.JWT_SECRET);
@@ -829,6 +833,101 @@ async function login(req, env) {
   await touchActivity(env, user, req);
   const token = await signToken({ email, exp: Math.floor(Date.now()/1000)+86400*30 }, env.JWT_SECRET);
   return { token, email };
+}
+
+// ============ Password Reset ============
+async function resetPasswordRequest(req, env) {
+  const { email } = await req.json();
+  if (!email) throw err(400, "Email is required");
+  const cleanEmail = email.trim().toLowerCase();
+  const user = await getUser(env, cleanEmail);
+  // Always return success to avoid email enumeration
+  if (!user || user.oauth) return { ok: true };
+  // Rate limit: one reset email per 5 minutes per address
+  const rlKey = `pwreset_rl:${cleanEmail}`;
+  if (await env.HIREFLOW_KV.get(rlKey)) return { ok: true };
+  await env.HIREFLOW_KV.put(rlKey, "1", { expirationTtl: 300 });
+  // Generate a short-lived token (1 hour)
+  const token = await signToken(
+    { email: cleanEmail, purpose: "pwreset", exp: Math.floor(Date.now() / 1000) + 3600 },
+    env.JWT_SECRET
+  );
+  // Store token in KV so it can only be used once
+  const kvKey = `pwreset:${cleanEmail}`;
+  await env.HIREFLOW_KV.put(kvKey, token, { expirationTtl: 3600 });
+  // Send email
+  if (env.RESEND_API_KEY) {
+    const from = env.MAIL_FROM || "Applio <noreply@appliohq.com>";
+    const resetUrl = `https://appliohq.com/login?mode=reset-confirm&token=${encodeURIComponent(token)}&email=${encodeURIComponent(cleanEmail)}`;
+    const html = `<!doctype html><html><body style="margin:0;padding:0;background:#f4f5f8;">
+      <div style="font:16px/1.65 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;max-width:520px;margin:0 auto;padding:36px 26px;color:#20242e;background:#fff;">
+        <div style="font-weight:800;font-size:20px;color:#4f46e5;letter-spacing:-.3px;margin-bottom:26px;">Applio</div>
+        <p>Hi there,</p>
+        <p>We received a request to reset the password for your Applio account. Click the button below to choose a new password:</p>
+        <p style="margin:24px 0;"><a href="${resetUrl}" style="display:inline-block;background:#4f46e5;color:#fff;text-decoration:none;font-weight:600;font-size:15px;padding:13px 24px;border-radius:8px;">Reset my password</a></p>
+        <p>This link expires in 1 hour. If you didn't request this, you can safely ignore this email.</p>
+        <p style="margin:24px 0 0;color:#3a4150;">-- The Applio team</p>
+      </div></body></html>`;
+    await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { "Authorization": `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from, to: [cleanEmail], subject: "Reset your Applio password", html }),
+    }).catch(() => {});
+  }
+  return { ok: true };
+}
+
+async function resetPasswordConfirm(req, env) {
+  const { email, token, password } = await req.json();
+  if (!email || !token || !password) throw err(400, "Email, token, and new password are required");
+  if (password.length < 8) throw err(400, "Password must be at least 8 characters");
+  const cleanEmail = email.trim().toLowerCase();
+  // Verify the token
+  let payload;
+  try { payload = await verifyToken(token, env.JWT_SECRET); } catch (_) { throw err(400, "This reset link has expired. Please request a new one."); }
+  if (payload.email !== cleanEmail || payload.purpose !== "pwreset") throw err(400, "Invalid reset link");
+  // Check KV (single-use)
+  const kvKey = `pwreset:${cleanEmail}`;
+  const stored = await env.HIREFLOW_KV.get(kvKey);
+  if (!stored || stored !== token) throw err(400, "This reset link has already been used or has expired. Please request a new one.");
+  // Consume token
+  await env.HIREFLOW_KV.delete(kvKey);
+  // Update password
+  const user = await getUser(env, cleanEmail);
+  if (!user) throw err(404, "Account not found");
+  const { salt, hash } = await hashPassword(password);
+  user.salt = salt;
+  user.hash = hash;
+  await putUser(env, user);
+  // Return a fresh session token
+  const sessionToken = await signToken({ email: cleanEmail, exp: Math.floor(Date.now() / 1000) + 86400 * 30 }, env.JWT_SECRET);
+  return { ok: true, token: sessionToken, email: cleanEmail };
+}
+
+// ============ Welcome Email ============
+async function sendWelcomeEmail(env, email) {
+  if (!env.RESEND_API_KEY) return;
+  const from = env.MAIL_FROM || "Applio <noreply@appliohq.com>";
+  const editor = "https://appliohq.com/editor";
+  const html = `<!doctype html><html><body style="margin:0;padding:0;background:#f4f5f8;">
+    <div style="font:16px/1.65 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;max-width:520px;margin:0 auto;padding:36px 26px;color:#20242e;background:#fff;">
+      <div style="font-weight:800;font-size:20px;color:#4f46e5;letter-spacing:-.3px;margin-bottom:26px;">Applio</div>
+      <p>Welcome to Applio!</p>
+      <p>Your account is ready. Here's how to get the most out of it:</p>
+      <ul style="padding-left:20px;margin:16px 0;">
+        <li style="margin-bottom:8px;"><strong>Build your resume</strong> with 31 professional templates, all free</li>
+        <li style="margin-bottom:8px;"><strong>Tailor it to any job</strong> with AI that matches keywords and skills</li>
+        <li style="margin-bottom:8px;"><strong>Check your ATS score</strong> before you apply, so you know you'll pass</li>
+      </ul>
+      <p style="margin:24px 0;"><a href="${editor}" style="display:inline-block;background:#4f46e5;color:#fff;text-decoration:none;font-weight:600;font-size:15px;padding:13px 24px;border-radius:8px;">Start building &rarr;</a></p>
+      <p>Everything is free, no catch. If you need help, reply to this email or reach us at <a href="mailto:support@appliohq.com" style="color:#4f46e5;">support@appliohq.com</a>.</p>
+      <p style="margin:24px 0 0;color:#3a4150;">Happy job hunting,<br>The Applio team</p>
+    </div></body></html>`;
+  await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { "Authorization": `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ from, to: [email], subject: "Welcome to Applio -- your resume copilot", html }),
+  }).catch(() => {});
 }
 
 // ============ Me ============

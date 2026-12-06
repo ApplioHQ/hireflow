@@ -28,6 +28,13 @@
   .pw-caps { font-size:11px; color:#f59e0b; margin:-8px 0 12px; display:none; }
   .pw-caps.on { display:block; }
 
+  /* Google sign-in button */
+  .btn-google { display:flex; align-items:center; justify-content:center; gap:10px; background:var(--bg-2); color:var(--text); border:1px solid var(--border); font-size:14px; font-weight:600; padding:11px 16px; border-radius:8px; cursor:pointer; transition:background .15s, border-color .15s; }
+  .btn-google:hover { background:var(--bg-3,var(--bg-2)); border-color:var(--accent); }
+  .btn-google svg { flex:none; }
+  .auth-divider { display:flex; align-items:center; gap:12px; margin:16px 0; color:var(--muted); font-size:12px; }
+  .auth-divider::before, .auth-divider::after { content:''; flex:1; height:1px; background:var(--border); }
+
   /* ===== Full-screen split auth layout: brand panel + form ===== */
   .auth-body { padding:0 !important; background:var(--bg-0); align-items:stretch; }
   .auth-split {
@@ -233,11 +240,16 @@
       <h2 class="auth-rise auth-rise-1">Welcome</h2>
       <p class="sub auth-rise auth-rise-2">Access your account and continue your journey with Applio.</p>
       <div id="msg-signin" class="auth-msg"></div>
+      <div id="google-signin-btn" class="auth-rise auth-rise-3" style="display:none;">
+        <button type="button" class="btn btn-block btn-google" onclick="googleSignIn()">
+          <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59A14.5 14.5 0 019.5 24c0-1.59.28-3.14.76-4.59l-7.98-6.19A23.998 23.998 0 000 24c0 3.77.9 7.35 2.56 10.59l7.97-5.99z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6C6.51 42.62 14.62 48 24 48z"/></svg>
+          Continue with Google
+        </button>
+        <div class="auth-divider"><span>or</span></div>
+      </div>
       <form id="form-signin">
         <div class="form-field auth-rise auth-rise-3">
           <label for="si-email">Email address</label>
-          <!-- type=text (not email): accounts are looked up by identifier and some
-               (e.g. ADMIN) aren't email addresses, so don't force '@' on sign-in. -->
           <input id="si-email" type="text" name="email" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="Enter your email address" autocomplete="username" required>
         </div>
         <div class="form-field auth-rise auth-rise-4">
@@ -246,7 +258,7 @@
         </div>
         <div class="auth-remember-row auth-rise auth-rise-5">
           <label><input type="checkbox" name="rememberMe" checked> Keep me signed in</label>
-          <a href="#" onclick="notify({title:'Password reset',body:'Password reset is coming soon. Contact support@appliohq.com if you need access now.'});return false;">Reset password</a>
+          <a href="#" onclick="showView('reset');return false;">Reset password</a>
         </div>
         <button type="submit" class="btn btn-primary btn-block auth-rise auth-rise-6">Sign in</button>
       </form>
@@ -261,23 +273,15 @@
       <h2>Create your free account</h2>
       <p class="sub">Free forever · No credit card · Takes 30 seconds</p>
       <div id="msg-signup" class="auth-msg"></div>
+      <div id="google-signup-btn" style="display:none;">
+        <button type="button" class="btn btn-block btn-google" onclick="googleSignIn()">
+          <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59A14.5 14.5 0 019.5 24c0-1.59.28-3.14.76-4.59l-7.98-6.19A23.998 23.998 0 000 24c0 3.77.9 7.35 2.56 10.59l7.97-5.99z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6C6.51 42.62 14.62 48 24 48z"/></svg>
+          Sign up with Google
+        </button>
+        <div class="auth-divider"><span>or</span></div>
+      </div>
       <form id="form-signup">
-        <div class="form-field">
-          <label for="su-category">I am a…</label>
-          <select id="su-category" name="category" required>
-            <option value="" disabled selected>Select your category</option>
-            <option value="student">Student</option>
-            <option value="internship">Looking for internships</option>
-            <option value="no-experience">Entry level / no experience</option>
-            <option value="software-engineer">Software engineer</option>
-            <option value="finance">Finance / accounting</option>
-            <option value="project-manager">Project / product manager</option>
-            <option value="nurse">Nurse / healthcare</option>
-            <option value="teacher">Teacher / education</option>
-            <option value="career-changer">Career changer</option>
-            <option value="other">Other</option>
-          </select>
-        </div>
+        <input type="hidden" name="category" value="other">
         <div class="form-field">
           <label for="su-email">Email</label>
           <input id="su-email" type="email" name="email" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="you@example.com" autocomplete="email" required>
@@ -286,10 +290,8 @@
           <label for="su-pw">Password</label>
           <input id="su-pw" type="password" name="password" placeholder="At least 8 characters" minlength="8" autocomplete="new-password" required>
         </div>
-        <!-- Optional, unchecked-by-default marketing consent. Not a condition of signup.
-             Users can fine-tune later on the email-preferences page. -->
         <label class="consent-opt consent-single"><input type="checkbox" name="consent_all"><span>Send me product tips and updates (optional)</span></label>
-        <button type="submit" class="btn btn-primary btn-block">Create free account →</button>
+        <button type="submit" class="btn btn-primary btn-block">Create free account</button>
         <p class="consent-legal">By creating an account you agree to our <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.</p>
       </form>
       <ul class="auth-perks">
@@ -298,6 +300,35 @@
         <li><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> AI tailoring, writing &amp; interview prep, all free</li>
       </ul>
     </div>
+    <!-- Password reset: request -->
+    <div id="view-reset" style="display:none;">
+      <a href="#" class="btn btn-ghost btn-xs" onclick="showView('signin');return false;" style="margin-bottom:12px;display:inline-flex;">← Back to sign in</a>
+      <h2>Reset your password</h2>
+      <p class="sub">Enter your email address and we'll send you a link to reset your password.</p>
+      <div id="msg-reset" class="auth-msg"></div>
+      <form id="form-reset">
+        <div class="form-field">
+          <label for="rs-email">Email address</label>
+          <input id="rs-email" type="email" name="email" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="you@example.com" autocomplete="email" required>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Send reset link</button>
+      </form>
+    </div>
+
+    <!-- Password reset: confirm (new password) -->
+    <div id="view-reset-confirm" style="display:none;">
+      <h2>Choose a new password</h2>
+      <p class="sub">Enter your new password below.</p>
+      <div id="msg-reset-confirm" class="auth-msg"></div>
+      <form id="form-reset-confirm">
+        <div class="form-field">
+          <label for="rc-pw">New password</label>
+          <input id="rc-pw" type="password" name="password" placeholder="At least 8 characters" minlength="8" autocomplete="new-password" required>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Set new password</button>
+      </form>
+    </div>
+
     </div><!-- /.auth-card -->
   </div><!-- /.auth-split -->
 
@@ -305,9 +336,53 @@
   <script src="js/notify.js"></script>
   <script src="js/auth.js"></script>
   <script>
-    // initial view from ?mode=signup
+    // initial view from ?mode=signup or ?mode=reset-confirm
     const params = new URLSearchParams(location.search);
     if (params.get('mode') === 'signup') showView('signup');
+    else if (params.get('mode') === 'reset-confirm') showView('reset-confirm');
+
+    // Persist template choice from ?tpl= so it survives signup redirect
+    var tplParam = params.get('tpl');
+    if (tplParam) localStorage.setItem('hf_signup_tpl', tplParam);
+
+    // Google Sign-In (only shown when GOOGLE_CLIENT_ID is configured)
+    var GCID = window.HIREFLOW_CONFIG && window.HIREFLOW_CONFIG.GOOGLE_CLIENT_ID;
+    if (GCID) {
+      document.querySelectorAll('#google-signin-btn, #google-signup-btn').forEach(function (el) { el.style.display = ''; });
+      var gScript = document.createElement('script');
+      gScript.src = 'https://accounts.google.com/gsi/client';
+      gScript.async = true;
+      document.head.appendChild(gScript);
+    }
+    window.googleSignIn = function () {
+      if (!GCID) return;
+      google.accounts.oauth2.initCodeClient || google.accounts.id.initialize({
+        client_id: GCID,
+        callback: function (resp) {
+          if (!resp.credential) return;
+          setMsg('signin', 'success', 'Signing in with Google...');
+          apiPost('/auth/google', { credential: resp.credential, referralCode: localStorage.getItem('hf_ref') || undefined })
+            .then(function (data) {
+              localStorage.removeItem('hf_ref');
+              _switchAccountIfNeeded(data.email);
+              localStorage.setItem('hf_token', data.token);
+              localStorage.setItem('hf_email', data.email);
+              if (data.isNew) {
+                localStorage.setItem('hf_welcome', '1');
+                localStorage.setItem('hf_onboard_new', '1');
+                localStorage.removeItem('hf_onboarded');
+                localStorage.setItem('hf_ask_attribution', '1');
+              } else {
+                localStorage.setItem('hf_onboarded', '1');
+                localStorage.removeItem('hf_onboard_new');
+              }
+              location.href = _afterAuthDest(data.role, data.isNew ? 'editor' : 'dashboard');
+            })
+            .catch(function (err) { setMsg('signin', 'error', err.message); });
+        }
+      });
+      google.accounts.id.prompt();
+    };
 
     // ---- Show/hide password toggle + Caps Lock warning (all password fields) ----
     (function () {

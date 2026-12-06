@@ -14,8 +14,10 @@ function _switchAccountIfNeeded(newEmail) {
 }
 
 function showView(v) {
-  document.getElementById('view-signin').style.display = v === 'signin' ? '' : 'none';
-  document.getElementById('view-signup').style.display = v === 'signup' ? '' : 'none';
+  ['signin', 'signup', 'reset', 'reset-confirm'].forEach(function (id) {
+    var el = document.getElementById('view-' + id);
+    if (el) el.style.display = id === v ? '' : 'none';
+  });
 }
 
 function setMsg(formId, type, text) {
@@ -73,6 +75,44 @@ document.getElementById('form-signin').addEventListener('submit', async (e) => {
     location.href = _afterAuthDest(data.role, 'dashboard');
   } catch (err) {
     setMsg('signin','error', err.message);
+  }
+});
+
+// Password reset: request
+var resetForm = document.getElementById('form-reset');
+if (resetForm) resetForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  var f = new FormData(e.target);
+  try {
+    setMsg('reset', 'success', 'Sending reset link...');
+    await apiPost('/auth/reset-request', { email: f.get('email') });
+    setMsg('reset', 'success', 'If that email exists, we sent a reset link. Check your inbox (and spam folder).');
+    e.target.querySelector('button').textContent = 'Link sent';
+    e.target.querySelector('button').disabled = true;
+  } catch (err) {
+    setMsg('reset', 'error', err.message);
+  }
+});
+
+// Password reset: confirm new password
+var resetConfirmForm = document.getElementById('form-reset-confirm');
+if (resetConfirmForm) resetConfirmForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  var f = new FormData(e.target);
+  var params = new URLSearchParams(location.search);
+  try {
+    setMsg('reset-confirm', 'success', 'Resetting password...');
+    var data = await apiPost('/auth/reset-confirm', {
+      email: params.get('email'),
+      token: params.get('token'),
+      password: f.get('password')
+    });
+    localStorage.setItem('hf_token', data.token);
+    localStorage.setItem('hf_email', data.email);
+    setMsg('reset-confirm', 'success', 'Password updated! Redirecting...');
+    setTimeout(function () { location.href = 'editor'; }, 1000);
+  } catch (err) {
+    setMsg('reset-confirm', 'error', err.message);
   }
 });
 

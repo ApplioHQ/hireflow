@@ -106,8 +106,20 @@
       + '.onb-ic-d{font-size:12px;color:#9a9aa2;}'
       + '.onb-ta{width:100%;box-sizing:border-box;height:180px;max-height:180px;overflow-y:auto;padding:14px 16px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);border-radius:12px;color:#e6e9f5;font-size:14px;line-height:1.55;font-family:inherit;resize:none;outline:none;transition:border-color .2s;margin-bottom:12px;}'
       + '.onb-ta:focus{border-color:#6d4dfc;}'
+      + '.onb-tpl-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px;}'
+      + '.onb-tpl-card{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:8px;cursor:pointer;text-align:center;transition:all .2s;}'
+      + '.onb-tpl-card:hover{border-color:rgba(109,77,252,.4);background:rgba(109,77,252,.06);}'
+      + '.onb-tpl-card.sel{border-color:#6d4dfc;background:rgba(109,77,252,.12);transform:scale(1.02);box-shadow:0 0 20px rgba(109,77,252,.12);}'
+      + '.onb-tpl-thumb{aspect-ratio:8.5/11;overflow:hidden;border-radius:6px;background:rgba(255,255,255,.03);margin-bottom:6px;}'
+      + '.onb-tpl-thumb svg{width:100%;height:100%;}'
+      + '.onb-tpl-name{font-size:11px;font-weight:600;color:#9a9aa2;}'
+      + '.onb-import-toggle{margin-top:16px;}'
+      + '.onb-import-sum{cursor:pointer;color:#9a9aa2;font-size:13px;font-weight:600;list-style:none;}'
+      + '.onb-import-sum::-webkit-details-marker{display:none;}'
+      + '.onb-import-sum::before{content:"+ ";color:#8a73f8;}'
+      + 'details[open] .onb-import-sum::before{content:"- ";}'
       + '@media(prefers-reduced-motion:reduce){.onb-orb{animation:none;}.onb-screen{transition:opacity .15s;transform:none!important;}}'
-      + '@media(max-width:768px){.onb-screen{padding:32px 20px;}.onb-cards,.onb-import{grid-template-columns:1fr 1fr;}.onb-exp{grid-template-columns:1fr 1fr;}}';
+      + '@media(max-width:768px){.onb-screen{padding:32px 20px;}.onb-cards,.onb-import{grid-template-columns:1fr 1fr;}.onb-exp{grid-template-columns:1fr 1fr;}.onb-tpl-grid{grid-template-columns:repeat(2,1fr);}}';
     var st = document.createElement('style'); st.id = 'onb-css'; st.textContent = css;
     document.head.appendChild(st);
   }
@@ -163,22 +175,38 @@
       + '</div>';
   }
 
-  // Screen 2: Import resume
+  // Screen 2: Pick a template + optional import
+  var FEATURED_TPLS = ['modern','harvard','executive','minimal','cascade','elegant','professional','classic'];
   function s2() {
+    var defs = (typeof TEMPLATE_DEFS !== 'undefined') ? TEMPLATE_DEFS : [];
+    var thumbs = (typeof TEMPLATE_THUMBS !== 'undefined') ? TEMPLATE_THUMBS : {};
+    var featured = [];
+    FEATURED_TPLS.forEach(function (id) {
+      var t = defs.find(function (d) { return d.id === id; });
+      if (t) featured.push(t);
+    });
+    if (!featured.length) featured = defs.slice(0, 8);
+    var grid = featured.map(function (t) {
+      var sel = data.template === t.id ? ' sel' : '';
+      return '<div class="onb-tpl-card' + sel + '" data-pick="template" data-val="' + esc(t.id) + '">'
+        + '<div class="onb-tpl-thumb">' + (thumbs[t.id] || '') + '</div>'
+        + '<div class="onb-tpl-name">' + esc(t.name) + '</div>'
+        + '</div>';
+    }).join('');
     return '<div class="onb-inner">'
-      + '<h2 class="onb-h">Bring your resume to life</h2>'
-      + '<p class="onb-sub">Import what you have, or start fresh -- AI helps either way.</p>'
-      + '<div class="onb-import">'
-      +   '<div class="onb-ic pri' + (data.importChoice === 'import' ? ' sel' : '') + '" data-pick="importChoice" data-val="import"><div class="onb-ic-ico">' + ico('upload') + '</div><div class="onb-ic-t">Import resume</div><div class="onb-ic-d">Paste text or upload</div></div>'
-      +   '<div class="onb-ic' + (data.importChoice === 'fresh' ? ' sel' : '') + '" data-pick="importChoice" data-val="fresh"><div class="onb-ic-ico">' + ico('filePlus') + '</div><div class="onb-ic-t">Start fresh</div><div class="onb-ic-d">Build from scratch</div></div>'
-      + '</div>'
-      + '<div id="onb-import-area" style="display:none;">'
-      +   '<textarea class="onb-ta" id="onb-import-ta" rows="6" placeholder="Paste your resume text here..."></textarea>'
-      +   '<button class="onb-btn" id="onb-analyze-btn" data-analyze>Analyze with AI</button>'
-      + '</div>'
+      + '<h2 class="onb-h">Pick a template to start</h2>'
+      + '<p class="onb-sub">All 31 templates are free. You can change anytime.</p>'
+      + '<div class="onb-tpl-grid">' + grid + '</div>'
+      + '<details class="onb-import-toggle">'
+      +   '<summary class="onb-import-sum">Have an existing resume? Import it</summary>'
+      +   '<div style="margin-top:12px;">'
+      +     '<textarea class="onb-ta" id="onb-import-ta" rows="4" placeholder="Paste your resume text here..."></textarea>'
+      +     '<button class="onb-btn" id="onb-analyze-btn" data-analyze style="font-size:13px;padding:10px 20px;">Analyze with AI</button>'
+      +   '</div>'
+      + '</details>'
       + '<div class="onb-nav">'
-      +   '<button class="onb-btn" id="onb-b2" data-finish' + (data.importChoice ? '' : ' disabled') + ' style="' + (data.importChoice === 'import' ? 'display:none' : '') + '">Start building <span style="margin-left:4px">&rarr;</span></button>'
-      +   '<button class="onb-skip" data-skip>Skip for now</button>'
+      +   '<button class="onb-btn" data-finish' + (data.template ? '' : ' disabled') + '>Start building <span style="margin-left:4px">&rarr;</span></button>'
+      +   '<button class="onb-skip" data-skip>Skip, use default</button>'
       + '</div>'
       + '</div>';
   }
@@ -210,7 +238,8 @@
       targetRole: data.targetRole || '',
       seniority: (data.exp && EXP_MAP[data.exp]) || '',
       location: data.location || '',
-      importChoice: data.importChoice || ''
+      importChoice: data.importChoice || '',
+      template: data.template || ''
     };
     try { localStorage.setItem('hf_onboarding_answers', JSON.stringify(answers)); } catch (e) {}
     if (API && TOKEN) {
@@ -236,7 +265,18 @@
     }
     if (overlay) { overlay.style.transition = 'opacity .2s'; overlay.style.opacity = '0'; setTimeout(function () { if (overlay) overlay.remove(); }, 210); }
     document.documentElement.style.overflow = '';
+    if (data.template) {
+      try {
+        var r = JSON.parse(localStorage.getItem('hf_resume') || 'null') || {};
+        r.template = data.template;
+        localStorage.setItem('hf_resume', JSON.stringify(r));
+      } catch (e) {}
+    }
     if (typeof goSection === 'function') { try { goSection('personal'); } catch (e) {} }
+    setTimeout(function () {
+      var inp = document.querySelector('[data-bind="personal.fullName"]');
+      if (inp && !inp.value) inp.focus();
+    }, 500);
     if (typeof window.startAppWalkthrough === 'function') window.startAppWalkthrough();
   }
 

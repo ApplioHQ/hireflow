@@ -157,6 +157,8 @@ export default {
       if (path === "/auth/google")             return json(await googleAuth(req, env), 200, cors);
       if (path === "/auth/reset-request")      return json(await resetPasswordRequest(req, env), 200, cors);
       if (path === "/auth/reset-confirm")      return json(await resetPasswordConfirm(req, env), 200, cors);
+      if (path === "/auth/verify-send")        return json(await sendVerificationEmail(req, env), 200, cors);
+      if (path === "/auth/verify-confirm")     return json(await confirmEmailVerification(req, env), 200, cors);
       if (path === "/auth/linkedin/callback")  return linkedinCallback(req, env);
       if (path === "/me")                      return json(await me(req, env), 200, cors);
       if (path === "/me/sync")                 return json(await syncWithStripe(req, env), 200, cors);
@@ -222,8 +224,7 @@ export default {
     if (event.cron === "0 14 * * *") ctx.waitUntil(runPostDownloadReviewNudge(env).catch(() => {}));
     if (event.cron === "0 9 * * *") ctx.waitUntil(runTestimonialFollowup(env).catch(() => {}));
     if (event.cron === "*/5 * * * *") ctx.waitUntil(runSentryChecks(env).catch(() => {}));
-    // Re-engagement drip disabled until ready to activate
-    // ctx.waitUntil(runReEngagementDrip(env).catch(() => {}));
+    if (event.cron === "0 14 * * *") ctx.waitUntil(runReEngagementDrip(env).catch(() => {}));
   },
 };
 
@@ -669,7 +670,7 @@ async function signup(req, env) {
   if (await getUser(env, cleanEmail)) throw err(409, "Account already exists");
   await _assertIpMayCreateAccount(req, env);   // one account per IP (unless disabled)
   const { salt, hash } = await hashPassword(password);
-  const user = { email: cleanEmail, salt, hash, category: safeCategory, createdAt: Date.now(), plan: "free", downloadsUsed: 0 };
+  const user = { email: cleanEmail, salt, hash, category: safeCategory, createdAt: Date.now(), plan: "free", downloadsUsed: 0, emailVerified: false };
   if (req.cf) user.geo = { country: req.cf.country||null, city: req.cf.city||null, region: req.cf.region||null, timezone: req.cf.timezone||null, continent: req.cf.continent||null };
   const gotPromo = await _grantEarlyBirdIfEligible(env, user);
   try { await _applyReferral(env, user, referralCode); } catch (_) {}
@@ -677,6 +678,7 @@ async function signup(req, env) {
   await _recordIpAccount(req, env, cleanEmail);
   try { await applySignupConsent(env, cleanEmail, consent); } catch (_) {}
   sendWelcomeEmail(env, cleanEmail).catch(() => {});
+  _sendVerificationEmailInternal(env, cleanEmail).catch(() => {});
   const token = await signToken({ email: cleanEmail, exp: Math.floor(Date.now()/1000)+86400*30 }, env.JWT_SECRET);
   return { token, email: cleanEmail, promoEarlyBird: gotPromo, isNew: true };
 }
@@ -702,7 +704,7 @@ async function googleAuth(req, env) {
   let gotPromo = false;
   if (!user) {
     await _assertIpMayCreateAccount(req, env);   // one account per IP (unless disabled)
-    user = { email, oauth: "google", name: p.name || "", createdAt: Date.now(), plan: "free", downloadsUsed: 0 };
+    user = { email, oauth: "google", name: p.name || "", createdAt: Date.now(), plan: "free", downloadsUsed: 0, emailVerified: true };
     if (req.cf) user.geo = { country: req.cf.country||null, city: req.cf.city||null, region: req.cf.region||null, timezone: req.cf.timezone||null, continent: req.cf.continent||null };
     gotPromo = await _grantEarlyBirdIfEligible(env, user);
     try { await _applyReferral(env, user, referralCode); } catch (_) {}
@@ -930,6 +932,73 @@ async function sendWelcomeEmail(env, email) {
   }).catch(() => {});
 }
 
+// ============ Email Verification ============
+async function _sendVerificationEmailInternal(env, email) {
+  if (!env.RESEND_API_KEY) return;
+  const cleanEmail = email.toLowerCase();
+  const token = await signToken(
+    { email: cleanEmail, purpose: "emailverify", exp: Math.floor(Date.now() / 1000) + 86400 },
+    env.JWT_SECRET
+  );
+  await env.HIREFLOW_KV.put(`emailverify:${cleanEmail}`, token, { expirationTtl: 86400 });
+  const from = env.MAIL_FROM || "Applio <noreply@appliohq.com>";
+  const siteUrl = env.SITE_URL || "https://appliohq.com";
+  const verifyUrl = `${siteUrl}/editor?verify_token=${encodeURIComponent(token)}&verify_email=${encodeURIComponent(cleanEmail)}`;
+  const html = `<!doctype html><html><body style="margin:0;padding:0;background:#f4f5f8;">
+    <div style="font:16px/1.65 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;max-width:520px;margin:0 auto;padding:36px 26px;color:#20242e;background:#fff;">
+      <div style="font-weight:800;font-size:20px;color:#4f46e5;letter-spacing:-.3px;margin-bottom:26px;">Applio</div>
+      <p>Hi there,</p>
+      <p>Please verify your email to unlock sharing features like your public resume page.</p>
+      <p style="margin:24px 0;"><a href="${verifyUrl}" style="display:inline-block;background:#4f46e5;color:#fff;text-decoration:none;font-weight:600;font-size:15px;padding:13px 24px;border-radius:8px;">Verify my email</a></p>
+      <p>This link expires in 24 hours. If you didn't create an Applio account, you can ignore this.</p>
+      <p style="margin:24px 0 0;color:#3a4150;">-- The Applio team</p>
+    </div></body></html>`;
+  await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { "Authorization": `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ from, to: [cleanEmail], subject: "Verify your Applio email", html }),
+  }).catch(() => {});
+}
+
+async function sendVerificationEmail(req, env) {
+  const payload = await authenticate(req, env);
+  const email = payload.email.toLowerCase();
+  const user = await getUser(env, email);
+  if (!user) throw err(404, "User not found");
+  if (user.emailVerified) return { ok: true, alreadyVerified: true };
+  if (user.oauth === "google") {
+    user.emailVerified = true;
+    await putUser(env, user);
+    return { ok: true, alreadyVerified: true };
+  }
+  const rlKey = `emailverify_rl:${email}`;
+  if (await env.HIREFLOW_KV.get(rlKey)) return { ok: true, throttled: true };
+  await env.HIREFLOW_KV.put(rlKey, "1", { expirationTtl: 60 });
+  await _sendVerificationEmailInternal(env, email);
+  return { ok: true };
+}
+
+async function confirmEmailVerification(req, env) {
+  const { email, token } = await req.json();
+  if (!email || !token) throw err(400, "Email and token required");
+  const cleanEmail = email.trim().toLowerCase();
+  let payload;
+  try { payload = await verifyToken(token, env.JWT_SECRET); }
+  catch (_) { throw err(400, "This verification link has expired. Please request a new one."); }
+  if (payload.email !== cleanEmail || payload.purpose !== "emailverify")
+    throw err(400, "Invalid verification link");
+  const kvKey = `emailverify:${cleanEmail}`;
+  const stored = await env.HIREFLOW_KV.get(kvKey);
+  if (!stored || stored !== token) throw err(400, "This link has already been used or expired.");
+  await env.HIREFLOW_KV.delete(kvKey);
+  const user = await getUser(env, cleanEmail);
+  if (!user) throw err(404, "Account not found");
+  user.emailVerified = true;
+  user.emailVerifiedAt = Date.now();
+  await putUser(env, user);
+  return { ok: true, email: cleanEmail };
+}
+
 // ============ Me ============
 async function me(req, env) {
   const payload = await authenticate(req, env);
@@ -968,6 +1037,7 @@ async function me(req, env) {
     referralCount: user.referralCount || 0,
     lastSeen: user.lastSeen || null,
     studentUntil: user.studentUntil || null,
+    emailVerified: !!user.emailVerified,
   };
 }
 
@@ -3000,7 +3070,7 @@ async function runReEngagementDrip(env) {
       if (!user || !user.createdAt) continue;
       const age = now - user.createdAt;
       const inactive = now - (user.lastSeen || user.createdAt);
-      if (inactive < 2 * DAY) continue;
+      if (inactive < 1 * DAY) continue;
       try {
         const cdoc = JSON.parse(await env.HIREFLOW_KV.get(`consent:${email}`) || "null");
         if (cdoc && cdoc.marketing && cdoc.marketing.status === false) continue;
@@ -3009,6 +3079,7 @@ async function runReEngagementDrip(env) {
       if (age >= 14 * DAY && inactive >= 10 * DAY) stage = "drip_14";
       else if (age >= 7 * DAY && inactive >= 5 * DAY) stage = "drip_7";
       else if (age >= 3 * DAY && inactive >= 2 * DAY) stage = "drip_3";
+      else if (age >= 1 * DAY && inactive >= 1 * DAY) stage = "drip_1";
       if (!stage) continue;
       if (await env.HIREFLOW_KV.get(`${stage}:${email}`)) continue;
       if (!(await canSendOutreach(env, email, "marketing"))) continue;
@@ -3030,6 +3101,19 @@ async function sendDripEmail(env, email, stage, user) {
   const name = (user.name || "").split(/\s/)[0] || "there";
 
   const templates = {
+    drip_1: {
+      subject: "Your resume is 10 minutes away",
+      body: `<p>Hey ${name},</p>
+        <p>You created your Applio account yesterday -- nice first step! Most people who build their resume within 24 hours end up with a stronger result.</p>
+        <p>Here's a quick path to a finished resume:</p>
+        <ol style="padding-left:20px;margin:16px 0;">
+          <li style="margin-bottom:6px;">Add your name and contact info (2 min)</li>
+          <li style="margin-bottom:6px;">Drop in your last job title and a few bullets (5 min)</li>
+          <li style="margin-bottom:6px;">Let AI polish your bullets with one click (1 min)</li>
+        </ol>
+        <p style="margin:24px 0;"><a href="${editor}" style="display:inline-block;background:#4f46e5;color:#fff;text-decoration:none;font-weight:600;font-size:15px;padding:13px 24px;border-radius:8px;">Build my resume &rarr;</a></p>
+        <p>Your account is saved and waiting.</p>`,
+    },
     drip_3: {
       subject: "Your resume is waiting for you",
       body: `<p>Hey ${name},</p>
@@ -4058,6 +4142,8 @@ async function getSiteConfig(req, env) {
 async function publishSite(req, env) {
   const payload = await authenticate(req, env);
   const email = payload.email.toLowerCase();
+  const user = await getUser(env, email);
+  if (user && !user.emailVerified) throw err(403, "Please verify your email before publishing your resume site.");
   const body = await req.json();
   const slug = normalizeSlug(body.slug);
   if (slug.length < 3) throw err(400, "Choose a slug with at least 3 letters or numbers.");

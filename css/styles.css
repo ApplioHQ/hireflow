@@ -397,7 +397,8 @@ html:has(body.app-body) { overflow: hidden; }
 .topbar-nav { display: flex; align-items: center; gap: 4px; }
 .topbar-nav a { font-size: 13px; font-weight: 500; color: var(--muted); text-decoration: none; padding: 7px 10px; border-radius: 7px; white-space: nowrap; }
 .topbar-nav a:hover, .topbar-nav a[aria-current] { color: var(--text); background: var(--bg-2); }
-.topbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.topbar-right { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.topbar-right .flow-btn { width: auto; }
 
 /* ===== Expandable action buttons (icon-only, reveal label on hover) ===== */
 /* Each .exp-act button shows just its icon; the trailing label span expands on

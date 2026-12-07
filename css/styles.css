@@ -399,6 +399,8 @@ html:has(body.app-body) { overflow: hidden; }
 .topbar-nav a:hover, .topbar-nav a[aria-current] { color: var(--text); background: var(--bg-2); }
 .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .topbar-right .flow-btn { width: auto; }
+.topbar-right .flow-btn .flow-label { padding-right: 0; }
+.topbar-right .flow-btn .flow-arrow-right { right: 12px; }
 
 /* ===== Expandable action buttons (icon-only, reveal label on hover) ===== */
 /* Each .exp-act button shows just its icon; the trailing label span expands on

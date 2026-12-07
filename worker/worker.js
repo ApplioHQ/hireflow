@@ -1181,6 +1181,16 @@ async function trackPageview(req, env) {
   await bump(`stats:pv:${today}`);
   if (u.searchParams.get("nv") === "1") await bump("stats:uv:total");
   if (u.searchParams.get("nd") === "1") await bump(`stats:uv:${today}`);
+  const cf = req.cf || {};
+  if (cf.country) {
+    await bump(`stats:pv:geo:country:${cf.country}`);
+    await bump(`stats:pv:geo:country:${cf.country}:${today}`);
+    if (cf.city) {
+      const ck = `${cf.city}, ${cf.country}`;
+      await bump(`stats:pv:geo:city:${ck}`);
+      await bump(`stats:pv:geo:city:${ck}:${today}`);
+    }
+  }
   return { ok: true };
 }
 
@@ -1531,6 +1541,57 @@ async function adminAnalytics(req, env) {
     };
   }));
 
+  // ---- Visitor geo (anonymous pageview-level, from trackPageview) -----------
+  // Read all-time country totals and last-7-day country totals. City totals are
+  // all-time only (daily city keys would be too many). KV list is bounded by the
+  // number of distinct countries/cities seen, which is small.
+  const visitorGeoCountry = {};
+  const visitorGeoCountryLast7 = {};
+  const visitorGeoCity = {};
+  {
+    const ckeys = [];
+    let ccur;
+    do {
+      const page = await env.HIREFLOW_KV.list({ prefix: "stats:pv:geo:country:", cursor: ccur });
+      for (const k of page.keys) ckeys.push(k.name);
+      ccur = page.list_complete ? undefined : page.cursor;
+    } while (ccur);
+    for (let i = 0; i < ckeys.length; i += 60) {
+      const batch = ckeys.slice(i, i + 60);
+      const vals = await Promise.all(batch.map(name => num(name)));
+      vals.forEach((v, idx) => {
+        if (!v) return;
+        const suffix = batch[idx].slice("stats:pv:geo:country:".length);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(suffix.slice(-10))) return;
+        if (suffix.length === 2) visitorGeoCountry[suffix] = v;
+      });
+    }
+    for (let i = 6; i >= 0; i--) {
+      const day = tzDay(now - i * DAY);
+      for (const cc in visitorGeoCountry) {
+        const v = await num(`stats:pv:geo:country:${cc}:${day}`);
+        if (v) visitorGeoCountryLast7[cc] = (visitorGeoCountryLast7[cc] || 0) + v;
+      }
+    }
+    const cykeys = [];
+    let cycur;
+    do {
+      const page = await env.HIREFLOW_KV.list({ prefix: "stats:pv:geo:city:", cursor: cycur });
+      for (const k of page.keys) cykeys.push(k.name);
+      cycur = page.list_complete ? undefined : page.cursor;
+    } while (cycur);
+    for (let i = 0; i < cykeys.length; i += 60) {
+      const batch = cykeys.slice(i, i + 60);
+      const vals = await Promise.all(batch.map(name => num(name)));
+      vals.forEach((v, idx) => {
+        if (!v) return;
+        const suffix = batch[idx].slice("stats:pv:geo:city:".length);
+        if (/\d{4}-\d{2}-\d{2}$/.test(suffix)) return;
+        visitorGeoCity[suffix] = v;
+      });
+    }
+  }
+
   return {
     total, plans, conversionRate, totalDownloads, avgDownloads,
     signupsToday, last7Signups, last30Signups, prev7Signups, signupTrend,
@@ -1550,6 +1611,7 @@ async function adminAnalytics(req, env) {
       open: _earlyBirdOpen(eb, now),
     },
     signupsByDay, dailyBreakdown, attribution, onboarding, channels, geoCountry, geoCity,
+    visitorGeo: { country: visitorGeoCountry, countryLast7: visitorGeoCountryLast7, city: visitorGeoCity },
     pageViews, visitors, pageViewsToday, visitorsToday, pageViewsLast7, pvByDay,
     aiUses, aiToday, aiLast7, aiByAction, usersByFeature,
     featureUsage, templatePicks, featureLast7, usersByNonAiFeature,

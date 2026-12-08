@@ -376,6 +376,26 @@ class Handler(BaseHTTPRequestHandler):
                 raise ApiError(400, "Marketing mode not configured")
             sched.enabled = not sched.enabled
             return {"enabled": sched.enabled}
+        if path == "/api/marketing/post":
+            chat_id = str(b.get("chat_id", ""))
+            if not chat_id:
+                raise ApiError(400, "chat_id is required")
+            from marketing.scheduler import MARKETING_PROJECT_ID
+            try:
+                chat = eng.store.chat(MARKETING_PROJECT_ID, chat_id)
+            except Exception:
+                raise ApiError(404, "Post not found")
+            content = ""
+            for msg in chat.get("messages", []):
+                text = msg.get("text", "")
+                if "---POST---" in text:
+                    start = text.index("---POST---") + len("---POST---")
+                    end = text.index("---END---") if "---END---" in text else len(text)
+                    content = text[start:end].strip()
+                    break
+                elif msg.get("role") == "agent" and msg.get("step") != "orchestrate" and text.strip():
+                    content = text.strip()
+            return {"chat_id": chat_id, "content": content}
         if path == "/api/marketing/credentials":
             creds_path = HERE.parent / "marketing" / "credentials.json"
             connected = {}

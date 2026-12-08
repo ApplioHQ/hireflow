@@ -424,24 +424,63 @@ function renderMarketingDashboard() {
     return;
   }
   const channelLabels = { linkedin: "LinkedIn", substack: "Substack", indiehackers: "Indie Hackers", devto: "Dev.to", facebook: "Facebook" };
+  const channelIcons = {
+    linkedin: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg>',
+    substack: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M22.539 8.242H1.46V5.406h21.08v2.836zM1.46 10.812V24L12 18.11 22.54 24V10.812H1.46zM22.54 0H1.46v2.836h21.08V0z"/></svg>',
+    indiehackers: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><rect width="24" height="24" rx="4"/><text x="12" y="17" text-anchor="middle" font-size="14" font-weight="bold" fill="var(--bg)">IH</text></svg>',
+    devto: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M7.42 10.05c-.18-.16-.46-.23-.84-.23H6v4.36h.58c.37 0 .67-.08.84-.23.2-.18.3-.5.3-1.95s-.1-1.77-.3-1.95zM0 4.94v14.12h24V4.94H0zM8.56 15.3c-.44.58-1.06.77-2.53.77H4.71V8.53h1.4c1.67 0 2.16.18 2.6.9.27.43.29.6.29 2.72 0 2.54-.04 2.72-.44 3.15zm4.84-5.5H11.6v2.17h1.47v1.52H11.6v2.18h1.8v1.52H10.3V7h3.1v1.8zm7.38 6.17c-.6 1.29-1.56 1.4-2.3.42-.36-.48-.45-.72-.45-2.52 0-1.84.08-2.03.45-2.52.72-1 1.69-.87 2.3.42l.14.4v3.4l-.14.4z"/></svg>',
+    facebook: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>'
+  };
   const creds = ms.credentials || {};
   const cards = (ms.channels || []).map((ch) => {
     const next = ms.next_tasks.find((t) => t.channel === ch);
-    const nextTime = next ? new Date(next.time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "none";
+    const nextTime = next ? new Date(next.time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "--";
     const connected = creds[ch];
-    const dot = connected ? '<span class="status-dot available" title="API connected"></span>' : '<span class="status-dot unavailable" title="No credentials"></span>';
-    return `<div class="mkt-card"><h3>${dot} ${esc(channelLabels[ch] || ch)}</h3>
-      <div class="mkt-next">Next: ${esc(nextTime)}${connected ? "" : " (draft)"}</div>
-      <button type="button" class="btn small" data-mkt-trigger="${esc(ch)}">Post now</button></div>`;
+    const statusLabel = connected ? "Connected" : "Draft only";
+    const statusClass = connected ? "available" : "unavailable";
+    const icon = channelIcons[ch] || "";
+    return `<div class="mkt-card">
+      <div class="mkt-card-head"><span class="mkt-icon">${icon}</span><span class="mkt-card-name">${esc(channelLabels[ch] || ch)}</span></div>
+      <div class="mkt-card-status"><span class="status-dot ${statusClass}"></span>${statusLabel}</div>
+      <div class="mkt-card-next">Next: ${esc(nextTime)}</div>
+      <button type="button" class="btn small mkt-post-btn" data-mkt-trigger="${esc(ch)}">
+        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+        Post now</button></div>`;
   }).join("");
-  const recent = (ms.recent_posts || []).slice(0, 5).map((p) =>
-    `<div class="mkt-recent-item">${esc(p.summary)} - ${esc(p.status)} - ${esc(new Date(p.time).toLocaleDateString())}</div>`
-  ).join("") || `<div class="mkt-recent-item">No posts yet</div>`;
+  const recent = (ms.recent_posts || []).slice(0, 10).map((p) => {
+    const icon = channelIcons[p.channel] || "";
+    const statusClass = p.status === "posted" ? "posted" : "drafted";
+    const date = new Date(p.time);
+    const dateStr = date.toLocaleDateString([], { month: "short", day: "numeric" });
+    const timeStr = date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    return `<div class="mkt-post-row" data-mkt-view="${esc(p.chat_id || "")}">
+      <span class="mkt-post-icon">${icon}</span>
+      <span class="mkt-post-summary">${esc(p.summary)}</span>
+      <span class="mkt-post-status ${statusClass}">${esc(p.status)}</span>
+      <span class="mkt-post-date">${dateStr} ${timeStr}</span>
+      <svg class="mkt-post-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 18l6-6-6-6"/></svg>
+    </div>`;
+  }).join("") || `<div class="mkt-empty">No posts yet. Trigger one from a channel above.</div>`;
+  const statusDot = ms.enabled ? "available" : "unavailable";
+  const statusText = ms.enabled ? "Running" : "Paused";
   body.innerHTML = `<div class="mkt-dashboard">
-    <div class="mkt-toggle"><span>${ms.enabled ? "Scheduler running" : "Scheduler paused"}</span>
-      <button type="button" class="btn small" id="mkt-toggle-btn">${ms.enabled ? "Pause" : "Resume"}</button></div>
+    <div class="mkt-status-bar">
+      <div class="mkt-status-left"><span class="status-dot ${statusDot}"></span><span>Scheduler ${statusText}</span></div>
+      <button type="button" class="btn small" id="mkt-toggle-btn">${ms.enabled ? "Pause" : "Resume"}</button>
+    </div>
+    <div class="mkt-section-label">Channels</div>
     <div class="mkt-channels">${cards}</div>
-    <div class="mkt-recent"><h3>Recent posts</h3>${recent}</div></div>`;
+    <div class="mkt-section-label">Recent posts</div>
+    <div class="mkt-posts-list">${recent}</div>
+  </div>
+  <div class="mkt-post-viewer" id="mkt-post-viewer" hidden>
+    <div class="mkt-viewer-head">
+      <button type="button" class="icon-btn" id="mkt-viewer-back"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
+      <span class="mkt-viewer-title">Draft</span>
+      <button type="button" class="icon-btn" id="mkt-copy-post" title="Copy to clipboard"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg></button>
+    </div>
+    <div class="mkt-viewer-content" id="mkt-viewer-content"></div>
+  </div>`;
 }
 
 let _fetchingMkt = false;
@@ -486,8 +525,41 @@ document.addEventListener("click", async (e) => {
   }
   if (e.target.id === "mkt-toggle-btn") {
     e.target.disabled = true;
-    try { const r = await api("/api/marketing/toggle", {}); marketingStatus.enabled = r.enabled; renderHead(); }
+    try { const r = await api("/api/marketing/toggle", {}); marketingStatus.enabled = r.enabled; renderMarketingDashboard(); }
     catch (err) { toast(err.message); }
+    return;
+  }
+  const viewPost = e.target.closest("[data-mkt-view]");
+  if (viewPost) {
+    const chatId = viewPost.dataset.mktView;
+    if (!chatId) { toast("No chat ID for this post"); return; }
+    const viewer = $("#mkt-post-viewer");
+    const content = $("#mkt-viewer-content");
+    if (!viewer || !content) return;
+    content.innerHTML = `<p class="muted">Loading draft...</p>`;
+    viewer.hidden = false;
+    try {
+      const r = await api("/api/marketing/post", { chat_id: chatId });
+      if (r.content) {
+        content.innerHTML = `<pre class="mkt-draft-text">${esc(r.content)}</pre>`;
+      } else {
+        content.innerHTML = `<p class="muted">No content found in this post's chat. The agent may not have finished writing.</p>`;
+      }
+    } catch (err) {
+      content.innerHTML = `<p class="muted">Could not load post: ${esc(err.message)}</p>`;
+    }
+    return;
+  }
+  if (e.target.closest("#mkt-viewer-back")) {
+    const viewer = $("#mkt-post-viewer");
+    if (viewer) viewer.hidden = true;
+    return;
+  }
+  if (e.target.closest("#mkt-copy-post")) {
+    const content = $("#mkt-viewer-content");
+    if (!content) return;
+    const text = content.textContent || "";
+    navigator.clipboard.writeText(text).then(() => toast("Copied to clipboard")).catch(() => toast("Copy failed"));
     return;
   }
 });

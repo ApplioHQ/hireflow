@@ -449,7 +449,7 @@ function renderMarketingDashboard() {
   }).join("");
   const recent = (ms.recent_posts || []).slice(0, 10).map((p) => {
     const icon = channelIcons[p.channel] || "";
-    const statusClass = p.status === "posted" ? "posted" : "drafted";
+    const statusClass = p.status === "posted" ? "posted" : p.status === "approved" ? "approved" : "drafted";
     const date = new Date(p.time);
     const dateStr = date.toLocaleDateString([], { month: "short", day: "numeric" });
     const timeStr = date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -478,6 +478,7 @@ function renderMarketingDashboard() {
       <button type="button" class="icon-btn" id="mkt-viewer-back"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
       <span class="mkt-viewer-title">Draft</span>
       <button type="button" class="icon-btn" id="mkt-copy-post" title="Copy to clipboard"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg></button>
+      <button type="button" class="btn small mkt-approve-btn" id="mkt-approve-post">Approve to post</button>
     </div>
     <div class="mkt-viewer-content" id="mkt-viewer-content"></div>
   </div>`;
@@ -538,6 +539,7 @@ document.addEventListener("click", async (e) => {
     if (!viewer || !content) return;
     content.innerHTML = `<p class="muted">Loading draft...</p>`;
     viewer.hidden = false;
+    viewer.dataset.chatId = chatId;
     try {
       const r = await api("/api/marketing/post", { chat_id: chatId });
       if (r.content) {
@@ -560,6 +562,26 @@ document.addEventListener("click", async (e) => {
     if (!content) return;
     const text = content.textContent || "";
     navigator.clipboard.writeText(text).then(() => toast("Copied to clipboard")).catch(() => toast("Copy failed"));
+    return;
+  }
+  if (e.target.closest("#mkt-approve-post")) {
+    const viewer = $("#mkt-post-viewer");
+    const chatId = viewer?.dataset.chatId;
+    if (!chatId) { toast("No post to approve"); return; }
+    const btn = e.target.closest("#mkt-approve-post");
+    btn.disabled = true;
+    btn.textContent = "Approving...";
+    try {
+      await api("/api/marketing/approve", { chat_id: chatId });
+      toast("Post approved for publishing");
+      btn.textContent = "Approved";
+      btn.classList.add("approved");
+      setTimeout(() => { viewer.hidden = true; fetchMarketingStatus(); }, 1000);
+    } catch (err) {
+      toast(err.message);
+      btn.disabled = false;
+      btn.textContent = "Approve to post";
+    }
     return;
   }
 });

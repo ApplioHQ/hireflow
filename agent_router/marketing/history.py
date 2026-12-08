@@ -34,6 +34,14 @@ class PostHistory:
             entries = [e for e in entries if e["channel"] == channel]
         return entries[-limit:]
 
+    def update_status(self, chat_id, status):
+        with self.lock:
+            entries = self._load()
+            for e in entries:
+                if e.get("chat_id") == chat_id:
+                    e["status"] = status
+            self._save(entries)
+
     def all_entries(self):
         with self.lock:
             return self._load()

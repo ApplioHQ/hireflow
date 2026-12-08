@@ -396,6 +396,12 @@ class Handler(BaseHTTPRequestHandler):
                 elif msg.get("role") == "agent" and msg.get("step") != "orchestrate" and text.strip():
                     content = text.strip()
             return {"chat_id": chat_id, "content": content}
+        if path == "/api/marketing/approve":
+            chat_id = str(b.get("chat_id", ""))
+            if not chat_id:
+                raise ApiError(400, "chat_id is required")
+            eng.marketing.history.update_status(chat_id, "approved")
+            return {"ok": True, "chat_id": chat_id, "status": "approved"}
         if path == "/api/marketing/credentials":
             creds_path = HERE.parent / "marketing" / "credentials.json"
             connected = {}

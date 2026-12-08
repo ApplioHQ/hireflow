@@ -513,14 +513,102 @@ function toggleMarketingOverlay(show) {
 }
 
 // marketing dashboard actions
+let _mktPollTimer = null;
+
+function openMktViewer(chatId, live = false) {
+  const viewer = $("#mkt-post-viewer");
+  const content = $("#mkt-viewer-content");
+  const title = viewer?.querySelector(".mkt-viewer-title");
+  const approveBtn = $("#mkt-approve-post");
+  if (!viewer || !content) return;
+  viewer.dataset.chatId = chatId;
+  viewer.hidden = false;
+  if (approveBtn) { approveBtn.hidden = live; approveBtn.disabled = false; approveBtn.textContent = "Approve to post"; approveBtn.classList.remove("approved"); }
+  if (live) {
+    if (title) title.textContent = "Hermes is writing...";
+    content.innerHTML = `<div class="mkt-live-wrap"><div class="working shimmer-wrap"><span class="typing-dots"><span></span><span></span><span></span></span>Hermes is drafting...</div></div>`;
+    pollMktChat(chatId);
+  } else {
+    if (title) title.textContent = "Draft";
+    loadMktPost(chatId);
+  }
+}
+
+async function loadMktPost(chatId) {
+  const content = $("#mkt-viewer-content");
+  if (!content) return;
+  try {
+    const r = await api("/api/marketing/post", { chat_id: chatId });
+    if (r.content) {
+      content.innerHTML = `<pre class="mkt-draft-text">${esc(r.content)}</pre>`;
+    } else {
+      content.innerHTML = `<p class="muted">No content found. The agent may not have finished writing.</p>`;
+    }
+  } catch (err) {
+    content.innerHTML = `<p class="muted">Could not load post: ${esc(err.message)}</p>`;
+  }
+}
+
+function stopMktPoll() {
+  clearTimeout(_mktPollTimer);
+  _mktPollTimer = null;
+}
+
+async function pollMktChat(chatId) {
+  stopMktPoll();
+  const viewer = $("#mkt-post-viewer");
+  const content = $("#mkt-viewer-content");
+  const title = viewer?.querySelector(".mkt-viewer-title");
+  const approveBtn = $("#mkt-approve-post");
+  if (!viewer || viewer.hidden || viewer.dataset.chatId !== chatId) return;
+  try {
+    const chat = await api(`/api/chat?project=__marketing__&chat=${encodeURIComponent(chatId)}`);
+    const msgs = chat.messages || [];
+    const agentMsgs = msgs.filter((m) => m.role === "agent");
+    const lastAgent = agentMsgs[agentMsgs.length - 1];
+    const isLive = lastAgent?.live || chat.status === "running";
+    if (lastAgent) {
+      let text = lastAgent.text || "";
+      if (text.includes("---POST---")) {
+        const start = text.indexOf("---POST---") + 10;
+        const end = text.includes("---END---") ? text.indexOf("---END---") : text.length;
+        text = text.substring(start, end).trim();
+      }
+      if (text) {
+        const rendered = isLive
+          ? `<pre class="mkt-draft-text">${esc(text)}</pre><div class="working shimmer-wrap"><span class="typing-dots"><span></span><span></span><span></span></span>Writing...</div>`
+          : `<pre class="mkt-draft-text">${esc(text)}</pre>`;
+        content.innerHTML = rendered;
+      }
+    }
+    if (isLive) {
+      if (title) title.textContent = "Hermes is writing...";
+      if (approveBtn) approveBtn.hidden = true;
+      _mktPollTimer = setTimeout(() => pollMktChat(chatId), 800);
+    } else {
+      if (title) title.textContent = "Draft";
+      if (approveBtn) { approveBtn.hidden = false; approveBtn.disabled = false; }
+      fetchMarketingStatus();
+    }
+  } catch {
+    _mktPollTimer = setTimeout(() => pollMktChat(chatId), 1500);
+  }
+}
+
 document.addEventListener("click", async (e) => {
   const trigger = e.target.closest("[data-mkt-trigger]");
   if (trigger) {
     const channel = trigger.dataset.mktTrigger;
     trigger.disabled = true;
-    trigger.textContent = "Posting...";
-    try { await api("/api/marketing/trigger", { channel }); toast(`${channel} post triggered`); }
-    catch (err) { toast(err.message); }
+    trigger.textContent = "Starting...";
+    try {
+      const r = await api("/api/marketing/trigger", { channel });
+      if (r.chat_id) {
+        openMktViewer(r.chat_id, true);
+      } else {
+        toast(`${channel} post triggered`);
+      }
+    } catch (err) { toast(err.message); }
     setTimeout(fetchMarketingStatus, 2000);
     return;
   }
@@ -534,25 +622,11 @@ document.addEventListener("click", async (e) => {
   if (viewPost) {
     const chatId = viewPost.dataset.mktView;
     if (!chatId) { toast("No chat ID for this post"); return; }
-    const viewer = $("#mkt-post-viewer");
-    const content = $("#mkt-viewer-content");
-    if (!viewer || !content) return;
-    content.innerHTML = `<p class="muted">Loading draft...</p>`;
-    viewer.hidden = false;
-    viewer.dataset.chatId = chatId;
-    try {
-      const r = await api("/api/marketing/post", { chat_id: chatId });
-      if (r.content) {
-        content.innerHTML = `<pre class="mkt-draft-text">${esc(r.content)}</pre>`;
-      } else {
-        content.innerHTML = `<p class="muted">No content found in this post's chat. The agent may not have finished writing.</p>`;
-      }
-    } catch (err) {
-      content.innerHTML = `<p class="muted">Could not load post: ${esc(err.message)}</p>`;
-    }
+    openMktViewer(chatId);
     return;
   }
   if (e.target.closest("#mkt-viewer-back")) {
+    stopMktPoll();
     const viewer = $("#mkt-post-viewer");
     if (viewer) viewer.hidden = true;
     return;

@@ -368,8 +368,8 @@ class Handler(BaseHTTPRequestHandler):
             channel = str(b.get("channel", ""))
             if not channel:
                 raise ApiError(400, "channel is required")
-            sched.trigger_now(channel, topic=b.get("topic") or None)
-            return {"ok": True, "channel": channel}
+            chat_id = sched.trigger_now(channel, topic=b.get("topic") or None)
+            return {"ok": True, "channel": channel, "chat_id": chat_id}
         if path == "/api/marketing/toggle":
             sched = getattr(eng, "marketing_scheduler", None)
             if not sched:

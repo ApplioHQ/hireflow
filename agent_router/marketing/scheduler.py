@@ -170,7 +170,7 @@ class MarketingScheduler(threading.Thread):
             if not self.stopped.is_set() and self.enabled:
                 self._execute(task["channel"], task.get("auto_post", False))
 
-    def _execute(self, channel, auto_post=False, topic=None):
+    def _execute(self, channel, auto_post=False, topic=None, on_chat_created=None):
         try:
             self._ensure_project()
             self.reload_brain()
@@ -193,12 +193,18 @@ class MarketingScheduler(threading.Thread):
                 brain=self.brain(), channel=channel, channel_label=label,
                 previous=prev_text, topic_line=topic_line, delegate_instructions=delegate)
 
-            cid = self.engine.new_chat(MARKETING_PROJECT_ID, prompt, agent="hermes_only")
             summary = f"{label}: {topic or 'scheduled post'}"
+            project = self.engine.store.project(MARKETING_PROJECT_ID)
+            cid = self.engine.store.create_chat(project["id"], summary, auto_title=True)
             self.history.add(channel, cid, summary, status="posted" if auto_post else "drafted")
+            if on_chat_created:
+                on_chat_created(cid)
+            self.engine.send(project["id"], cid, prompt, agent="hermes_only")
             log.info("Marketing post created: %s -> chat %s", channel, cid)
+            return cid
         except Exception:
             log.exception("Marketing scheduler failed for %s", channel)
+            return None
 
     def _ensure_project(self):
         try:
@@ -226,7 +232,14 @@ class MarketingScheduler(threading.Thread):
             if task["channel"] == channel:
                 auto_post = task.get("auto_post", False)
                 break
-        threading.Thread(target=self._execute, args=(channel, auto_post, topic), daemon=True).start()
+        result = {}
+        ready = threading.Event()
+        def on_created(cid):
+            result["chat_id"] = cid
+            ready.set()
+        threading.Thread(target=self._execute, args=(channel, auto_post, topic, on_created), daemon=True).start()
+        ready.wait(timeout=10)
+        return result.get("chat_id")
 
     def stop(self):
         self.stopped.set()

@@ -176,6 +176,8 @@ code, pre { font-family: var(--mono); font-size: 13px; }
 .mkt-approve-btn.approved { background: #2ea043; pointer-events: none; }
 .mkt-viewer-content { flex: 1; overflow-y: auto; padding: 20px; }
 .mkt-draft-text { font-size: 13px; line-height: 1.6; white-space: pre-wrap; word-wrap: break-word; color: var(--text); font-family: inherit; margin: 0; background: none; border: none; }
+.mkt-live-wrap { display: flex; flex-direction: column; gap: 12px; }
+.mkt-live-wrap .working { margin-top: 8px; }
 
 /* legacy new-task alias */
 .new-task {

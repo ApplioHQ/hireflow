@@ -557,83 +557,6 @@ function _renderFirstActionBanner() {
   mainEl.insertBefore(b, mainEl.firstChild);
 }
 
-// ---- Email verification banner (non-blocking, only gates publishSite) ----
-var _verifyDismissed = false;
-function _renderVerifyBanner() {
-  var mainEl = document.getElementById('main');
-  if (!mainEl || IS_ANON || _verifyDismissed) return;
-  var existing = document.getElementById('verify-banner');
-  if (CURRENT_USER && CURRENT_USER.emailVerified) {
-    if (existing) existing.remove();
-    return;
-  }
-  if (!CURRENT_USER || existing) return;
-  var b = document.createElement('div');
-  b.id = 'verify-banner';
-  b.className = 'verify-banner';
-  b.innerHTML = '<span class="verify-txt">' + ICON('mail', 'ico ico-sm')
-    + ' Verify your email to unlock sharing your resume site.</span>'
-    + '<button class="btn btn-primary btn-sm verify-send-btn" onclick="_sendVerifyEmail(this)">Send verification email</button>'
-    + '<button class="verify-dismiss" onclick="_dismissVerifyBanner()" aria-label="Dismiss">&times;</button>';
-  mainEl.insertBefore(b, mainEl.firstChild);
-}
-function _dismissVerifyBanner() {
-  _verifyDismissed = true;
-  var el = document.getElementById('verify-banner');
-  if (el) el.remove();
-}
-async function _sendVerifyEmail(btn) {
-  var token = localStorage.getItem('hf_token');
-  if (!token) return;
-  if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
-  try {
-    var r = await fetch(API_BASE + '/auth/verify-send', {
-      method: 'POST',
-      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-      body: '{}'
-    });
-    var d = await r.json();
-    if (r.ok) {
-      if (typeof toast === 'function') toast('Verification email sent! Check your inbox.', { type: 'success' });
-      if (btn) { btn.textContent = 'Sent!'; }
-    } else {
-      if (typeof toast === 'function') toast(d.error || 'Could not send verification email.', { type: 'error' });
-      if (btn) { btn.disabled = false; btn.textContent = 'Send verification email'; }
-    }
-  } catch (e) {
-    if (typeof toast === 'function') toast('Network error, try again.', { type: 'error' });
-    if (btn) { btn.disabled = false; btn.textContent = 'Send verification email'; }
-  }
-}
-async function _handleVerifyToken() {
-  var params = new URLSearchParams(window.location.search);
-  var vToken = params.get('verify_token');
-  var vEmail = params.get('verify_email');
-  if (!vToken || !vEmail) return;
-  params.delete('verify_token');
-  params.delete('verify_email');
-  var clean = window.location.pathname + (params.toString() ? '?' + params.toString() : '');
-  history.replaceState(null, '', clean);
-  try {
-    var r = await fetch(API_BASE + '/auth/verify-confirm', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: vToken, email: vEmail })
-    });
-    var d = await r.json();
-    if (r.ok) {
-      if (typeof toast === 'function') toast('Email verified! You can now publish your resume site.', { type: 'success', duration: 5000 });
-      if (CURRENT_USER) CURRENT_USER.emailVerified = true;
-      var el = document.getElementById('verify-banner');
-      if (el) el.remove();
-    } else {
-      if (typeof toast === 'function') toast(d.error || 'Verification link expired or invalid.', { type: 'error', duration: 5000 });
-    }
-  } catch (e) {
-    if (typeof toast === 'function') toast('Could not verify email, try again.', { type: 'error' });
-  }
-}
-
 // Sidebar completion dots + the overall progress meter. Called on navigation AND on
 // every edit: the meter is the main "how far along am I" signal, so it must not sit
 // at 0/5 while someone fills the form in front of it and only catch up once they
@@ -6419,8 +6342,6 @@ async function _hydrateFromCloud() {
     }
   }
   renderMain();
-  await _handleVerifyToken();
-  _renderVerifyBanner();
   if (IS_ANON) _initAnonUI();
   // Only auto-open the ATS-funnel import for ALREADY-onboarded users; for brand-new
   // users the mandatory onboarding flow handles their pasted resume on its import step.

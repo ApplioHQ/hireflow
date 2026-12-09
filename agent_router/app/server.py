@@ -391,8 +391,9 @@ class Handler(BaseHTTPRequestHandler):
                 if "---POST---" in text:
                     start = text.index("---POST---") + len("---POST---")
                     end = text.index("---END---") if "---END---" in text else len(text)
-                    content = text[start:end].strip()
-                    break
+                    extracted = text[start:end].strip()
+                    if extracted and extracted != "(your content here)":
+                        content = extracted
                 elif msg.get("role") == "agent" and msg.get("step") != "orchestrate" and text.strip():
                     content = text.strip()
             return {"chat_id": chat_id, "content": content}

@@ -447,7 +447,7 @@ function renderMarketingDashboard() {
         <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
         Post now</button></div>`;
   }).join("");
-  const recent = (ms.recent_posts || []).slice(0, 10).map((p) => {
+  const recent = (ms.recent_posts || []).slice(0, 10).reverse().map((p) => {
     const icon = channelIcons[p.channel] || "";
     const statusClass = p.status === "posted" ? "posted" : p.status === "approved" ? "approved" : "drafted";
     const date = new Date(p.time);
@@ -567,19 +567,23 @@ async function pollMktChat(chatId) {
     const agentMsgs = msgs.filter((m) => m.role === "agent");
     const lastAgent = agentMsgs[agentMsgs.length - 1];
     const isLive = lastAgent?.live || chat.status === "running";
-    if (lastAgent) {
-      let text = lastAgent.text || "";
-      if (text.includes("---POST---")) {
-        const start = text.indexOf("---POST---") + 10;
-        const end = text.includes("---END---") ? text.indexOf("---END---") : text.length;
-        text = text.substring(start, end).trim();
+    let text = "";
+    for (const m of msgs) {
+      const t = m.text || "";
+      if (t.includes("---POST---")) {
+        const start = t.indexOf("---POST---") + 10;
+        const end = t.includes("---END---") ? t.indexOf("---END---") : t.length;
+        const extracted = t.substring(start, end).trim();
+        if (extracted && extracted !== "(your content here)") text = extracted;
+      } else if (m.role === "agent" && m.step !== "orchestrate" && t.trim()) {
+        text = t.trim();
       }
-      if (text) {
-        const rendered = isLive
-          ? `<pre class="mkt-draft-text">${esc(text)}</pre><div class="working shimmer-wrap"><span class="typing-dots"><span></span><span></span><span></span></span>Writing...</div>`
-          : `<pre class="mkt-draft-text">${esc(text)}</pre>`;
-        content.innerHTML = rendered;
-      }
+    }
+    if (text) {
+      const rendered = isLive
+        ? `<pre class="mkt-draft-text">${esc(text)}</pre><div class="working shimmer-wrap"><span class="typing-dots"><span></span><span></span><span></span></span>Writing...</div>`
+        : `<pre class="mkt-draft-text">${esc(text)}</pre>`;
+      content.innerHTML = rendered;
     }
     if (isLive) {
       if (title) title.textContent = "Hermes is writing...";

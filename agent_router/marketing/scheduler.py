@@ -19,13 +19,26 @@ MARKETING_PROMPT = """You are Hermes, running in marketing mode for Applio.
 ---
 TASK: Write a {channel_label} for Applio.
 CHANNEL: {channel}
-PREVIOUS POSTS ON THIS CHANNEL (avoid repeating these):
+
+PREVIOUS POSTS ON THIS CHANNEL (you MUST write about a DIFFERENT topic and use a DIFFERENT hook style):
 {previous}
 
 {topic_line}
-Write the content now. Make it original and genuinely useful. Do NOT repeat themes from previous posts.
 
-When you're done, output the final content inside a block like this:
+PROCESS:
+1. Read the previous posts above carefully. Identify the topics and hook styles used.
+2. Pick a topic from the content themes list that is DIFFERENT from the previous posts.
+3. For LinkedIn: pick a hook type (pattern interrupt, specific number, direct contradiction, micro-story, or question that stings) that is DIFFERENT from recent posts.
+4. Write the post. Every sentence should earn its place. If a line doesn't teach, surprise, or move the reader forward, cut it.
+5. Check: does the hook make you want to read the rest? Is the advice specific enough to act on? Would a real person post this? Does it sound different from the previous posts?
+6. Output the final content in the block below.
+
+QUALITY BAR:
+- The first 2-3 lines must stop the scroll. If the hook is generic ("Here's a resume tip..."), rewrite it.
+- Include at least one concrete example, number, or before/after comparison.
+- Every piece of advice must be accurate and actionable, not just motivational fluff.
+- The CTA should feel like a natural extension of the post, not a bolted-on ad.
+
 ---POST---
 (your content here)
 ---END---

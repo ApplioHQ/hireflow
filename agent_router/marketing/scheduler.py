@@ -39,6 +39,10 @@ QUALITY BAR:
 - Every piece of advice must be accurate and actionable, not just motivational fluff.
 - The CTA should feel like a natural extension of the post, not a bolted-on ad.
 
+HARD RULES (violating any of these means the post is rejected):
+- ZERO em dashes or en dashes anywhere. Not a single one. No Unicode characters U+2013 or U+2014. Use commas, periods, colons, or just start a new sentence instead.
+- Write like a real person, not an AI. Read your draft out loud. If it sounds like a LinkedIn influencer template or a corporate blog, rewrite it. Real people use incomplete sentences. They start paragraphs with "And" or "But". They don't write in perfect parallel structure. The post should feel like it was typed, not generated.
+
 ---POST---
 (your content here)
 ---END---

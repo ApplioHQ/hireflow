@@ -2645,14 +2645,17 @@ function probeAdzuna(env) {
   });
 }
 
-function probeBLS() {
+function probeBLS(env) {
   return sentryProbe("bls", async () => {
+    const payload = { seriesid: [] };
+    if (env.BLS_API_KEY) payload.registrationkey = env.BLS_API_KEY;
     const r = await sentryFetch("https://api.bls.gov/publicAPI/v1/timeseries/data/", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ seriesid: [] }),
+      body: JSON.stringify(payload),
     });
-    if (r.status === 400 || r.ok) return { message: "API reachable" };
+    if (r.status === 429) return { status: "fail", message: "HTTP 429 — rate limited" + (env.BLS_API_KEY ? "" : " (no API key, 25/day limit)") };
+    if (r.status === 400 || r.ok) return { message: env.BLS_API_KEY ? "API reachable (v2 key)" : "API reachable (v1 no key, 25/day)" };
     return { status: "fail", message: `HTTP ${r.status}` };
   });
 }
@@ -2743,7 +2746,7 @@ async function runSentryChecks(env) {
 
   const checks = await Promise.allSettled([
     probeKV(env), probeStripe(env), probeResend(env), probeGoogleOAuth(),
-    probeLinkedIn(), probeAdzuna(env), probeBLS(), probeJSearch(env),
+    probeLinkedIn(), probeAdzuna(env), probeBLS(env), probeJSearch(env),
     probeBrowserRendering(env), probeWorkersAI(env), probeStaticSite(),
     probeSystemFlags(env), probeCronHealth(env),
   ]);
@@ -3915,10 +3918,10 @@ async function blsSalary(env, { role, location }) {
   const datatypes = ["11", "12", "13", "14", "15"];
   const seriesIds = datatypes.map(dt => `${prefix}${area}000000${socCode}${dt}`);
 
-  const apiUrl = "https://api.bls.gov/publicAPI/v1/timeseries/data/"; // v1 no key
   const payload = { seriesid: seriesIds, startyear: "2024", endyear: "2024" };
-  // If BLS_KEY env var exists, use v2
+  let apiUrl = "https://api.bls.gov/publicAPI/v1/timeseries/data/";
   if (env.BLS_API_KEY) {
+    apiUrl = "https://api.bls.gov/publicAPI/v2/timeseries/data/";
     payload.registrationkey = env.BLS_API_KEY;
   }
 

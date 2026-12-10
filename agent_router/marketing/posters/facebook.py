@@ -2,11 +2,18 @@
 """Post to a Facebook Page."""
 import argparse
 import json
+import ssl
 import sys
 from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 from urllib.parse import urlencode
+
+try:
+    import certifi
+    _CTX = ssl.create_default_context(cafile=certifi.where())
+except ImportError:
+    _CTX = None
 
 CREDS = Path(__file__).resolve().parent.parent / "credentials.json"
 
@@ -32,7 +39,7 @@ def post(message, link=None):
     req = Request(url, data=payload, method="POST")
 
     try:
-        with urlopen(req) as resp:
+        with urlopen(req, context=_CTX) as resp:
             result = json.loads(resp.read())
             post_id = result.get("id", "")
             return {"ok": True, "id": post_id, "url": f"https://facebook.com/{post_id}"}

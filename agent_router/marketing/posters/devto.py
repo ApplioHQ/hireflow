@@ -2,10 +2,17 @@
 """Post an article to Dev.to."""
 import argparse
 import json
+import ssl
 import sys
 from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
+
+try:
+    import certifi
+    _CTX = ssl.create_default_context(cafile=certifi.where())
+except ImportError:
+    _CTX = None
 
 CREDS = Path(__file__).resolve().parent.parent / "credentials.json"
 API = "https://dev.to/api/articles"
@@ -30,9 +37,10 @@ def post(title, body, tags=None, published=True):
     req = Request(API, data=payload, method="POST")
     req.add_header("Content-Type", "application/json")
     req.add_header("api-key", key)
+    req.add_header("User-Agent", "Applio/1.0")
 
     try:
-        with urlopen(req) as resp:
+        with urlopen(req, context=_CTX) as resp:
             result = json.loads(resp.read())
             return {"ok": True, "url": result.get("url", ""), "id": result.get("id")}
     except HTTPError as e:

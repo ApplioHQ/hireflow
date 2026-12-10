@@ -2,10 +2,17 @@
 """Post to LinkedIn."""
 import argparse
 import json
+import ssl
 import sys
 from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
+
+try:
+    import certifi
+    _CTX = ssl.create_default_context(cafile=certifi.where())
+except ImportError:
+    _CTX = None
 
 CREDS = Path(__file__).resolve().parent.parent / "credentials.json"
 API = "https://api.linkedin.com/rest/posts"
@@ -38,7 +45,7 @@ def post(text):
     req.add_header("X-Restli-Protocol-Version", "2.0.0")
 
     try:
-        with urlopen(req) as resp:
+        with urlopen(req, context=_CTX) as resp:
             loc = resp.headers.get("x-restli-id", "")
             return {"ok": True, "id": loc, "url": f"https://www.linkedin.com/feed/update/{loc}/"}
     except HTTPError as e:

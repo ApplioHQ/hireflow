@@ -648,13 +648,23 @@ document.addEventListener("click", async (e) => {
     if (!chatId) { toast("No post to approve"); return; }
     const btn = e.target.closest("#mkt-approve-post");
     btn.disabled = true;
-    btn.textContent = "Approving...";
+    btn.textContent = "Publishing...";
     try {
-      await api("/api/marketing/approve", { chat_id: chatId });
-      toast("Post approved for publishing");
-      btn.textContent = "Approved";
-      btn.classList.add("approved");
-      setTimeout(() => { viewer.hidden = true; fetchMarketingStatus(); }, 1000);
+      const r = await api("/api/marketing/approve", { chat_id: chatId });
+      if (r.posted) {
+        btn.textContent = "Posted";
+        btn.classList.add("approved");
+        toast(`Posted to ${r.channel}!` + (r.url ? ` ${r.url}` : ""));
+      } else if (r.reason) {
+        btn.textContent = "Approved";
+        btn.classList.add("approved");
+        toast(r.reason);
+      } else {
+        btn.textContent = "Approved";
+        btn.classList.add("approved");
+        toast("Post approved");
+      }
+      setTimeout(() => { viewer.hidden = true; fetchMarketingStatus(); }, 2000);
     } catch (err) {
       toast(err.message);
       btn.disabled = false;

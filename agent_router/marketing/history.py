@@ -42,6 +42,13 @@ class PostHistory:
                     e["status"] = status
             self._save(entries)
 
+    def get_entry(self, chat_id):
+        with self.lock:
+            for e in self._load():
+                if e.get("chat_id") == chat_id:
+                    return dict(e)
+        return None
+
     def all_entries(self):
         with self.lock:
             return self._load()

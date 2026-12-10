@@ -401,8 +401,45 @@ class Handler(BaseHTTPRequestHandler):
             chat_id = str(b.get("chat_id", ""))
             if not chat_id:
                 raise ApiError(400, "chat_id is required")
-            eng.marketing.history.update_status(chat_id, "approved")
-            return {"ok": True, "chat_id": chat_id, "status": "approved"}
+            from marketing.scheduler import MARKETING_PROJECT_ID
+            sched = getattr(eng, "marketing_scheduler", None)
+            if not sched:
+                raise ApiError(500, "Marketing scheduler not running")
+            entry = sched.history.get_entry(chat_id)
+            if not entry:
+                raise ApiError(404, "Post not found in history")
+            channel = entry["channel"]
+            try:
+                chat = eng.store.chat(MARKETING_PROJECT_ID, chat_id)
+            except Exception:
+                raise ApiError(404, "Chat not found")
+            content = ""
+            for msg in chat.get("messages", []):
+                text = msg.get("text", "")
+                if "---POST---" in text:
+                    start = text.index("---POST---") + len("---POST---")
+                    end = text.index("---END---") if "---END---" in text else len(text)
+                    extracted = text[start:end].strip()
+                    if extracted and extracted != "(your content here)":
+                        content = extracted
+                elif msg.get("role") == "agent" and msg.get("step") != "orchestrate" and text.strip():
+                    content = text.strip()
+            if not content:
+                raise ApiError(400, "No content found in draft")
+            if not sched.has_credentials(channel):
+                sched.history.update_status(chat_id, "approved")
+                return {"ok": True, "chat_id": chat_id, "status": "approved",
+                        "posted": False, "reason": f"No credentials for {channel}. Post manually."}
+            from marketing.publish import publish
+            result = publish(channel, content)
+            if result.get("ok"):
+                sched.history.update_status(chat_id, "posted")
+                return {"ok": True, "chat_id": chat_id, "status": "posted",
+                        "posted": True, "url": result.get("url", ""), "channel": channel}
+            else:
+                sched.history.update_status(chat_id, "approved")
+                return {"ok": True, "chat_id": chat_id, "status": "approved",
+                        "posted": False, "reason": result.get("error", "Unknown error")}
         if path == "/api/marketing/credentials":
             creds_path = HERE.parent / "marketing" / "credentials.json"
             connected = {}

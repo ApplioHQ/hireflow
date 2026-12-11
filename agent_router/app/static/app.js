@@ -820,6 +820,16 @@ function buildPlanTasks(messages) {
         priority: "medium",
         tools: ["file-system"],
       });
+    } else if (current && m.role === "agent" && m.step === "consult") {
+      const who = m.agent ? m.agent.charAt(0).toUpperCase() + m.agent.slice(1) : "Agent";
+      current.subtasks.push({
+        id: `${current.id}.${current.subtasks.length + 1}`,
+        title: `Consulting ${who}`,
+        description: "Asking another agent for help",
+        status: m.live ? "in-progress" : "completed",
+        priority: "medium",
+        tools: ["file-system"],
+      });
     } else if (current && m.role === "agent" && m.step === "report") {
       current.subtasks.push({
         id: `${current.id}.${current.subtasks.length + 1}`,

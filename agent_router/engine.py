@@ -58,6 +58,25 @@ def parse_delegations(output):
         blocks.append({"coder": coder, "review": review, "brief": brief})
     return blocks
 BLOCKED = re.compile(r"(?m)^\W*BLOCKED:\s*(.+)$")
+ASK_AGENT = re.compile(r"(?mi)^\W*ASK:\s*(\w+)\s*$")
+
+
+def parse_asks(output):
+    """Parse ASK: <agent> blocks. Returns [{"agent": str, "question": str}, ...]."""
+    splits = list(ASK_AGENT.finditer(output))
+    if not splits:
+        return []
+    blocks = []
+    for i, match in enumerate(splits):
+        agent = match.group(1).lower()
+        start = match.end()
+        end = splits[i + 1].start() if i + 1 < len(splits) else len(output)
+        question = output[start:end].strip()
+        if question:
+            blocks.append({"agent": agent, "question": question})
+    return blocks
+
+
 FILLER = {"please", "pls", "plz", "can", "could", "would", "you", "u", "i", "want", "need", "to", "help", "me",
           "hey", "hi", "just", "the", "a", "an", "tldr", "my", "our", "some", "go", "through"}
 
@@ -92,7 +111,14 @@ For each message, do exactly one of these:
 
 1. ANSWER YOURSELF (strongly preferred): If the message is a question, explanation, plan, review, status
    check, "thanks", "looks good", or anything that does not require writing/editing/deleting files.
-2. DELEGATE TO A CODER: Only if files must be created, edited or deleted. Reply with ONLY this block:
+2. ASK A CODER (without delegating): If you need a coder's input to answer the user -- e.g. asking Claude
+   about a design choice or ChatGPT about an implementation detail -- but no files need changing, use:
+ASK: <coder_name>
+<your question -- be specific>
+
+   The system runs that coder with your question, feeds their answer back, and you continue. This is
+   for consultation only -- use DELEGATE when files need changing.
+3. DELEGATE TO A CODER: Only if files must be created, edited or deleted. Reply with ONLY this block:
 DELEGATE: <{names}>
 REVIEW: <yes ONLY if the change touches payment, auth, data deletion, or more than 5 files>
 BRIEF:
@@ -115,7 +141,7 @@ execute without guessing. Expand vague requests into concrete implementation det
 Always read the project files first to match existing patterns, colors, and conventions. Your brief is
 the coder's ONLY instruction -- if you leave something vague, the coder will guess and probably guess wrong.
 
-3. SPLIT ACROSS CODERS: When the user asks for independent pieces to go to different coders, reply with
+4. SPLIT ACROSS CODERS: When the user asks for independent pieces to go to different coders, reply with
    multiple DELEGATE blocks, one per piece. Each block is a complete DELEGATE/REVIEW/BRIEF set:
 DELEGATE: <coder1>
 REVIEW: <yes or no>
@@ -197,7 +223,15 @@ Rules:
   convention), add a line starting with "DECISION: ".
 - If you cannot complete the task (missing access, unclear requirement, dependency not installed,
   blocked by another change), say "BLOCKED: <reason>" instead of guessing or failing silently.
-  The other coder will take over.{notes}
+  The other coder will take over.
+- ASK ANOTHER AGENT: If you need help from another agent (a second opinion, a question about
+  something they are better at, or a sub-task they should handle), output an ASK block:
+ASK: <agent_name>
+<your question or request -- be specific about what you need>
+
+  The system will run that agent with your question, feed their answer back to you, and you
+  continue from there. Available agents: {agents}. Use this sparingly -- only when collaboration
+  genuinely helps. You can ask multiple agents by using multiple ASK blocks.{notes}
 ===== PROJECT MEMORY =====
 {memory}
 {conversation}
@@ -210,7 +244,8 @@ Rules:
 
 CODER_FOLLOWUP = """New work in this chat from Hermes, the orchestrator. Same rules as before.
 This is a follow-up in an ongoing conversation. The user may be referring to work you or another
-agent did earlier in this chat -- read the conversation history carefully.{notes}
+agent did earlier in this chat -- read the conversation history carefully.
+You can still ASK other agents for help ({agents}) using ASK: <agent_name> blocks.{notes}
 ===== PROJECT MEMORY =====
 {memory}
 {conversation}
@@ -220,6 +255,23 @@ agent did earlier in this chat -- read the conversation history carefully.{notes
 ===== THE USER'S MESSAGE =====
 {text}
 """
+
+ASK_PROMPT = """{asker} (another AI agent working on the "{project}" project at {path}) is asking for your help.
+Answer their question directly. You can read files in the project to give an informed answer.
+Do not make file changes unless they explicitly ask you to edit something.
+Keep your answer focused and actionable.{notes}
+===== PROJECT MEMORY =====
+{memory}
+===== {asker}'S QUESTION =====
+{question}
+"""
+
+ASK_RESPONSE = """You asked {asked} for help. Here is their response:
+
+===== {asked}'S ANSWER =====
+{answer}
+
+Continue your work, using this information as needed."""
 
 FIX = """The project's check failed after your changes:
 
@@ -1077,6 +1129,38 @@ class Engine:
         clean = re.sub(r"\n?Error: agent exited with code \d+\n?", "", output)
         clean = re.sub(r"\n?Error: Session:.*\n?", "", clean)
         clean = re.sub(r"\n?Error: session_id:.*\n?", "", clean)
+        asks = parse_asks(clean) if turn["code"] in (0, 2) else []
+        ask_round = 0
+        while asks and ask_round < 3:
+            ask_round += 1
+            for ask in asks:
+                asked = ask["agent"]
+                if asked not in self.coders:
+                    continue
+                self.store.add(pid, cid, {"role": "note",
+                                          "text": f"Hermes is consulting {name(asked)}."})
+                ask_prompt = ASK_PROMPT.format(
+                    asker="Hermes", project=project["name"], path=project["path"],
+                    notes=self.project_notes(project), memory=self.store.memory(pid),
+                    question=ask["question"])
+                ask_turn = self.run_agent(lane, project, cid, asked, ask_prompt, "consult",
+                                          folder=copy)
+                self.store.finish_live(pid, cid)
+                answer = router.tail(ask_turn["output"], 3000).strip()
+                response_prompt = ASK_RESPONSE.format(asked=name(asked), answer=answer)
+                chat = self.store.chat(pid, cid)
+                session = chat.get("sessions", {}).get(hermes)
+                turn = self.run_agent(lane, project, cid, hermes, response_prompt, "orchestrate",
+                                      session=session, folder=copy)
+                if turn["stopped"]:
+                    self.store.finish_live(pid, cid)
+                    return self.store.add(pid, cid, {"role": "result", "ok": False,
+                                                     "reason": "stopped by you", "files": []})
+                output = turn["output"]
+                clean = re.sub(r"\n?Error: agent exited with code \d+\n?", "", output)
+                clean = re.sub(r"\n?Error: Session:.*\n?", "", clean)
+                clean = re.sub(r"\n?Error: session_id:.*\n?", "", clean)
+            asks = parse_asks(clean) if turn["code"] in (0, 2) else []
         has_output = any(l.strip() and not re.match(r"^\[.*\]$|^> ", l.strip()) for l in clean.splitlines())
         if job.get("hermes_only"):
             self.store.finish_live(pid, cid, step="answer")
@@ -1144,9 +1228,12 @@ class Engine:
         return router.scratch_copy(project["path"], dest)
 
     def coder_prompt(self, project, chat, coder, job, resumed):
+        other_agents = [name(a) for a in self.coders if a != coder]
+        agents_str = ", ".join(other_agents) if other_agents else "none"
         values = {"coder": name(coder), "project": project["name"], "path": project["path"],
                   "notes": self.project_notes(project), "memory": self.store.memory(project["id"]),
-                  "conversation": self.conversation(chat), "brief": job["brief"], "text": job["text"]}
+                  "conversation": self.conversation(chat), "brief": job["brief"], "text": job["text"],
+                  "agents": agents_str}
         return (CODER_FOLLOWUP if resumed else CODER).format(**values) + self.attachment_note(job["files"])
 
     def run_code(self, lane, job):
@@ -1168,6 +1255,35 @@ class Engine:
             if turn["stopped"]:
                 return self.store.add(pid, cid, {"role": "result", "ok": False, "reason": "stopped by you",
                                                  "files": files, "agent": coder})
+            asks = parse_asks(turn["output"]) if turn["code"] == 0 else []
+            ask_round = 0
+            while asks and ask_round < 3:
+                ask_round += 1
+                for ask in asks:
+                    asked = ask["agent"]
+                    if asked not in self.coders or asked == coder:
+                        continue
+                    self.store.add(pid, cid, {"role": "note",
+                                              "text": f"{name(coder)} is asking {name(asked)} for help."})
+                    ask_prompt = ASK_PROMPT.format(
+                        asker=name(coder), project=project["name"], path=project["path"],
+                        notes=self.project_notes(project), memory=self.store.memory(pid),
+                        question=ask["question"])
+                    ask_turn = self.run_agent(lane, project, cid, asked, ask_prompt, "consult")
+                    self.store.finish_live(pid, cid)
+                    files += ask_turn["files"]
+                    answer = router.tail(ask_turn["output"], 3000).strip()
+                    response_prompt = ASK_RESPONSE.format(asked=name(asked), answer=answer)
+                    chat = self.store.chat(pid, cid)
+                    session = chat.get("sessions", {}).get(coder)
+                    followup = self.run_agent(lane, project, cid, coder, response_prompt, "code", session=session)
+                    self.store.finish_live(pid, cid)
+                    files += followup["files"]
+                    turn = followup
+                    if followup["stopped"]:
+                        return self.store.add(pid, cid, {"role": "result", "ok": False, "reason": "stopped by you",
+                                                         "files": files, "agent": coder})
+                asks = parse_asks(turn["output"]) if turn["code"] == 0 else []
             blocked = BLOCKED.search(turn["output"]) if turn["code"] == 0 else None
             if turn["code"] == 0 and not blocked:
                 break

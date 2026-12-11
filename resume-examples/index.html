@@ -140,6 +140,21 @@
 .ex-empty { text-align:center; padding:56px 20px; color:var(--muted); font-size:15px; display:none; }
 .ex-empty.visible { display:block; }
 
+/* Popular section */
+.ex-popular { margin-top: 32px; }
+.ex-pop-title { font-size: 16px; font-weight: 800; margin: 0 0 14px; color: var(--text); }
+.ex-pop-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.ex-pop-card { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-1); text-decoration: none; transition: border-color .15s, transform .15s; }
+.ex-pop-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+.ex-pop-icon { font-size: 16px; }
+.ex-pop-name { font-size: 13.5px; font-weight: 600; color: var(--text); white-space: nowrap; }
+
+/* A-Z jump bar */
+.ex-az { display: flex; flex-wrap: wrap; gap: 2px; margin: 24px 0 4px; padding: 10px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.ex-az a { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; font-size: 13px; font-weight: 700; color: var(--muted); border-radius: 8px; text-decoration: none; transition: background .12s, color .12s; }
+.ex-az a[href]:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
+.ex-az a:not([href]) { opacity: .3; cursor: default; }
+
 @media (max-width: 640px) {
   .gd-hero { padding: 36px 18px 104px; }
   .gd-wrap { padding: 0 16px 70px; }
@@ -204,47 +219,67 @@
     <span class="ex-count" id="ex-count">138 examples</span>
   </div>
 
+  <div class="ex-popular" id="ex-popular">
+    <h2 class="ex-pop-title">Most popular</h2>
+    <div class="ex-pop-grid">
+      <a href="/resume-examples/software-engineer" class="ex-pop-card"><span class="ex-pop-icon">💻</span><span class="ex-pop-name">Software Engineer</span></a>
+      <a href="/resume-examples/registered-nurse" class="ex-pop-card"><span class="ex-pop-icon">🩺</span><span class="ex-pop-name">Registered Nurse</span></a>
+      <a href="/resume-examples/project-manager" class="ex-pop-card"><span class="ex-pop-icon">📁</span><span class="ex-pop-name">Project Manager</span></a>
+      <a href="/resume-examples/data-analyst" class="ex-pop-card"><span class="ex-pop-icon">📊</span><span class="ex-pop-name">Data Analyst</span></a>
+      <a href="/resume-examples/customer-service-representative" class="ex-pop-card"><span class="ex-pop-icon">🎧</span><span class="ex-pop-name">Customer Service Rep</span></a>
+      <a href="/resume-examples/accountant" class="ex-pop-card"><span class="ex-pop-icon">🧮</span><span class="ex-pop-name">Accountant</span></a>
+      <a href="/resume-examples/cashier" class="ex-pop-card"><span class="ex-pop-icon">💵</span><span class="ex-pop-name">Cashier</span></a>
+      <a href="/resume-examples/teacher" class="ex-pop-card"><span class="ex-pop-icon">📖</span><span class="ex-pop-name">Teacher</span></a>
+      <a href="/resume-examples/marketing-manager" class="ex-pop-card"><span class="ex-pop-icon">📣</span><span class="ex-pop-name">Marketing Manager</span></a>
+      <a href="/resume-examples/entry-level" class="ex-pop-card"><span class="ex-pop-icon">🌱</span><span class="ex-pop-name">Entry Level</span></a>
+    </div>
+  </div>
+
+  <nav class="ex-az" id="ex-az" aria-label="Jump to letter">
+    <a href="#az-A">A</a><a href="#az-B">B</a><a href="#az-C">C</a><a href="#az-D">D</a><a href="#az-E">E</a><a href="#az-F">F</a><a href="#az-G">G</a><a href="#az-H">H</a><a href="#az-I">I</a><a href="#az-J">J</a><a>K</a><a href="#az-L">L</a><a href="#az-M">M</a><a href="#az-N">N</a><a href="#az-O">O</a><a href="#az-P">P</a><a href="#az-Q">Q</a><a href="#az-R">R</a><a href="#az-S">S</a><a href="#az-T">T</a><a href="#az-U">U</a><a href="#az-V">V</a><a href="#az-W">W</a><a>X</a><a>Y</a><a>Z</a>
+  </nav>
+
   <div id="ex-list">
 
     <div class="ex-cat-group" data-cat="students" id="students">
       <h2 class="ex-cat-title">Students & Entry Level</h2>
       <div class="ex-grid">
-        <a href="/resume-examples/college-student" data-k="college student university grad"><div class="ex-icon">🎓</div><div class="ex-info"><div class="ex-name">College Student</div><div class="ex-sub">Internships, campus roles, coursework</div></div></a>
-        <a href="/resume-examples/high-school-student" data-k="high school student teen first job"><div class="ex-icon">📚</div><div class="ex-info"><div class="ex-name">High School Student</div><div class="ex-sub">No experience, activities, volunteer</div></div></a>
-        <a href="/resume-examples/internship" data-k="internship intern summer"><div class="ex-icon">🚀</div><div class="ex-info"><div class="ex-name">Internship</div><div class="ex-sub">Summer roles, co-ops, first internships</div></div></a>
-        <a href="/resume-examples/entry-level" data-k="entry level new grad junior first job"><div class="ex-icon">🌱</div><div class="ex-info"><div class="ex-name">Entry Level</div><div class="ex-sub">New grads, career starters</div></div></a>
+        <a href="/resume-examples/college-student" id="az-C" data-k="college student university grad"><div class="ex-icon">🎓</div><div class="ex-info"><div class="ex-name">College Student</div><div class="ex-sub">Internships, campus roles, coursework</div></div></a>
+        <a href="/resume-examples/high-school-student" id="az-H" data-k="high school student teen first job"><div class="ex-icon">📚</div><div class="ex-info"><div class="ex-name">High School Student</div><div class="ex-sub">No experience, activities, volunteer</div></div></a>
+        <a href="/resume-examples/internship" id="az-I" data-k="internship intern summer"><div class="ex-icon">🚀</div><div class="ex-info"><div class="ex-name">Internship</div><div class="ex-sub">Summer roles, co-ops, first internships</div></div></a>
+        <a href="/resume-examples/entry-level" id="az-E" data-k="entry level new grad junior first job"><div class="ex-icon">🌱</div><div class="ex-info"><div class="ex-name">Entry Level</div><div class="ex-sub">New grads, career starters</div></div></a>
       </div>
     </div>
 
     <div class="ex-cat-group" data-cat="tech" id="tech">
       <h2 class="ex-cat-title">Tech & Engineering</h2>
       <div class="ex-grid">
-        <a href="/resume-examples/software-engineer" data-k="software engineer developer swe programmer coding"><div class="ex-icon">💻</div><div class="ex-info"><div class="ex-name">Software Engineer</div><div class="ex-sub">Full-stack, backend, frontend, mobile</div></div></a>
-        <a href="/resume-examples/web-developer" data-k="web developer frontend react javascript"><div class="ex-icon">🌐</div><div class="ex-info"><div class="ex-name">Web Developer</div><div class="ex-sub">HTML/CSS/JS, React, full-stack web</div></div></a>
-        <a href="/resume-examples/data-analyst" data-k="data analyst sql tableau power bi excel"><div class="ex-icon">📊</div><div class="ex-info"><div class="ex-name">Data Analyst</div><div class="ex-sub">SQL, Tableau, Power BI, Excel</div></div></a>
+        <a href="/resume-examples/software-engineer" id="az-S" data-k="software engineer developer swe programmer coding"><div class="ex-icon">💻</div><div class="ex-info"><div class="ex-name">Software Engineer</div><div class="ex-sub">Full-stack, backend, frontend, mobile</div></div></a>
+        <a href="/resume-examples/web-developer" id="az-W" data-k="web developer frontend react javascript"><div class="ex-icon">🌐</div><div class="ex-info"><div class="ex-name">Web Developer</div><div class="ex-sub">HTML/CSS/JS, React, full-stack web</div></div></a>
+        <a href="/resume-examples/data-analyst" id="az-D" data-k="data analyst sql tableau power bi excel"><div class="ex-icon">📊</div><div class="ex-info"><div class="ex-name">Data Analyst</div><div class="ex-sub">SQL, Tableau, Power BI, Excel</div></div></a>
         <a href="/resume-examples/data-scientist" data-k="data scientist machine learning python ml ai"><div class="ex-icon">🧪</div><div class="ex-info"><div class="ex-name">Data Scientist</div><div class="ex-sub">ML, Python, statistical modeling</div></div></a>
         <a href="/resume-examples/data-engineer" data-k="data engineer pipeline spark airflow dbt etl"><div class="ex-icon">🔧</div><div class="ex-info"><div class="ex-name">Data Engineer</div><div class="ex-sub">Pipelines, Spark, Airflow, dbt</div></div></a>
         <a href="/resume-examples/devops-engineer" data-k="devops engineer cloud aws kubernetes ci cd infrastructure"><div class="ex-icon">⚙️</div><div class="ex-info"><div class="ex-name">DevOps Engineer</div><div class="ex-sub">CI/CD, AWS, Kubernetes, infra</div></div></a>
         <a href="/resume-examples/cybersecurity-analyst" data-k="cybersecurity analyst security soc incident response"><div class="ex-icon">🔒</div><div class="ex-info"><div class="ex-name">Cybersecurity Analyst</div><div class="ex-sub">SOC, incident response, compliance</div></div></a>
-        <a href="/resume-examples/ux-designer" data-k="ux designer user experience ui design figma"><div class="ex-icon">🎨</div><div class="ex-info"><div class="ex-name">UX Designer</div><div class="ex-sub">Research, wireframes, Figma, usability</div></div></a>
-        <a href="/resume-examples/product-manager" data-k="product manager pm roadmap agile"><div class="ex-icon">📋</div><div class="ex-info"><div class="ex-name">Product Manager</div><div class="ex-sub">Roadmaps, metrics, cross-functional</div></div></a>
-        <a href="/resume-examples/machine-learning-engineer" data-k="machine learning engineer ml ai deep learning nlp"><div class="ex-icon">🤖</div><div class="ex-info"><div class="ex-name">Machine Learning Engineer</div><div class="ex-sub">PyTorch, NLP, MLOps, production ML</div></div></a>
-        <a href="/resume-examples/full-stack-developer" data-k="full stack developer react node javascript"><div class="ex-icon">🔗</div><div class="ex-info"><div class="ex-name">Full Stack Developer</div><div class="ex-sub">React, Node.js, APIs, databases</div></div></a>
+        <a href="/resume-examples/ux-designer" id="az-U" data-k="ux designer user experience ui design figma"><div class="ex-icon">🎨</div><div class="ex-info"><div class="ex-name">UX Designer</div><div class="ex-sub">Research, wireframes, Figma, usability</div></div></a>
+        <a href="/resume-examples/product-manager" id="az-P" data-k="product manager pm roadmap agile"><div class="ex-icon">📋</div><div class="ex-info"><div class="ex-name">Product Manager</div><div class="ex-sub">Roadmaps, metrics, cross-functional</div></div></a>
+        <a href="/resume-examples/machine-learning-engineer" id="az-M" data-k="machine learning engineer ml ai deep learning nlp"><div class="ex-icon">🤖</div><div class="ex-info"><div class="ex-name">Machine Learning Engineer</div><div class="ex-sub">PyTorch, NLP, MLOps, production ML</div></div></a>
+        <a href="/resume-examples/full-stack-developer" id="az-F" data-k="full stack developer react node javascript"><div class="ex-icon">🔗</div><div class="ex-info"><div class="ex-name">Full Stack Developer</div><div class="ex-sub">React, Node.js, APIs, databases</div></div></a>
         <a href="/resume-examples/mobile-developer" data-k="mobile developer ios android swift kotlin react native"><div class="ex-icon">📱</div><div class="ex-info"><div class="ex-name">Mobile Developer</div><div class="ex-sub">iOS, Android, Swift, Kotlin, Flutter</div></div></a>
         <a href="/resume-examples/database-administrator" data-k="database administrator dba sql server postgresql oracle"><div class="ex-icon">🗄️</div><div class="ex-info"><div class="ex-name">Database Administrator</div><div class="ex-sub">SQL Server, PostgreSQL, Oracle, HA</div></div></a>
-        <a href="/resume-examples/qa-engineer" data-k="qa engineer quality assurance testing automation selenium"><div class="ex-icon">🧪</div><div class="ex-info"><div class="ex-name">QA Engineer</div><div class="ex-sub">Automation, Selenium, Cypress, testing</div></div></a>
-        <a href="/resume-examples/technical-writer" data-k="technical writer documentation api docs developer"><div class="ex-icon">📖</div><div class="ex-info"><div class="ex-name">Technical Writer</div><div class="ex-sub">API docs, developer guides, docs-as-code</div></div></a>
+        <a href="/resume-examples/qa-engineer" id="az-Q" data-k="qa engineer quality assurance testing automation selenium"><div class="ex-icon">🧪</div><div class="ex-info"><div class="ex-name">QA Engineer</div><div class="ex-sub">Automation, Selenium, Cypress, testing</div></div></a>
+        <a href="/resume-examples/technical-writer" id="az-T" data-k="technical writer documentation api docs developer"><div class="ex-icon">📖</div><div class="ex-info"><div class="ex-name">Technical Writer</div><div class="ex-sub">API docs, developer guides, docs-as-code</div></div></a>
         <a href="/resume-examples/mechanical-engineer" data-k="mechanical engineer cad solidworks manufacturing"><div class="ex-icon">🏗️</div><div class="ex-info"><div class="ex-name">Mechanical Engineer</div><div class="ex-sub">CAD, SolidWorks, design, manufacturing</div></div></a>
         <a href="/resume-examples/civil-engineer" data-k="civil engineer pe eit construction infrastructure"><div class="ex-icon">🏛️</div><div class="ex-info"><div class="ex-name">Civil Engineer</div><div class="ex-sub">PE/EIT, AutoCAD, site projects</div></div></a>
-        <a href="/resume-examples/architect" data-k="architect revit autocad building design leed"><div class="ex-icon">🏢</div><div class="ex-info"><div class="ex-name">Architect</div><div class="ex-sub">Revit, AutoCAD, LEED, design</div></div></a>
-        <a href="/resume-examples/network-engineer" data-k="network engineer cisco bgp ospf lan wan firewall"><div class="ex-icon">🌐</div><div class="ex-info"><div class="ex-name">Network Engineer</div><div class="ex-sub">Cisco, BGP/OSPF, SD-WAN, firewalls</div></div></a>
+        <a href="/resume-examples/architect" id="az-A" data-k="architect revit autocad building design leed"><div class="ex-icon">🏢</div><div class="ex-info"><div class="ex-name">Architect</div><div class="ex-sub">Revit, AutoCAD, LEED, design</div></div></a>
+        <a href="/resume-examples/network-engineer" id="az-N" data-k="network engineer cisco bgp ospf lan wan firewall"><div class="ex-icon">🌐</div><div class="ex-info"><div class="ex-name">Network Engineer</div><div class="ex-sub">Cisco, BGP/OSPF, SD-WAN, firewalls</div></div></a>
         <a href="/resume-examples/cloud-engineer" data-k="cloud engineer aws azure terraform kubernetes"><div class="ex-icon">☁️</div><div class="ex-info"><div class="ex-name">Cloud Engineer</div><div class="ex-sub">AWS, Azure, Terraform, Kubernetes</div></div></a>
         <a href="/resume-examples/it-support-specialist" data-k="it support specialist helpdesk active directory"><div class="ex-icon">🖥️</div><div class="ex-info"><div class="ex-name">IT Support Specialist</div><div class="ex-sub">Helpdesk, Active Directory, O365</div></div></a>
         <a href="/resume-examples/systems-administrator" data-k="systems administrator sysadmin windows linux vmware"><div class="ex-icon">🖧</div><div class="ex-info"><div class="ex-name">Systems Administrator</div><div class="ex-sub">Windows, Linux, VMware, Ansible</div></div></a>
         <a href="/resume-examples/electrician" data-k="electrician journeyman wiring electrical"><div class="ex-icon">⚡</div><div class="ex-info"><div class="ex-name">Electrician</div><div class="ex-sub">Journeyman, wiring, code compliance</div></div></a>
         <a href="/resume-examples/front-end-developer" data-k="front-end developer front end developer"><div class="ex-icon">💻</div><div class="ex-info"><div class="ex-name">Front-End Developer</div><div class="ex-sub">React, TypeScript, performance, accessibility</div></div></a>
-        <a href="/resume-examples/back-end-developer" data-k="back-end developer back end developer"><div class="ex-icon">🔌</div><div class="ex-info"><div class="ex-name">Back-End Developer</div><div class="ex-sub">Node.js, Python, APIs, databases</div></div></a>
-        <a href="/resume-examples/game-developer" data-k="game developer game developer"><div class="ex-icon">🎮</div><div class="ex-info"><div class="ex-name">Game Developer</div><div class="ex-sub">Unity, Unreal, C++, gameplay systems</div></div></a>
+        <a href="/resume-examples/back-end-developer" id="az-B" data-k="back-end developer back end developer"><div class="ex-icon">🔌</div><div class="ex-info"><div class="ex-name">Back-End Developer</div><div class="ex-sub">Node.js, Python, APIs, databases</div></div></a>
+        <a href="/resume-examples/game-developer" id="az-G" data-k="game developer game developer"><div class="ex-icon">🎮</div><div class="ex-info"><div class="ex-name">Game Developer</div><div class="ex-sub">Unity, Unreal, C++, gameplay systems</div></div></a>
         <a href="/resume-examples/salesforce-administrator" data-k="salesforce administrator salesforce administrator"><div class="ex-icon">☁️</div><div class="ex-info"><div class="ex-name">Salesforce Administrator</div><div class="ex-sub">Flows, dashboards, automation, CRM</div></div></a>
         <a href="/resume-examples/systems-analyst" data-k="systems analyst systems analyst"><div class="ex-icon">🧩</div><div class="ex-info"><div class="ex-name">Systems Analyst</div><div class="ex-sub">Requirements, process modeling, SQL</div></div></a>
         <a href="/resume-examples/electrical-engineer" data-k="electrical engineer electrical engineer"><div class="ex-icon">⚡</div><div class="ex-info"><div class="ex-name">Electrical Engineer</div><div class="ex-sub">Circuits, PCB, power, embedded</div></div></a>
@@ -261,16 +296,16 @@
         <a href="/resume-examples/financial-analyst" data-k="financial analyst finance modeling forecasting"><div class="ex-icon">💰</div><div class="ex-info"><div class="ex-name">Financial Analyst</div><div class="ex-sub">Modeling, forecasting, variance analysis</div></div></a>
         <a href="/resume-examples/financial-advisor" data-k="financial advisor wealth planner cfp"><div class="ex-icon">🏦</div><div class="ex-info"><div class="ex-name">Financial Advisor</div><div class="ex-sub">Client management, CFP, investments</div></div></a>
         <a href="/resume-examples/accountant" data-k="accountant cpa gaap bookkeeper tax audit"><div class="ex-icon">🧮</div><div class="ex-info"><div class="ex-name">Accountant</div><div class="ex-sub">CPA, GAAP, audit, tax, close</div></div></a>
-        <a href="/resume-examples/operations-manager" data-k="operations manager logistics process efficiency"><div class="ex-icon">🔄</div><div class="ex-info"><div class="ex-name">Operations Manager</div><div class="ex-sub">Process, logistics, team leadership</div></div></a>
+        <a href="/resume-examples/operations-manager" id="az-O" data-k="operations manager logistics process efficiency"><div class="ex-icon">🔄</div><div class="ex-info"><div class="ex-name">Operations Manager</div><div class="ex-sub">Process, logistics, team leadership</div></div></a>
         <a href="/resume-examples/supply-chain-manager" data-k="supply chain manager procurement inventory logistics"><div class="ex-icon">📦</div><div class="ex-info"><div class="ex-name">Supply Chain Manager</div><div class="ex-sub">Procurement, inventory, logistics</div></div></a>
         <a href="/resume-examples/human-resources-manager" data-k="human resources manager hr recruiting talent"><div class="ex-icon">👥</div><div class="ex-info"><div class="ex-name">Human Resources Manager</div><div class="ex-sub">Recruiting, talent, compliance</div></div></a>
         <a href="/resume-examples/administrative-assistant" data-k="administrative assistant admin office coordinator"><div class="ex-icon">📝</div><div class="ex-info"><div class="ex-name">Administrative Assistant</div><div class="ex-sub">Scheduling, coordination, office</div></div></a>
         <a href="/resume-examples/executive-assistant" data-k="executive assistant ea c-suite leadership support"><div class="ex-icon">👔</div><div class="ex-info"><div class="ex-name">Executive Assistant</div><div class="ex-sub">C-suite support, travel, discretion</div></div></a>
         <a href="/resume-examples/paralegal" data-k="paralegal legal research case management law"><div class="ex-icon">⚖️</div><div class="ex-info"><div class="ex-name">Paralegal</div><div class="ex-sub">Legal research, case management</div></div></a>
         <a href="/resume-examples/account-manager" data-k="account manager client success retention revenue"><div class="ex-icon">🤝</div><div class="ex-info"><div class="ex-name">Account Manager</div><div class="ex-sub">Client retention, upselling, revenue</div></div></a>
-        <a href="/resume-examples/recruiter" data-k="recruiter talent acquisition sourcing hiring hr"><div class="ex-icon">🔍</div><div class="ex-info"><div class="ex-name">Recruiter</div><div class="ex-sub">Sourcing, talent acquisition, ATS</div></div></a>
+        <a href="/resume-examples/recruiter" id="az-R" data-k="recruiter talent acquisition sourcing hiring hr"><div class="ex-icon">🔍</div><div class="ex-info"><div class="ex-name">Recruiter</div><div class="ex-sub">Sourcing, talent acquisition, ATS</div></div></a>
         <a href="/resume-examples/scrum-master" data-k="scrum master agile sprint backlog retrospective csm"><div class="ex-icon">🔁</div><div class="ex-info"><div class="ex-name">Scrum Master</div><div class="ex-sub">CSM, sprints, Agile coaching</div></div></a>
-        <a href="/resume-examples/logistics-coordinator" data-k="logistics coordinator shipping freight supply chain"><div class="ex-icon">🚛</div><div class="ex-info"><div class="ex-name">Logistics Coordinator</div><div class="ex-sub">Shipping, freight, supply chain</div></div></a>
+        <a href="/resume-examples/logistics-coordinator" id="az-L" data-k="logistics coordinator shipping freight supply chain"><div class="ex-icon">🚛</div><div class="ex-info"><div class="ex-name">Logistics Coordinator</div><div class="ex-sub">Shipping, freight, supply chain</div></div></a>
         <a href="/resume-examples/insurance-agent" data-k="insurance agent underwriting policies sales claims"><div class="ex-icon">🛡️</div><div class="ex-info"><div class="ex-name">Insurance Agent</div><div class="ex-sub">Policies, underwriting, claims</div></div></a>
         <a href="/resume-examples/receptionist" data-k="receptionist front desk phones scheduling visitor"><div class="ex-icon">🗂️</div><div class="ex-info"><div class="ex-name">Receptionist</div><div class="ex-sub">Front desk, scheduling, phones</div></div></a>
         <a href="/resume-examples/bank-teller" data-k="bank teller cash handling transactions cross-sell"><div class="ex-icon">🏧</div><div class="ex-info"><div class="ex-name">Bank Teller</div><div class="ex-sub">Cash handling, cross-selling, compliance</div></div></a>
@@ -302,7 +337,7 @@
         <a href="/resume-examples/teacher" data-k="teacher education k-12 classroom curriculum"><div class="ex-icon">📖</div><div class="ex-info"><div class="ex-name">Teacher</div><div class="ex-sub">K-12, curriculum, certification</div></div></a>
         <a href="/resume-examples/phlebotomist" data-k="phlebotomist blood draw venipuncture lab specimen"><div class="ex-icon">🩸</div><div class="ex-info"><div class="ex-name">Phlebotomist</div><div class="ex-sub">Venipuncture, specimen collection</div></div></a>
         <a href="/resume-examples/dental-assistant" data-k="dental assistant chairside x-ray sterilization"><div class="ex-icon">🦷</div><div class="ex-info"><div class="ex-name">Dental Assistant</div><div class="ex-sub">Chairside, X-rays, sterilization</div></div></a>
-        <a href="/resume-examples/veterinary-technician" data-k="veterinary technician vet tech animal care clinic"><div class="ex-icon">🐾</div><div class="ex-info"><div class="ex-name">Veterinary Technician</div><div class="ex-sub">Animal care, diagnostics, clinic</div></div></a>
+        <a href="/resume-examples/veterinary-technician" id="az-V" data-k="veterinary technician vet tech animal care clinic"><div class="ex-icon">🐾</div><div class="ex-info"><div class="ex-name">Veterinary Technician</div><div class="ex-sub">Animal care, diagnostics, clinic</div></div></a>
         <a href="/resume-examples/occupational-therapist" data-k="occupational therapist ot rehab adr functional"><div class="ex-icon">🧩</div><div class="ex-info"><div class="ex-name">Occupational Therapist</div><div class="ex-sub">OT, ADLs, rehab, functional goals</div></div></a>
         <a href="/resume-examples/police-officer" data-k="police officer law enforcement patrol public safety"><div class="ex-icon">🚔</div><div class="ex-info"><div class="ex-name">Police Officer</div><div class="ex-sub">Law enforcement, patrol, reports</div></div></a>
         <a href="/resume-examples/librarian" data-k="librarian mlis cataloging reference literacy"><div class="ex-icon">📚</div><div class="ex-info"><div class="ex-name">Librarian</div><div class="ex-sub">MLIS, cataloging, reference, literacy</div></div></a>
@@ -367,7 +402,7 @@
         <a href="/resume-examples/maintenance-technician" data-k="maintenance technician preventive hvac electrical plumbing"><div class="ex-icon">🛠️</div><div class="ex-info"><div class="ex-name">Maintenance Technician</div><div class="ex-sub">Preventive, electrical, HVAC, plumbing</div></div></a>
         <a href="/resume-examples/forklift-operator" data-k="forklift operator warehouse osha certified pallet"><div class="ex-icon">🏭</div><div class="ex-info"><div class="ex-name">Forklift Operator</div><div class="ex-sub">OSHA certified, warehouse, shipping</div></div></a>
         <a href="/resume-examples/delivery-driver" data-k="delivery driver route package last mile"><div class="ex-icon">📬</div><div class="ex-info"><div class="ex-name">Delivery Driver</div><div class="ex-sub">Route management, on-time delivery</div></div></a>
-        <a href="/resume-examples/janitor" data-k="janitor custodian cleaning facilities sanitation"><div class="ex-icon">🧹</div><div class="ex-info"><div class="ex-name">Janitor / Custodian</div><div class="ex-sub">Floor care, sanitation, facilities</div></div></a>
+        <a href="/resume-examples/janitor" id="az-J" data-k="janitor custodian cleaning facilities sanitation"><div class="ex-icon">🧹</div><div class="ex-info"><div class="ex-name">Janitor / Custodian</div><div class="ex-sub">Floor care, sanitation, facilities</div></div></a>
         <a href="/resume-examples/barber" data-k="barber fades grooming cutting licensed"><div class="ex-icon">💈</div><div class="ex-info"><div class="ex-name">Barber</div><div class="ex-sub">Fades, grooming, licensed barber</div></div></a>
         <a href="/resume-examples/carpenter" data-k="carpenter carpenter"><div class="ex-icon">🔨</div><div class="ex-info"><div class="ex-name">Carpenter</div><div class="ex-sub">Framing, finish, remodeling</div></div></a>
         <a href="/resume-examples/line-cook" data-k="line cook line cook"><div class="ex-icon">🍳</div><div class="ex-info"><div class="ex-name">Line Cook</div><div class="ex-sub">Stations, food safety, high volume</div></div></a>
@@ -489,9 +524,15 @@
     }
   });
 
+  var popEl = document.getElementById('ex-popular');
+  var azEl = document.getElementById('ex-az');
+
   function update() {
     var q = search.value.trim().toLowerCase();
     var visible = 0;
+    var isFiltered = activeCat !== 'all' || q;
+    if (popEl) popEl.style.display = isFiltered ? 'none' : '';
+    if (azEl) azEl.style.display = isFiltered ? 'none' : '';
     groups.forEach(function(g) {
       var cat = g.getAttribute('data-cat');
       var catMatch = activeCat === 'all' || cat === activeCat;

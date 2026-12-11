@@ -45,7 +45,8 @@
 <style>
   /* ===== Layout + ambient animated aurora ===== */
   html, body.app-body { overflow-x: hidden; }
-  .ca-wrap { position: relative; width: 100%; max-width: 820px; margin: 0 auto; padding: 24px 20px 0; display: flex; flex-direction: column; height: calc(100vh - 62px); box-sizing: border-box; }
+  .ca-wrap { position: relative; width: 100%; max-width: 960px; margin: 0 auto; padding: 24px 20px 0; display: flex; flex-direction: column; height: calc(100vh - 62px); box-sizing: border-box; }
+  body.has-dock .ca-wrap { height: calc(100vh - 62px - 88px); }
   .ca-aurora { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
   .ca-aurora i { position: absolute; display: block; border-radius: 50%; filter: blur(72px); opacity: .55; }
   .ca-aurora i:first-child { width: 520px; height: 520px; top: -150px; left: -90px; background: radial-gradient(circle, rgba(109,77,252,.32), transparent 70%); animation: caDrift1 19s ease-in-out infinite; }
@@ -111,6 +112,7 @@
   .ca-chip { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; padding: 9px 15px; border-radius: 999px; background: var(--bg-2); border: 1px solid var(--border); color: var(--text); cursor: pointer; transition: color .18s, transform .12s, box-shadow .18s, border-color .18s; animation: caRise .5s cubic-bezier(.2,.8,.2,1) both; }
   .ca-chip:nth-child(1) { animation-delay: .05s; } .ca-chip:nth-child(2) { animation-delay: .12s; }
   .ca-chip:nth-child(3) { animation-delay: .19s; } .ca-chip:nth-child(4) { animation-delay: .26s; }
+  @supports (animation-delay: calc(sibling-index() * 1s)) { .ca-chip { animation-delay: calc(sibling-index() * .07s - .02s); } }
   .ca-chip svg { width: 15px; height: 15px; opacity: .7; flex-shrink: 0; transition: opacity .18s, transform .18s; }
   .ca-chip:hover { color: var(--accent); transform: translateY(-2px); border-color: transparent; box-shadow: 0 8px 22px rgba(109,77,252,.22), inset 0 0 0 1.5px rgba(109,77,252,.55); }
   .ca-chip:hover svg { opacity: 1; transform: scale(1.12); }
@@ -326,7 +328,7 @@ function revealWords(bubble, text){
 function _save(){ try { localStorage.setItem(STORE, JSON.stringify(messages.slice(-30))); } catch(e){} }
 function renderInit(){
   const thread = document.getElementById('cc-thread');
-  killHeroOrb(); thread.innerHTML = '';
+  killHeroOrb(); thread.replaceChildren();
   if (!messages.length) { thread.innerHTML = HERO; mountHeroOrb(); document.getElementById('cc-chips').style.display = 'flex'; document.getElementById('ca-clear').style.display = 'none'; return; }
   document.getElementById('cc-chips').style.display = 'none';
   document.getElementById('ca-clear').style.display = '';
@@ -385,7 +387,7 @@ async function send(){
   const text = (field.value || '').trim();
   if (!text || busy) return;
   if (recording) stopRec();
-  if (!messages.length) { killHeroOrb(); document.getElementById('cc-thread').innerHTML = ''; }   // clear hero
+  if (!messages.length) { killHeroOrb(); document.getElementById('cc-thread').replaceChildren(); }   // clear hero
   document.getElementById('cc-chips').style.display = 'none';
 
   const payload = applySteer(text);
@@ -442,6 +444,7 @@ renderInit(); refreshSend();
 </script>
   <script src="js/acctcenter.js"></script>
 <script src="/js/appshell.js?v=20261110d"></script>
+<script src="/js/engagement.js?v=20261128"></script>
 <script src="/js/pwa.js" defer></script>
 </body>
 </html>

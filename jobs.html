@@ -67,7 +67,7 @@
   </div>
 </header>
 
-<main style="padding:32px 20px; max-width:960px; margin:0 auto;">
+<main style="padding:32px 20px; max-width:1280px; margin:0 auto;">
   <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
     <div>
       <h2 style="font-size:22px; display:flex; align-items:center; gap:10px;" id="jt-title"></h2>
@@ -137,6 +137,15 @@
 <script>
 const TOKEN = localStorage.getItem('hf_token');
 if (!TOKEN) location.href = 'login';
+function _track(name) {
+  if (!TOKEN) return;
+  fetch(window.HIREFLOW_CONFIG.API_URL + '/track', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN },
+    body: JSON.stringify({ name }),
+  }).catch(() => {});
+}
+_track('job_tracker_open');
 let jobs = (function () {
   try { const j = JSON.parse(localStorage.getItem('hf_jobs') || '[]'); return Array.isArray(j) ? j : []; }
   catch { return []; }  // corrupt storage must not white-screen the tracker
@@ -195,6 +204,7 @@ function saveJob(){
     jobs.unshift(addedJob);
   }
   _save();
+  _track('job_tracker_save');
   ['j-title','j-company','j-location','j-notes','j-jd'].forEach(id=>document.getElementById(id).value='');
   editingId = null;
   toggleForm(); render();
@@ -355,6 +365,7 @@ if (window.HFJobsSync) HFJobsSync.pull(function (adopted) {
 </script>
   <script src="js/acctcenter.js"></script>
 <script src="/js/appshell.js?v=20261110d"></script>
+<script src="/js/engagement.js?v=20261128"></script>
 <script src="/js/pwa.js" defer></script>
 </body>
 </html>

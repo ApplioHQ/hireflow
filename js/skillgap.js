@@ -7,6 +7,10 @@
   if (!TOKEN) { location.href = 'login'; return; }
   var API = (window.HIREFLOW_CONFIG && window.HIREFLOW_CONFIG.API_URL) || '';
 
+  if (API && TOKEN) {
+    fetch(API + '/track', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN }, body: JSON.stringify({ name: 'skill_gap_open' }) }).catch(function () {});
+  }
+
   window.signOut = function () {
     ['hf_token', 'hf_email', 'hf_resume', 'hf_jobs', 'hf_jobs_ts', 'hf_ai_results', 'hf_welcome', 'hf_profile'].forEach(function (k) { localStorage.removeItem(k); });
     location.href = '/';
@@ -169,7 +173,7 @@
 
   document.getElementById('sg-run').addEventListener('click', function () { analyze(false); });
   document.getElementById('sg-run-jd').addEventListener('click', function () { analyze(true); });
-  document.getElementById('sg-role').addEventListener('keydown', function (e) { if (e.key === 'Enter') analyze(false); });
+  document.getElementById('sg-role').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) analyze(false); });
 
   // ---- One-click gap check on a job from the tracker ----
   var trackedJobs = [], _currentJobId = null;

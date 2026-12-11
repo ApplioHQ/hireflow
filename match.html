@@ -41,7 +41,7 @@
 }
 </script>
 <style>
-  .bm-wrap { max-width:860px; margin:0 auto; padding:28px 20px 80px; }
+  .bm-wrap { max-width:1280px; margin:0 auto; padding:28px 20px 80px; }
 
   /* ---- Hero ---- */
   .bm-hero { text-align:center; margin-bottom:24px; }
@@ -59,10 +59,13 @@
 
   /* ---- Form card ---- */
   .bm-form { background:var(--bg-1); border:1px solid var(--border); border-radius:var(--r-lg); padding:24px; }
+  .bm-form-grid { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+  @media (max-width:860px) { .bm-form-grid { grid-template-columns:1fr; } }
   .bm-field { margin-bottom:14px; }
   .bm-field label { display:block; font-size:12px; font-weight:600; margin-bottom:5px; color:var(--muted); }
   .bm-ta { width:100%; box-sizing:border-box; min-height:120px; padding:12px 14px; background:var(--bg-2); border:1px solid var(--border); border-radius:var(--r-md); color:var(--text); font-size:13.5px; line-height:1.55; resize:vertical; font-family:inherit; transition:border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
   .bm-ta:focus { outline:none; border-color:var(--accent); box-shadow:var(--ring); }
+  .bm-form-grid .bm-ta { min-height:200px; }
 
   /* ---- Candidates ---- */
   .bm-cand { border:1px solid var(--border); border-radius:var(--r-md); background:var(--bg-2); padding:12px; margin-bottom:12px; }
@@ -99,6 +102,7 @@
   .bm-row:nth-child(2){ animation-delay:.06s; }
   .bm-row:nth-child(3){ animation-delay:.12s; }
   .bm-row:nth-child(4){ animation-delay:.18s; }
+  @supports (animation-delay: calc(sibling-index() * 1s)) { .bm-row { animation-delay:calc((sibling-index() - 1) * .06s); } }
   .bm-row:hover { transform:translateY(-1px); box-shadow:var(--sh-2); }
   .bm-row.best { border-color:transparent; background:linear-gradient(180deg, rgba(109,77,252,.08), var(--bg-1)) padding-box, var(--gradient) border-box; box-shadow:var(--sh-2), 0 0 30px rgba(109,77,252,.12); }
   .bm-row-head { display:flex; align-items:center; gap:12px; padding:14px 16px; }
@@ -174,20 +178,24 @@
 
   <!-- Form -->
   <div class="bm-form">
-    <div class="bm-field">
-      <label>Job Description</label>
-      <textarea id="bm-jd" class="bm-ta" rows="5" placeholder="Paste the full job posting here..."></textarea>
+    <div class="bm-form-grid">
+      <div class="bm-form-col">
+        <div class="bm-field">
+          <label>Job Description</label>
+          <textarea id="bm-jd" class="bm-ta" rows="5" placeholder="Paste the full job posting here..."></textarea>
+        </div>
+      </div>
+      <div class="bm-form-col">
+        <label style="display:block; font-size:12px; font-weight:600; color:var(--muted); margin-bottom:6px;">Resumes to compare</label>
+        <div id="bm-candidates"></div>
+        <div class="bm-cand-actions">
+          <button class="btn btn-ghost btn-sm" id="bm-add"></button>
+          <button class="btn btn-ghost btn-sm" id="bm-use-saved"></button>
+        </div>
+      </div>
     </div>
 
-    <label style="display:block; font-size:12px; font-weight:600; color:var(--muted); margin-bottom:6px;">Resumes to compare</label>
-    <div id="bm-candidates"></div>
-
-    <div class="bm-cand-actions">
-      <button class="btn btn-ghost btn-sm" id="bm-add"></button>
-      <button class="btn btn-ghost btn-sm" id="bm-use-saved"></button>
-    </div>
-
-    <div class="bm-run-wrap">
+    <div class="bm-run-wrap" style="margin-top:16px;">
       <button class="btn btn-primary" id="bm-run" style="flex:1;"></button>
     </div>
     <div id="bm-banner"></div>
@@ -292,7 +300,7 @@ async function runMatch(){
   if (typeof skeleton === 'function') {
     document.getElementById('bm-results').innerHTML = skeleton('cards', { count: cands.length, cols: cands.length >= 3 ? 3 : 2 });
   } else {
-    document.getElementById('bm-results').innerHTML = '';
+    document.getElementById('bm-results').replaceChildren();
   }
   const scored = [];
   let paywalled = false;
@@ -329,7 +337,7 @@ function _renderResults(scored, paywalled, attempted){
   const hasResults = ok.length || errored.length;
   const wrap = document.querySelector('.bm-wrap');
   if (wrap) wrap.classList.toggle('results-open', !!hasResults);
-  if (!hasResults) { res.innerHTML = ''; return; }
+  if (!hasResults) { res.replaceChildren(); return; }
 
   let html = '';
   if (ok.length) {
@@ -416,6 +424,7 @@ function _rowHTML(s, idx, isBest){
 </script>
   <script src="js/acctcenter.js"></script>
 <script src="/js/appshell.js?v=20261110d"></script>
+<script src="/js/engagement.js?v=20261128"></script>
 <script src="/js/pwa.js" defer></script>
 </body>
 </html>

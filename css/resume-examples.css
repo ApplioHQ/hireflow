@@ -264,3 +264,12 @@ html.light-mode .rx-fact { color:var(--muted); background:var(--bg-2); border-co
   .rx-side { position: static; margin-top: 10px; }
   .rx-side .rx-toc-card { display: none; }
 }
+
+/* ===== Prev / Next navigation ===== */
+.pn-nav { display: flex; justify-content: space-between; align-items: stretch; gap: 16px; margin: 32px 0; }
+.pn-link { display: flex; flex-direction: column; gap: 4px; padding: 14px 18px; border: 1px solid var(--border); border-radius: 12px; text-decoration: none; transition: border-color .15s, background .15s; flex: 1; max-width: 48%; }
+.pn-link:hover { border-color: var(--accent); background: rgba(109,77,252,.04); }
+.pn-next { text-align: right; align-items: flex-end; }
+.pn-dir { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.pn-role { font-size: 14px; font-weight: 700; color: var(--text); }
+@media (max-width: 560px) { .pn-nav { flex-direction: column; } .pn-link { max-width: 100%; } }

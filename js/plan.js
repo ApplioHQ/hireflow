@@ -377,6 +377,11 @@ function _fbField() {
 }
 function openFeedbackModal(opts = {}) {
   if (document.getElementById('feedback-modal-bd')) return;
+  try {
+    const _t = localStorage.getItem('hf_token');
+    const _a = window.HIREFLOW_CONFIG && window.HIREFLOW_CONFIG.API_URL;
+    if (_a && _t) fetch(_a + '/track', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + _t }, body: JSON.stringify({ name: 'feedback_open' }) }).catch(() => {});
+  } catch (_) {}
   const context = opts.context || 'general';
   const bd = document.createElement('div');
   bd.id = 'feedback-modal-bd';

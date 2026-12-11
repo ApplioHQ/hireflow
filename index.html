@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- Public homepage entry point. Shared UI loads from js/footer.js; homepage behavior loads from js/home.js. -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -31,6 +32,7 @@
 <link rel="stylesheet" href="css/styles.css">
 <link rel="stylesheet" href="css/home.css">
 <link rel="stylesheet" href="css/magic.css">
+<link rel="stylesheet" href="css/effects.css">
 <link rel="canonical" href="https://appliohq.com/">
 <link rel="alternate" hreflang="en" href="https://appliohq.com/">
 <link rel="alternate" hreflang="x-default" href="https://appliohq.com/">
@@ -137,6 +139,15 @@
     { "@type": "HowToStep", "position": 2, "name": "Fill in your sections", "text": "Add your experience, education, skills, and projects. A live preview shows exactly what recruiters and the exported PDF will see." },
     { "@type": "HowToStep", "position": 3, "name": "Check your ATS score and tailor to the job", "text": "Paste a job description to score your resume against it, then tighten bullets and keywords to match the role, grounded in your real experience.", "url": "https://appliohq.com/ats-checker" },
     { "@type": "HowToStep", "position": 4, "name": "Export a clean PDF", "text": "Download a single-column, ATS-safe PDF with no watermark, ready to submit." }
+  ]
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://appliohq.com/" }
   ]
 }
 </script>
@@ -860,7 +871,7 @@
       </div>
       <div class="spot-mock">
         <div class="spot-card-bg"></div>
-        <div class="spot-card">
+        <div class="spot-card holo-card"><span class="holo-shine" aria-hidden="true"></span>
           <div class="sm-chrome"><span></span><span></span><span></span></div>
           <div class="sm-label">Job description</div>
           <div class="sm-jd">Seeking a senior frontend engineer with React, TypeScript, and a track record of shipping at scale…</div>
@@ -891,7 +902,7 @@
       </div>
       <div class="spot-mock">
         <div class="spot-card-bg"></div>
-        <div class="spot-card sm-center">
+        <div class="spot-card sm-center holo-card"><span class="holo-shine" aria-hidden="true"></span>
           <div class="sm-chrome"><span></span><span></span><span></span></div>
           <div class="sm-ring">
             <svg viewBox="0 0 120 120" width="120" height="120">
@@ -927,7 +938,7 @@
       </div>
       <div class="spot-mock">
         <div class="spot-card-bg"></div>
-        <div class="spot-card">
+        <div class="spot-card holo-card"><span class="holo-shine" aria-hidden="true"></span>
           <div class="sm-chrome"><span></span><span></span><span></span></div>
           <div class="sm-score-row"><span class="sm-label">Resume quality</span><span class="sm-score"><span class="sm-count" data-count="88">0</span><span>/100</span></span></div>
           <div class="sm-meter"><span class="sm-meter-name">Clarity</span><div class="sm-bar"><i class="sm-bar-fill" data-w="92" style="background:#34d399"></i></div></div>
@@ -1104,7 +1115,7 @@
     <p class="section-sub">No plans, no paywalls, no credit card. Every feature is unlocked and unlimited for everyone.</p>
 
     <div class="price-grid" style="grid-template-columns: 1fr; max-width: 560px; margin: 0 auto;">
-      <div class="price-card featured">
+      <div class="price-card featured holo-card"><span class="holo-shine" aria-hidden="true"></span>
         <div class="price-icon feat-violet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
         <h3>Everything, free</h3>
         <div class="price"><span class="price-num">$0</span><span class="price-period">forever</span></div>
@@ -1255,8 +1266,24 @@
           <a href="/compare">Compare Resume Builders</a><a href="/zety-alternative">Zety Alternative</a><a href="/rezi-alternative">Rezi Alternative</a><a href="/teal-alternative">Teal Alternative</a><a href="/jobscan-alternative">Jobscan Alternative</a><a href="/guides/how-to-pass-ats">How to Pass the ATS</a><a href="/guides/workday-ats">Beat Workday ATS</a><a href="/guides/greenhouse-ats">Beat Greenhouse ATS</a><a href="/guides/best-resume-format">Best Resume Format</a><a href="/guides/how-to-write-a-resume">How to Write a Resume</a>
         </div>
       </div>
+      <div class="footer-seo">
+        <div class="subhead">Career guides &amp; blog</div>
+        <div class="footer-seo-links">
+          <a href="/guides/how-to-write-a-resume">How to Write a Resume</a><a href="/guides/best-ai-resume-builder-2026">Best AI Resume Builder 2026</a><a href="/guides/chatgpt-resume-writer">ChatGPT for Resumes</a><a href="/guides/ats-friendly-resume">ATS-Friendly Resume Guide</a><a href="/guides/how-to-write-resume-summary">Write a Resume Summary</a><a href="/guides/resume-action-verbs">Resume Action Verbs</a><a href="/blog/how-to-beat-the-ats">How to Beat the ATS</a><a href="/blog/resume-with-no-experience">Resume With No Experience</a><a href="/blog/how-to-tailor-your-resume-to-any-job-description">Tailor Your Resume</a><a href="/blog">All blog posts &rarr;</a>
+        </div>
+      </div>
+      <div class="footer-seo">
+        <div class="subhead">Salary insights</div>
+        <div class="footer-seo-links">
+          <a href="/salary">Salary Calculator</a><a href="/salary/software-engineer">Software Engineer Salary</a><a href="/salary/data-scientist">Data Scientist Salary</a><a href="/salary/data-analyst">Data Analyst Salary</a><a href="/salary/product-manager">Product Manager Salary</a><a href="/salary/ux-designer">UX Designer Salary</a><a href="/salary/marketing-manager">Marketing Manager Salary</a><a href="/salary/financial-analyst">Financial Analyst Salary</a><a href="/salary/human-resources-manager">HR Manager Salary</a>
+        </div>
+      </div>
     </div>
     <div class="footer-bot">© 2026 Applio · All rights reserved · Built for job seekers everywhere</div>
+    <section class="footer-wordmark" aria-label="Applio">
+      <canvas aria-hidden="true"></canvas>
+      <span class="footer-wordmark-sr">Applio</span>
+    </section>
   </div>
 </footer>
 

@@ -2,6 +2,7 @@
 /* ========== HireFlow shared styles ========== */
 :root {
   color-scheme: dark light;
+  interpolate-size: allow-keywords;
   --font-display: 'Sora', -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif;
   --bg-0: #111113;
   --bg-1: #1c1c20;
@@ -133,6 +134,9 @@ html.light-mode body::before { opacity: .015; }
 a { color: inherit; text-decoration: none; }
 button { font-family: inherit; cursor: pointer; border: none; background: none; color: inherit; }
 input, textarea, select { font-family: inherit; }
+@supports (field-sizing: content) {
+  textarea { field-sizing: content; }
+}
 
 /* Consistent keyboard focus ring across interactive elements */
 a:focus-visible, button:focus-visible, [tabindex]:focus-visible,
@@ -393,7 +397,10 @@ html:has(body.app-body) { overflow: hidden; }
 .topbar-nav { display: flex; align-items: center; gap: 4px; }
 .topbar-nav a { font-size: 13px; font-weight: 500; color: var(--muted); text-decoration: none; padding: 7px 10px; border-radius: 7px; white-space: nowrap; }
 .topbar-nav a:hover, .topbar-nav a[aria-current] { color: var(--text); background: var(--bg-2); }
-.topbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.topbar-right { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.topbar-right .flow-btn { width: auto; }
+.topbar-right .flow-btn .flow-label { padding-right: 0; }
+.topbar-right .flow-btn .flow-arrow-right { right: 12px; }
 
 /* ===== Expandable action buttons (icon-only, reveal label on hover) ===== */
 /* Each .exp-act button shows just its icon; the trailing label span expands on
@@ -411,7 +418,9 @@ html:has(body.app-body) { overflow: hidden; }
   margin-left: 0;
   transition: max-width .45s cubic-bezier(.2,.8,.2,1), opacity .3s ease, margin-left .4s cubic-bezier(.2,.8,.2,1);
 }
-.exp-act > span.kbd-hint { max-width: none !important; opacity: 1 !important; margin-left: 4px; overflow: visible; }
+.exp-act > span.kbd-hint { margin-left: 0; }
+.exp-act:hover > span.kbd-hint,
+.exp-act:focus-visible > span.kbd-hint { max-width: 80px; opacity: 1; margin-left: 4px; }
 .exp-act:hover > span:not(.ico):not(.kbd-hint),
 .exp-act:focus-visible > span:not(.ico):not(.kbd-hint) { max-width: 160px; opacity: 1; margin-left: 6px; }
 @media (prefers-reduced-motion: reduce) {
@@ -504,6 +513,7 @@ html:has(body.app-body) { overflow: hidden; }
 .fa-banner .fa-txt { font-size: 13.5px; line-height: 1.5; color: var(--text); flex: 1 1 300px; }
 .fa-banner .fa-txt strong { font-weight: 700; }
 .fa-banner .btn { flex-shrink: 0; }
+/* Email verification banner */
 /* Live resume health panel (right rail) */
 .rh-card { margin-top: 14px; padding: 14px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-1); }
 .rh-top { display: flex; align-items: baseline; justify-content: space-between; }
@@ -627,11 +637,11 @@ html:has(body.app-body) { overflow: hidden; }
 }
 .score-reveal-ring { position: relative; width: 132px; height: 132px; margin: 0 auto 6px; }
 .score-reveal-num {
-  position: absolute; inset: 0; display: flex; align-items: baseline; justify-content: center; gap: 1px;
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
   font-weight: 800; line-height: 1;
 }
 .score-reveal-num > span:first-child { font-size: 42px; }
-.score-reveal-den { font-size: 15px; color: var(--muted, #9aa0b4); font-weight: 700; }
+.score-reveal-den { font-size: 14px; color: var(--muted, #9aa0b4); font-weight: 700; margin-top: 4px; }
 .score-reveal-label { font-size: 17px; font-weight: 800; margin: 2px 0 8px; }
 .score-reveal-feedback { font-size: 13.5px; line-height: 1.55; color: var(--muted, #6b7280); margin: 0 auto 16px; max-width: 340px; }
 .score-reveal-fixes { text-align: left; background: var(--bg-2, #f6f7fb); border: 1px solid var(--border, #e6e8f0); border-radius: 12px; padding: 14px 16px; margin-bottom: 18px; }
@@ -937,6 +947,13 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   color: #111;
 }
 
+/* ===== AI tool split layouts ===== */
+.tailor-split, .ats-split { display: grid; grid-template-columns: 1fr; gap: 18px; }
+@media (min-width: 860px) {
+  .tailor-split, .ats-split { grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+}
+.tailor-input, .tailor-output, .ats-input, .ats-output { min-width: 0; }
+
 /* ===== AI sections: Tailor / ATS / Analysis ===== */
 .ai-card { padding: 0 !important; overflow: hidden; }
 .ai-card-header {
@@ -1017,6 +1034,17 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 .ats-stat-num { font-size: 21px; font-weight: 900; color: #34d399; line-height: 1; }
 .ats-stat-lbl { font-size: 11px; color: var(--muted); line-height: 1.35; }
 
+/* ATS single-column layout */
+.ats-single { display: flex; flex-direction: column; gap: 10px; }
+.ats-ta { width: 100%; box-sizing: border-box; min-height: 120px; padding: 12px 14px; background: var(--bg-1); border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--text); font-size: 13px; line-height: 1.6; resize: vertical; font-family: inherit; transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
+.ats-ta:focus { outline: none; border-color: rgba(16,185,129,.5); box-shadow: 0 0 0 3px rgba(16,185,129,.12); }
+.ats-ta-bar { display: flex; align-items: center; gap: 10px; }
+.ats-paste-btn { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: var(--muted); background: var(--bg-2); border: 1px solid var(--border); padding: 6px 12px; border-radius: 8px; cursor: pointer; transition: border-color .15s, color .15s; }
+.ats-paste-btn:hover { border-color: rgba(16,185,129,.5); color: var(--text); }
+.ats-wc { font-size: 11px; color: var(--muted); margin-left: auto; }
+.ats-empty { border-top: 1px solid var(--border); padding-top: 14px; margin-top: 4px; }
+.ats-empty-label { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 10px; }
+/* Legacy ats-console kept for tailor panel which still uses it */
 .ats-console { border: 1px solid var(--border); border-radius: 13px; overflow: hidden; background: var(--bg-1); box-shadow: inset 0 1px 0 rgba(255,255,255,.03); }
 .ats-console-head { display: flex; align-items: center; gap: 10px; padding: 9px 13px; background: var(--bg-2); border-bottom: 1px solid var(--border); flex-wrap: nowrap; }
 .ats-console-dots { display: inline-flex; gap: 5px; }
@@ -1025,9 +1053,6 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 .ats-console-dots i:nth-child(2) { background: #f59e0baa; }
 .ats-console-dots i:nth-child(3) { background: #22c55eaa; }
 .ats-console-title { font-size: 12.5px; font-weight: 700; color: var(--text); white-space: nowrap; }
-.ats-paste-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: var(--success-text); background: var(--success-soft); border: 1px solid var(--success-line); padding: 5px 11px; border-radius: 8px; cursor: pointer; transition: background .15s; }
-.ats-paste-btn:hover { background: rgba(16,185,129,.22); }
-.ats-wc { font-size: 11px; color: var(--muted); min-width: 54px; text-align: right; }
 .ats-console textarea { width: 100%; border: 0 !important; background: transparent !important; border-radius: 0 !important; resize: vertical; font-size: 13px; line-height: 1.65; padding: 14px 14px 16px; color: var(--text); }
 .ats-console textarea:focus { outline: none; box-shadow: none !important; }
 .ats-console:focus-within { border-color: rgba(16,185,129,.5); box-shadow: 0 0 0 3px rgba(16,185,129,.12); }
@@ -1130,7 +1155,22 @@ html.light-mode .bm-track { background: rgba(0,0,0,.08); }
 }
 .mob-overlay.open { display: block; }
 
+/* When anonymous sign-in/sign-up buttons are present, hide non-essential editor
+   controls at any width so the auth CTAs have room and don't wrap. */
+.topbar-right:has(#anon-signup-btn) #focus-toggle,
+.topbar-right:has(#anon-signup-btn) #cmdk-trigger,
+.topbar-right:has(#anon-signup-btn) #btn-import,
+.topbar-right:has(#anon-signup-btn) #health-badge,
+.topbar-right:has(#anon-signup-btn) #save-status,
+.topbar-right:has(#anon-signup-btn) #btn-save { display: none !important; }
+.topbar-right:has(#anon-signup-btn) #anon-signup-btn,
+.topbar-right:has(#anon-signup-btn) #anon-signin-btn { white-space: nowrap; }
+
 @media (max-width: 900px) {
+  /* Let the page scroll normally on mobile instead of locking to viewport height */
+  html:has(body.app-body) { overflow: auto; }
+  body.app-body { height: auto; min-height: 100dvh; overflow-y: auto; }
+
   /* Show FABs */
   .mobile-fab { display: inline-flex; }
 
@@ -1164,7 +1204,15 @@ html.light-mode .bm-track { background: rgba(0,0,0,.08); }
   .topbar-tabs { display: none; }
   .topbar-nav { display: none; }
   .topbar-right [onclick*="signOut"] { display: none; }   /* signed in: Sign out */
-  .topbar-right #anon-signin-btn { display: none; }       /* anon: keep only "Sign up free" */
+  .topbar-right #anon-signin-btn,
+  .topbar-right > .btn-ghost { display: none; }            /* anon: keep only the primary CTA */
+  .topbar-right > .btn-primary,
+  .topbar-right #anon-signup-btn { white-space: nowrap; }
+  .topbar-right #focus-toggle,
+  .topbar-right #cmdk-trigger,
+  .topbar-right #btn-import,
+  .topbar-right #save-status { display: none; }
+  .brand span { display: none; }
 
   /* The editor's bottom .mobile-nav already owns Save and Export down here, so the
      topbar copies of them are pure duplicates, and together they overflowed the bar
@@ -1514,6 +1562,9 @@ html.light-mode .bm-track { background: rgba(0,0,0,.08); }
 .ai-rec:nth-child(3) { animation-delay: .15s; } .ai-rec:nth-child(4) { animation-delay: .21s; }
 .ai-rec:nth-child(5) { animation-delay: .27s; } .ai-rec:nth-child(6) { animation-delay: .33s; }
 .ai-rec:nth-child(7) { animation-delay: .39s; } .ai-rec:nth-child(8) { animation-delay: .45s; }
+@supports (animation-delay: calc(sibling-index() * 1s)) {
+  .ai-rec { animation-delay: calc(sibling-index() * .06s - .03s); }
+}
 @media (prefers-reduced-motion: reduce) { .ai-rec { animation: none; } }
 
 /* AI suggestion modal */
@@ -1761,7 +1812,7 @@ html.light-mode .bm-track { background: rgba(0,0,0,.08); }
 /* ===== Dashboard mode =====
    When the user is on the Resume Builder home (dashboard), hide the editing
    sidebar items and the right panel so the dashboard fills the screen.
-   The sidebar shows only the Dashboard item + the app-rail nav icons. */
+   The sidebar shows only the Dashboard item; app nav lives in the bottom dock. */
 .dashboard-mode { grid-template-columns: 76px 1fr !important; }
 .dashboard-mode .right-panel { display: none; }
 .dashboard-mode .sidebar { width: 76px; padding-top: 12px; }
@@ -1778,10 +1829,23 @@ html.light-mode .bm-track { background: rgba(0,0,0,.08); }
 .dashboard-mode .sidebar .sidebar-item[data-section="dashboard"] .s-check,
 .dashboard-mode .sidebar .sidebar-item[data-section="dashboard"] .s-dot { display: none; }
 .dashboard-mode .main-area { padding: 36px 48px; }
+body:has(.dashboard-mode) #focus-toggle,
+body:has(.dashboard-mode) #cmdk-trigger,
+body:has(.dashboard-mode) #btn-import,
+body:has(.dashboard-mode) #save-status,
+body:has(.dashboard-mode) #health-badge,
+body:has(.dashboard-mode) #btn-save,
+body:has(.dashboard-mode) .topbar-tabs,
+body:has(.dashboard-mode) #btn-export { display: none !important; }
 /* Prevent the slim-sidebar hover-expand from showing hidden editing items. */
 .dashboard-mode.app-slim .sidebar:hover { width: 76px; box-shadow: none; }
 .dashboard-mode.app-slim .sidebar:hover .sidebar-section,
 .dashboard-mode.app-slim .sidebar:hover .sidebar-progress { max-height: 0; opacity: 0; }
+@media (max-width: 900px) {
+  .dashboard-mode { grid-template-columns: 1fr !important; }
+  .dashboard-mode .sidebar { display: none; }
+  .dashboard-mode .main-area { padding: 20px 16px; }
+}
 
 /* ===== Resume Builder dashboard (Teal-style home) =====
    Four action tiles above a card for the user's current resume.
@@ -1955,6 +2019,9 @@ html.light-mode .bm-track { background: rgba(0,0,0,.08); }
     background: var(--bg-1); border-top: 1px solid var(--border);
     padding-bottom: env(safe-area-inset-bottom, 0);
   }
+  .dashboard-mode ~ .mobile-nav { display: none; }
+  body:has(.app-shell-inner:not(.dashboard-mode)):has(.mobile-nav) .app-dock { display: none; }
+  body:has(.app-shell-inner:not(.dashboard-mode)):has(.mobile-nav) { padding-bottom: 52px !important; }
   .mobile-nav-btn {
     flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
     background: none; border: none; color: var(--muted); font-size: 10px; font-weight: 600;
@@ -2340,6 +2407,9 @@ html.light-mode {
 .stagger > *:nth-child(9)  { animation-delay: 320ms; }
 .stagger > *:nth-child(10) { animation-delay: 360ms; }
 .stagger > *:nth-child(n+11) { animation-delay: 400ms; }
+@supports (animation-delay: calc(sibling-index() * 1s)) {
+  .stagger > * { animation-delay: calc(sibling-index() * 40ms); }
+}
 @media (prefers-reduced-motion: reduce) {
   .stagger > * { animation: none; opacity: 1; }
 }
@@ -2362,3 +2432,100 @@ html.light-mode {
 .vd-skill-add { background:rgba(34,197,94,.12); color:#22c55e; }
 .vd-skill-del { background:rgba(239,68,68,.12); color:#ef4444; text-decoration:line-through; }
 .vd-empty { text-align:center; padding:24px; color:var(--muted); font-size:13px; }
+
+/* ── FlowButton: animated pill button with arrow + circle expand ── */
+.flow-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  padding: 12px 20px;
+  width: 100%;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  background: transparent;
+  border: 1.5px solid var(--border);
+  border-radius: 100px;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 600ms cubic-bezier(0.23,1,0.32,1), border-radius 600ms cubic-bezier(0.23,1,0.32,1), color 600ms cubic-bezier(0.23,1,0.32,1), transform 600ms cubic-bezier(0.23,1,0.32,1);
+}
+.flow-btn:active { transform: scale(0.95); }
+.flow-btn .flow-label {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 22px;
+  transition: transform 800ms cubic-bezier(0.23,1,0.32,1), color 800ms cubic-bezier(0.23,1,0.32,1);
+}
+.flow-btn .flow-arrow-left,
+.flow-btn .flow-arrow-right {
+  position: absolute;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  transition: transform 800ms cubic-bezier(0.23,1,0.32,1), opacity 800ms cubic-bezier(0.23,1,0.32,1);
+}
+.flow-btn .flow-arrow-left {
+  left: 16px;
+  opacity: 0;
+  transform: translateX(-200%);
+}
+.flow-btn .flow-arrow-right {
+  right: 16px;
+  opacity: 1;
+  transform: translateX(0);
+  pointer-events: none;
+}
+.flow-btn .flow-circle {
+  position: absolute;
+  z-index: 1;
+  width: 0;
+  height: 0;
+  border-radius: 50%;
+  background: var(--text);
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  transition: width 800ms cubic-bezier(0.23,1,0.32,1), height 800ms cubic-bezier(0.23,1,0.32,1);
+}
+.flow-btn:hover {
+  border-color: transparent;
+  color: var(--bg-0);
+}
+.flow-btn:hover .flow-label {
+  color: var(--bg-0);
+}
+.flow-btn:hover .flow-arrow-left {
+  opacity: 1;
+  transform: translateX(0);
+}
+.flow-btn:hover .flow-arrow-right {
+  opacity: 0;
+  transform: translateX(200%);
+}
+.flow-btn:hover .flow-circle {
+  width: 400px;
+  height: 400px;
+}
+.light-mode .flow-btn .flow-circle { background: var(--text); }
+.light-mode .flow-btn:hover { color: #fff; }
+.light-mode .flow-btn:hover .flow-label { color: #fff; }
+.flow-btn:disabled { opacity: .5; pointer-events: none; }
+.flow-btn-filled {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+}
+.flow-btn-filled .flow-label { color: var(--on-accent); }
+.flow-btn-filled .flow-circle { background: #fff; }
+.flow-btn-filled:hover { border-color: transparent; color: var(--accent); }
+.flow-btn-filled:hover .flow-label { color: var(--accent); }
+.flow-btn-filled:hover .flow-circle { background: #fff; }
+.light-mode .flow-btn-filled:hover { color: var(--accent); }
+.light-mode .flow-btn-filled:hover .flow-label { color: var(--accent); }

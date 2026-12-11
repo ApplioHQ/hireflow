@@ -155,6 +155,8 @@ export default {
       if (path === "/auth/signup")             return json(await signup(req, env), 200, cors);
       if (path === "/auth/login")              return json(await login(req, env), 200, cors);
       if (path === "/auth/google")             return json(await googleAuth(req, env), 200, cors);
+      if (path === "/auth/reset-request")      return json(await resetPasswordRequest(req, env), 200, cors);
+      if (path === "/auth/reset-confirm")      return json(await resetPasswordConfirm(req, env), 200, cors);
       if (path === "/auth/linkedin/callback")  return linkedinCallback(req, env);
       if (path === "/me")                      return json(await me(req, env), 200, cors);
       if (path === "/me/sync")                 return json(await syncWithStripe(req, env), 200, cors);
@@ -191,6 +193,8 @@ export default {
       if (path === "/admin/admin-access")      return json(await adminSetAdminAccess(req, env), 200, cors);
       if (path === "/admin/test-win-nudge")    return json(await adminTestWinNudge(req, env), 200, cors);
       if (path === "/admin/excluded-ips")      return json(await adminExcludedIps(req, env), 200, cors);
+      if (path === "/admin/sentry" && req.method === "GET")  return json(await adminGetSentry(req, env), 200, cors);
+      if (path === "/admin/sentry/run" && req.method === "POST") return json(await adminRunSentry(req, env), 200, cors);
       if (path === "/referral/code" && req.method === "POST") return json(await referralGetCode(req, env), 200, cors);
       if (path === "/referral/stats")            return json(await referralStats(req, env), 200, cors);
       if (path === "/interview-win" && req.method === "POST") return json(await recordInterviewWin(req, env), 200, cors);
@@ -217,8 +221,8 @@ export default {
     if (event.cron === "0 16 * * 5") ctx.waitUntil(runWeeklyWinNudge(env).catch(() => {}));
     if (event.cron === "0 14 * * *") ctx.waitUntil(runPostDownloadReviewNudge(env).catch(() => {}));
     if (event.cron === "0 9 * * *") ctx.waitUntil(runTestimonialFollowup(env).catch(() => {}));
-    // Re-engagement drip disabled until ready to activate
-    // ctx.waitUntil(runReEngagementDrip(env).catch(() => {}));
+    if (event.cron === "*/5 * * * *") ctx.waitUntil(runSentryChecks(env).catch(() => {}));
+    if (event.cron === "0 14 * * *") ctx.waitUntil(runReEngagementDrip(env).catch(() => {}));
   },
 };
 
@@ -660,17 +664,18 @@ async function signup(req, env) {
   if (password.length < 8) throw err(400, "Password must be at least 8 characters");
   const cleanEmail = await _validateSignupEmail(email);   // blocks junk/disposable/unreachable
   const ALLOWED_CATEGORIES = ["student","internship","no-experience","software-engineer","finance","project-manager","nurse","teacher","career-changer","other"];
-  if (!category || !ALLOWED_CATEGORIES.includes(category)) throw err(400, "Please select a category");
+  const safeCategory = (category && ALLOWED_CATEGORIES.includes(category)) ? category : "other";
   if (await getUser(env, cleanEmail)) throw err(409, "Account already exists");
   await _assertIpMayCreateAccount(req, env);   // one account per IP (unless disabled)
   const { salt, hash } = await hashPassword(password);
-  const user = { email: cleanEmail, salt, hash, category, createdAt: Date.now(), plan: "free", downloadsUsed: 0 };
+  const user = { email: cleanEmail, salt, hash, category: safeCategory, createdAt: Date.now(), plan: "free", downloadsUsed: 0 };
   if (req.cf) user.geo = { country: req.cf.country||null, city: req.cf.city||null, region: req.cf.region||null, timezone: req.cf.timezone||null, continent: req.cf.continent||null };
   const gotPromo = await _grantEarlyBirdIfEligible(env, user);
   try { await _applyReferral(env, user, referralCode); } catch (_) {}
   await putUser(env, user);
   await _recordIpAccount(req, env, cleanEmail);
   try { await applySignupConsent(env, cleanEmail, consent); } catch (_) {}
+  sendWelcomeEmail(env, cleanEmail).catch(() => {});
   const token = await signToken({ email: cleanEmail, exp: Math.floor(Date.now()/1000)+86400*30 }, env.JWT_SECRET);
   return { token, email: cleanEmail, promoEarlyBird: gotPromo, isNew: true };
 }
@@ -702,6 +707,7 @@ async function googleAuth(req, env) {
     try { await _applyReferral(env, user, referralCode); } catch (_) {}
     await putUser(env, user);
     await _recordIpAccount(req, env, email);
+    sendWelcomeEmail(env, email).catch(() => {});
   }
   await touchActivity(env, user, req);
   const token = await signToken({ email, exp: Math.floor(Date.now()/1000) + 86400*30 }, env.JWT_SECRET);
@@ -827,6 +833,102 @@ async function login(req, env) {
   const token = await signToken({ email, exp: Math.floor(Date.now()/1000)+86400*30 }, env.JWT_SECRET);
   return { token, email };
 }
+
+// ============ Password Reset ============
+async function resetPasswordRequest(req, env) {
+  const { email } = await req.json();
+  if (!email) throw err(400, "Email is required");
+  const cleanEmail = email.trim().toLowerCase();
+  const user = await getUser(env, cleanEmail);
+  // Always return success to avoid email enumeration
+  if (!user || user.oauth) return { ok: true };
+  // Rate limit: one reset email per 5 minutes per address
+  const rlKey = `pwreset_rl:${cleanEmail}`;
+  if (await env.HIREFLOW_KV.get(rlKey)) return { ok: true };
+  await env.HIREFLOW_KV.put(rlKey, "1", { expirationTtl: 300 });
+  // Generate a short-lived token (1 hour)
+  const token = await signToken(
+    { email: cleanEmail, purpose: "pwreset", exp: Math.floor(Date.now() / 1000) + 3600 },
+    env.JWT_SECRET
+  );
+  // Store token in KV so it can only be used once
+  const kvKey = `pwreset:${cleanEmail}`;
+  await env.HIREFLOW_KV.put(kvKey, token, { expirationTtl: 3600 });
+  // Send email
+  if (env.RESEND_API_KEY) {
+    const from = env.MAIL_FROM || "Applio <noreply@appliohq.com>";
+    const resetUrl = `https://appliohq.com/login?mode=reset-confirm&token=${encodeURIComponent(token)}&email=${encodeURIComponent(cleanEmail)}`;
+    const html = `<!doctype html><html><body style="margin:0;padding:0;background:#f4f5f8;">
+      <div style="font:16px/1.65 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;max-width:520px;margin:0 auto;padding:36px 26px;color:#20242e;background:#fff;">
+        <div style="font-weight:800;font-size:20px;color:#4f46e5;letter-spacing:-.3px;margin-bottom:26px;">Applio</div>
+        <p>Hi there,</p>
+        <p>We received a request to reset the password for your Applio account. Click the button below to choose a new password:</p>
+        <p style="margin:24px 0;"><a href="${resetUrl}" style="display:inline-block;background:#4f46e5;color:#fff;text-decoration:none;font-weight:600;font-size:15px;padding:13px 24px;border-radius:8px;">Reset my password</a></p>
+        <p>This link expires in 1 hour. If you didn't request this, you can safely ignore this email.</p>
+        <p style="margin:24px 0 0;color:#3a4150;">-- The Applio team</p>
+      </div></body></html>`;
+    await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { "Authorization": `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from, to: [cleanEmail], subject: "Reset your Applio password", html }),
+    }).catch(() => {});
+  }
+  return { ok: true };
+}
+
+async function resetPasswordConfirm(req, env) {
+  const { email, token, password } = await req.json();
+  if (!email || !token || !password) throw err(400, "Email, token, and new password are required");
+  if (password.length < 8) throw err(400, "Password must be at least 8 characters");
+  const cleanEmail = email.trim().toLowerCase();
+  // Verify the token
+  let payload;
+  try { payload = await verifyToken(token, env.JWT_SECRET); } catch (_) { throw err(400, "This reset link has expired. Please request a new one."); }
+  if (payload.email !== cleanEmail || payload.purpose !== "pwreset") throw err(400, "Invalid reset link");
+  // Check KV (single-use)
+  const kvKey = `pwreset:${cleanEmail}`;
+  const stored = await env.HIREFLOW_KV.get(kvKey);
+  if (!stored || stored !== token) throw err(400, "This reset link has already been used or has expired. Please request a new one.");
+  // Consume token
+  await env.HIREFLOW_KV.delete(kvKey);
+  // Update password
+  const user = await getUser(env, cleanEmail);
+  if (!user) throw err(404, "Account not found");
+  const { salt, hash } = await hashPassword(password);
+  user.salt = salt;
+  user.hash = hash;
+  await putUser(env, user);
+  // Return a fresh session token
+  const sessionToken = await signToken({ email: cleanEmail, exp: Math.floor(Date.now() / 1000) + 86400 * 30 }, env.JWT_SECRET);
+  return { ok: true, token: sessionToken, email: cleanEmail };
+}
+
+// ============ Welcome Email ============
+async function sendWelcomeEmail(env, email) {
+  if (!env.RESEND_API_KEY) return;
+  const from = env.MAIL_FROM || "Applio <noreply@appliohq.com>";
+  const editor = "https://appliohq.com/editor";
+  const html = `<!doctype html><html><body style="margin:0;padding:0;background:#f4f5f8;">
+    <div style="font:16px/1.65 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;max-width:520px;margin:0 auto;padding:36px 26px;color:#20242e;background:#fff;">
+      <div style="font-weight:800;font-size:20px;color:#4f46e5;letter-spacing:-.3px;margin-bottom:26px;">Applio</div>
+      <p>Welcome to Applio!</p>
+      <p>Your account is ready. Here's how to get the most out of it:</p>
+      <ul style="padding-left:20px;margin:16px 0;">
+        <li style="margin-bottom:8px;"><strong>Build your resume</strong> with 31 professional templates, all free</li>
+        <li style="margin-bottom:8px;"><strong>Tailor it to any job</strong> with AI that matches keywords and skills</li>
+        <li style="margin-bottom:8px;"><strong>Check your ATS score</strong> before you apply, so you know you'll pass</li>
+      </ul>
+      <p style="margin:24px 0;"><a href="${editor}" style="display:inline-block;background:#4f46e5;color:#fff;text-decoration:none;font-weight:600;font-size:15px;padding:13px 24px;border-radius:8px;">Start building &rarr;</a></p>
+      <p>Everything is free, no catch. If you need help, reply to this email or reach us at <a href="mailto:support@appliohq.com" style="color:#4f46e5;">support@appliohq.com</a>.</p>
+      <p style="margin:24px 0 0;color:#3a4150;">Happy job hunting,<br>The Applio team</p>
+    </div></body></html>`;
+  await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { "Authorization": `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ from, to: [email], subject: "Welcome to Applio -- your resume copilot", html }),
+  }).catch(() => {});
+}
+
 
 // ============ Me ============
 async function me(req, env) {
@@ -961,11 +1063,23 @@ async function _readAllProfileRecords(env) {
 async function adminListUsers(req, env) {
   await requireAdmin(req, env);
   const records = await _readAllUserRecords(env);
-  // Privacy: individual users are never displayed in the admin, so we never send
-  // emails (or any per-user PII) to the client. Emails remain stored/logged in KV.
-  // We return only the plan for each record, which is all the admin needs to show
-  // aggregate counts (total users, paid users).
-  const users = records.map(u => ({ plan: u.plan || "free" }));
+  const users = records.map(u => ({
+    email: u.email,
+    plan: u.plan || "free",
+    createdAt: u.createdAt || null,
+    lastSeen: u.lastSeen || null,
+    category: u.category || null,
+    oauth: u.oauth || null,
+    name: u.name || null,
+    geo: u.geo || null,
+    downloadsUsed: u.downloadsUsed || 0,
+    coverLettersUsed: u.coverLettersUsed || 0,
+    referralCode: u.referralCode || null,
+    referralCount: u.referralCount || 0,
+    studentUntil: u.studentUntil || null,
+    attribution: u.attribution || null,
+  }));
+  users.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   return { users, total: users.length };
 }
 
@@ -997,6 +1111,16 @@ async function trackPageview(req, env) {
   await bump(`stats:pv:${today}`);
   if (u.searchParams.get("nv") === "1") await bump("stats:uv:total");
   if (u.searchParams.get("nd") === "1") await bump(`stats:uv:${today}`);
+  const cf = req.cf || {};
+  if (cf.country) {
+    await bump(`stats:pv:geo:country:${cf.country}`);
+    await bump(`stats:pv:geo:country:${cf.country}:${today}`);
+    if (cf.city) {
+      const ck = `${cf.city}, ${cf.country}`;
+      await bump(`stats:pv:geo:city:${ck}`);
+      await bump(`stats:pv:geo:city:${ck}:${today}`);
+    }
+  }
   return { ok: true };
 }
 
@@ -1347,6 +1471,57 @@ async function adminAnalytics(req, env) {
     };
   }));
 
+  // ---- Visitor geo (anonymous pageview-level, from trackPageview) -----------
+  // Read all-time country totals and last-7-day country totals. City totals are
+  // all-time only (daily city keys would be too many). KV list is bounded by the
+  // number of distinct countries/cities seen, which is small.
+  const visitorGeoCountry = {};
+  const visitorGeoCountryLast7 = {};
+  const visitorGeoCity = {};
+  {
+    const ckeys = [];
+    let ccur;
+    do {
+      const page = await env.HIREFLOW_KV.list({ prefix: "stats:pv:geo:country:", cursor: ccur });
+      for (const k of page.keys) ckeys.push(k.name);
+      ccur = page.list_complete ? undefined : page.cursor;
+    } while (ccur);
+    for (let i = 0; i < ckeys.length; i += 60) {
+      const batch = ckeys.slice(i, i + 60);
+      const vals = await Promise.all(batch.map(name => num(name)));
+      vals.forEach((v, idx) => {
+        if (!v) return;
+        const suffix = batch[idx].slice("stats:pv:geo:country:".length);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(suffix.slice(-10))) return;
+        if (suffix.length === 2) visitorGeoCountry[suffix] = v;
+      });
+    }
+    for (let i = 6; i >= 0; i--) {
+      const day = tzDay(now - i * DAY);
+      for (const cc in visitorGeoCountry) {
+        const v = await num(`stats:pv:geo:country:${cc}:${day}`);
+        if (v) visitorGeoCountryLast7[cc] = (visitorGeoCountryLast7[cc] || 0) + v;
+      }
+    }
+    const cykeys = [];
+    let cycur;
+    do {
+      const page = await env.HIREFLOW_KV.list({ prefix: "stats:pv:geo:city:", cursor: cycur });
+      for (const k of page.keys) cykeys.push(k.name);
+      cycur = page.list_complete ? undefined : page.cursor;
+    } while (cycur);
+    for (let i = 0; i < cykeys.length; i += 60) {
+      const batch = cykeys.slice(i, i + 60);
+      const vals = await Promise.all(batch.map(name => num(name)));
+      vals.forEach((v, idx) => {
+        if (!v) return;
+        const suffix = batch[idx].slice("stats:pv:geo:city:".length);
+        if (/\d{4}-\d{2}-\d{2}$/.test(suffix)) return;
+        visitorGeoCity[suffix] = v;
+      });
+    }
+  }
+
   return {
     total, plans, conversionRate, totalDownloads, avgDownloads,
     signupsToday, last7Signups, last30Signups, prev7Signups, signupTrend,
@@ -1366,6 +1541,7 @@ async function adminAnalytics(req, env) {
       open: _earlyBirdOpen(eb, now),
     },
     signupsByDay, dailyBreakdown, attribution, onboarding, channels, geoCountry, geoCity,
+    visitorGeo: { country: visitorGeoCountry, countryLast7: visitorGeoCountryLast7, city: visitorGeoCity },
     pageViews, visitors, pageViewsToday, visitorsToday, pageViewsLast7, pvByDay,
     aiUses, aiToday, aiLast7, aiByAction, usersByFeature,
     featureUsage, templatePicks, featureLast7, usersByNonAiFeature,
@@ -1454,7 +1630,7 @@ const PDF_RENDER_TTL = 180;
 const PDF_RENDER_MAX_BYTES = 350000;
 
 function resumeForPdf(resume) {
-  const clean = JSON.parse(JSON.stringify(resume));
+  const clean = structuredClone(resume);
   delete clean.versions;
   delete clean.tailor;
   return clean;
@@ -2386,6 +2562,321 @@ async function listFeedback(req, env) {
   return { feedback };
 }
 
+// ============ Sentry: health monitoring ============
+const SENTRY_TIMEOUT_MS = 5000;
+const SENTRY_SLOW_MS = 2000;
+const SENTRY_CRON_STALE_MULTIPLIER = 1.5;
+const CRON_EXPECTED_MS = {
+  weekly_win: 7 * 24 * 3600 * 1000,
+  review_nudge: 24 * 3600 * 1000,
+  testimonial_followup: 24 * 3600 * 1000,
+};
+const SENTRY_CRITICAL = new Set(["kv", "stripe", "resend", "google_oauth", "workers_ai", "static_site"]);
+
+async function sentryProbe(name, fn) {
+  const t0 = Date.now();
+  try {
+    const result = await fn();
+    const latencyMs = Date.now() - t0;
+    const status = result.status || (latencyMs > SENTRY_SLOW_MS ? "warn" : "ok");
+    return { name, status, latencyMs, message: result.message || "Reachable", checkedAt: t0 };
+  } catch (e) {
+    return { name, status: "fail", latencyMs: Date.now() - t0, message: e.message || "Unreachable", checkedAt: t0 };
+  }
+}
+
+function sentryFetch(url, opts = {}) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), SENTRY_TIMEOUT_MS);
+  return fetch(url, { ...opts, signal: ctrl.signal }).finally(() => clearTimeout(timer));
+}
+
+function probeKV(env) {
+  return sentryProbe("kv", async () => {
+    await env.HIREFLOW_KV.get("system:maintenance_until");
+    return { message: "KV read OK" };
+  });
+}
+
+function probeStripe(env) {
+  return sentryProbe("stripe", async () => {
+    if (!env.STRIPE_SECRET_KEY) return { status: "warn", message: "Key not configured" };
+    const r = await sentryFetch("https://api.stripe.com/v1/balance", {
+      headers: { "Authorization": `Bearer ${env.STRIPE_SECRET_KEY}` },
+    });
+    if (!r.ok) return { status: "fail", message: `HTTP ${r.status}` };
+    return { message: "Balance endpoint OK" };
+  });
+}
+
+function probeResend(env) {
+  return sentryProbe("resend", async () => {
+    if (!env.RESEND_API_KEY) return { status: "warn", message: "Key not configured" };
+    const r = await sentryFetch("https://api.resend.com/domains", {
+      headers: { "Authorization": `Bearer ${env.RESEND_API_KEY}` },
+    });
+    if (!r.ok) return { status: "fail", message: `HTTP ${r.status}` };
+    return { message: "Domains endpoint OK" };
+  });
+}
+
+function probeGoogleOAuth() {
+  return sentryProbe("google_oauth", async () => {
+    const r = await sentryFetch("https://accounts.google.com/.well-known/openid-configuration");
+    if (!r.ok) return { status: "fail", message: `HTTP ${r.status}` };
+    return { message: "OpenID config OK" };
+  });
+}
+
+function probeLinkedIn() {
+  return sentryProbe("linkedin_oauth", async () => {
+    const r = await sentryFetch("https://www.linkedin.com/oauth/.well-known/openid-configuration");
+    if (!r.ok) return { status: "fail", message: `HTTP ${r.status}` };
+    return { message: "OpenID config OK" };
+  });
+}
+
+function probeAdzuna(env) {
+  return sentryProbe("adzuna", async () => {
+    if (!env.ADZUNA_APP_ID || !env.ADZUNA_APP_KEY) return { status: "warn", message: "Key not configured" };
+    const r = await sentryFetch(`https://api.adzuna.com/v1/api/jobs/us/categories?app_id=${env.ADZUNA_APP_ID}&app_key=${env.ADZUNA_APP_KEY}`);
+    if (!r.ok) return { status: "fail", message: `HTTP ${r.status}` };
+    return { message: "Categories endpoint OK" };
+  });
+}
+
+function probeBLS(env) {
+  return sentryProbe("bls", async () => {
+    const payload = { seriesid: [] };
+    if (env.BLS_API_KEY) payload.registrationkey = env.BLS_API_KEY;
+    const r = await sentryFetch("https://api.bls.gov/publicAPI/v1/timeseries/data/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (r.status === 429) return { status: "fail", message: "HTTP 429 — rate limited" + (env.BLS_API_KEY ? "" : " (no API key, 25/day limit)") };
+    if (r.status === 400 || r.ok) return { message: env.BLS_API_KEY ? "API reachable (v2 key)" : "API reachable (v1 no key, 25/day)" };
+    return { status: "fail", message: `HTTP ${r.status}` };
+  });
+}
+
+function probeJSearch(env) {
+  return sentryProbe("jsearch", async () => {
+    if (!env.RAPIDAPI_KEY) return { status: "warn", message: "Key not configured" };
+    const r = await sentryFetch("https://jsearch.p.rapidapi.com/search-v2?query=test&num_pages=1", {
+      headers: { "x-rapidapi-key": env.RAPIDAPI_KEY, "x-rapidapi-host": "jsearch.p.rapidapi.com" },
+    });
+    if (!r.ok) return { status: "fail", message: `HTTP ${r.status}` };
+    return { message: "Search endpoint OK" };
+  });
+}
+
+function probeBrowserRendering(env) {
+  return sentryProbe("browser_rendering", async () => {
+    if (!env.CF_BROWSER_RENDERING_ACCOUNT_ID || !env.CF_BROWSER_RENDERING_TOKEN)
+      return { status: "warn", message: "Not configured" };
+    const r = await sentryFetch(
+      `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(env.CF_BROWSER_RENDERING_ACCOUNT_ID)}/browser-rendering`,
+      { headers: { "Authorization": `Bearer ${env.CF_BROWSER_RENDERING_TOKEN}` } }
+    );
+    if (r.status === 404 || r.ok) return { message: "API reachable" };
+    return { status: "fail", message: `HTTP ${r.status}` };
+  });
+}
+
+function probeWorkersAI(env) {
+  return sentryProbe("workers_ai", async () => {
+    if (!env.AI) return { status: "fail", message: "AI binding missing" };
+    await Promise.race([
+      env.AI.run("@cf/meta/llama-3.1-8b-instruct-fast", { prompt: "ping", max_tokens: 1 }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("AI timeout")), SENTRY_TIMEOUT_MS)),
+    ]);
+    return { message: "AI inference OK" };
+  });
+}
+
+function probeStaticSite() {
+  return sentryProbe("static_site", async () => {
+    const r = await sentryFetch("https://appliohq.com", { method: "HEAD" });
+    if (!r.ok) return { status: "fail", message: `HTTP ${r.status}` };
+    return { message: "Site reachable" };
+  });
+}
+
+async function probeSystemFlags(env) {
+  const [aiRaw, maintRaw, adminRaw] = await Promise.all([
+    env.HIREFLOW_KV.get("system:ai_disabled_until"),
+    env.HIREFLOW_KV.get("system:maintenance_until"),
+    env.HIREFLOW_KV.get("system:admin_disabled"),
+  ]);
+  const now = Date.now();
+  const flags = [];
+  if (aiRaw && Number(aiRaw) > now) flags.push("AI disabled");
+  if (maintRaw && Number(maintRaw) > now) flags.push("Maintenance mode");
+  if (adminRaw === "1") flags.push("Admin access disabled");
+  return {
+    name: "system_flags", checkedAt: now, latencyMs: 0,
+    status: flags.length ? "warn" : "ok",
+    message: flags.length ? flags.join(", ") : "No flags active",
+  };
+}
+
+async function probeCronHealth(env) {
+  const now = Date.now();
+  const warnings = [];
+  for (const [key, expectedMs] of Object.entries(CRON_EXPECTED_MS)) {
+    const lastRun = await env.HIREFLOW_KV.get(`sentry:cron:${key}`);
+    if (!lastRun) { warnings.push(`${key}: never ran`); continue; }
+    const age = now - Number(lastRun);
+    if (age > expectedMs * SENTRY_CRON_STALE_MULTIPLIER) warnings.push(`${key}: ${Math.round(age / 3600000)}h ago`);
+  }
+  return {
+    name: "cron_health", checkedAt: now, latencyMs: 0,
+    status: warnings.length ? "warn" : "ok",
+    message: warnings.length ? warnings.join("; ") : "All crons on schedule",
+  };
+}
+
+async function runSentryChecks(env) {
+  const t0 = Date.now();
+  const prevRaw = await env.HIREFLOW_KV.get("sentry:latest");
+  const prev = prevRaw ? JSON.parse(prevRaw) : null;
+  const prevMap = {};
+  if (prev && prev.checks) prev.checks.forEach(c => { prevMap[c.name] = c; });
+
+  const checks = await Promise.allSettled([
+    probeKV(env), probeStripe(env), probeResend(env), probeGoogleOAuth(),
+    probeLinkedIn(), probeAdzuna(env), probeBLS(env), probeJSearch(env),
+    probeBrowserRendering(env), probeWorkersAI(env), probeStaticSite(),
+    probeSystemFlags(env), probeCronHealth(env),
+  ]);
+
+  const results = checks.map(c => c.status === "fulfilled" ? c.value : {
+    name: "unknown", status: "fail", latencyMs: 0, message: c.reason?.message || "Check crashed", checkedAt: t0,
+  });
+
+  const failedCritical = results.some(c => c.status === "fail" && SENTRY_CRITICAL.has(c.name));
+  const anyWarn = results.some(c => c.status === "warn");
+  const anyFail = results.some(c => c.status === "fail");
+  const overallStatus = failedCritical ? "down" : anyFail ? "degraded" : anyWarn ? "degraded" : "ok";
+
+  const report = { overallStatus, checkedAt: t0, selfLatencyMs: Date.now() - t0, checks: results };
+  await env.HIREFLOW_KV.put("sentry:latest", JSON.stringify(report));
+
+  const newFailures = [];
+  for (const c of results) {
+    if (c.status !== "fail") {
+      await env.HIREFLOW_KV.delete(`sentry:consecutive_fail:${c.name}`);
+      const wasFailing = prevMap[c.name] && prevMap[c.name].status === "fail";
+      if (wasFailing) {
+        const incKeys = await env.HIREFLOW_KV.list({ prefix: "sentry:incident:", limit: 50 });
+        for (const ik of incKeys.keys) {
+          try {
+            const inc = JSON.parse(await env.HIREFLOW_KV.get(ik.name) || "null");
+            if (inc && inc.service === c.name && !inc.resolvedAt) {
+              inc.resolvedAt = t0;
+              await env.HIREFLOW_KV.put(ik.name, JSON.stringify(inc), { expirationTtl: 2592000 });
+            }
+          } catch {}
+        }
+      }
+      continue;
+    }
+    const countRaw = await env.HIREFLOW_KV.get(`sentry:consecutive_fail:${c.name}`);
+    const count = (Number(countRaw) || 0) + 1;
+    await env.HIREFLOW_KV.put(`sentry:consecutive_fail:${c.name}`, String(count), { expirationTtl: 900 });
+    if (count >= 2) {
+      const dedupKey = `sentry:alert_sent:${c.name}`;
+      if (!(await env.HIREFLOW_KV.get(dedupKey))) {
+        newFailures.push(c);
+        await env.HIREFLOW_KV.put(dedupKey, "1", { expirationTtl: 900 });
+      }
+      await env.HIREFLOW_KV.put(`sentry:incident:${t0}:${c.name}`, JSON.stringify({
+        service: c.name, status: c.status, message: c.message,
+        detectedAt: t0, resolvedAt: null,
+      }), { expirationTtl: 2592000 });
+    }
+  }
+
+  if (newFailures.length) await sendSentryAlert(env, newFailures);
+
+  const prevOverall = prev ? prev.overallStatus : "ok";
+  if (prevOverall !== "ok" && overallStatus === "ok") await sendSentryRecovery(env);
+
+  return report;
+}
+
+async function sendSentryAlert(env, failedChecks) {
+  if (!env.RESEND_API_KEY || !env.SUPERADMIN_EMAIL) return;
+  const names = failedChecks.map(c => c.name).join(", ");
+  const rows = failedChecks.map(c =>
+    `<tr><td style="padding:6px 12px;border-bottom:1px solid #2a2f55;color:#fff;">${c.name}</td>`
+    + `<td style="padding:6px 12px;border-bottom:1px solid #2a2f55;color:#ef4444;">${c.message}</td>`
+    + `<td style="padding:6px 12px;border-bottom:1px solid #2a2f55;color:#9aa3c7;">${c.latencyMs}ms</td></tr>`
+  ).join("");
+  await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { "Authorization": `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from: "Applio Sentry <sentry@appliohq.com>",
+      to: [env.SUPERADMIN_EMAIL],
+      subject: `[Applio Sentry] ${failedChecks.length} service${failedChecks.length > 1 ? "s" : ""} down: ${names}`,
+      html: `<div style="font-family:-apple-system,sans-serif;background:#0b0b0c;color:#e6e9f5;padding:32px;border-radius:16px;">`
+        + `<h2 style="color:#ef4444;margin:0 0 16px;">Service Alert</h2>`
+        + `<table style="width:100%;border-collapse:collapse;font-size:14px;">`
+        + `<tr><th style="text-align:left;padding:6px 12px;color:#9aa3c7;">Service</th>`
+        + `<th style="text-align:left;padding:6px 12px;color:#9aa3c7;">Error</th>`
+        + `<th style="text-align:left;padding:6px 12px;color:#9aa3c7;">Latency</th></tr>`
+        + rows + `</table>`
+        + `<p style="margin-top:20px;font-size:13px;color:#9aa3c7;">Check <a href="https://appliohq.com/admin#sentry" style="color:#6d4dfc;">Admin Sentry</a> for details.</p>`
+        + `</div>`,
+    }),
+  }).catch(() => {});
+}
+
+async function sendSentryRecovery(env) {
+  if (!env.RESEND_API_KEY || !env.SUPERADMIN_EMAIL) return;
+  await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { "Authorization": `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from: "Applio Sentry <sentry@appliohq.com>",
+      to: [env.SUPERADMIN_EMAIL],
+      subject: "[Applio Sentry] All clear -- services recovered",
+      html: `<div style="font-family:-apple-system,sans-serif;background:#0b0b0c;color:#e6e9f5;padding:32px;border-radius:16px;">`
+        + `<h2 style="color:#22c55e;margin:0 0 16px;">All Systems Go</h2>`
+        + `<p style="color:#9aa3c7;">All monitored services are healthy again.</p>`
+        + `<p style="margin-top:20px;font-size:13px;color:#9aa3c7;">Check <a href="https://appliohq.com/admin#sentry" style="color:#6d4dfc;">Admin Sentry</a> for details.</p>`
+        + `</div>`,
+    }),
+  }).catch(() => {});
+}
+
+async function adminGetSentry(req, env) {
+  await requireAdmin(req, env);
+  const reportRaw = await env.HIREFLOW_KV.get("sentry:latest");
+  const report = reportRaw ? JSON.parse(reportRaw) : null;
+  const incidentKeys = await env.HIREFLOW_KV.list({ prefix: "sentry:incident:", limit: 100 });
+  const incidents = [];
+  for (const k of incidentKeys.keys) {
+    try { incidents.push(JSON.parse(await env.HIREFLOW_KV.get(k.name) || "null")); } catch {}
+  }
+  incidents.sort((a, b) => (b?.detectedAt || 0) - (a?.detectedAt || 0));
+  return { report, incidents: incidents.filter(Boolean).slice(0, 50) };
+}
+
+async function adminRunSentry(req, env) {
+  await requireAdmin(req, env);
+  const report = await runSentryChecks(env);
+  const incidentKeys = await env.HIREFLOW_KV.list({ prefix: "sentry:incident:", limit: 100 });
+  const incidents = [];
+  for (const k of incidentKeys.keys) {
+    try { incidents.push(JSON.parse(await env.HIREFLOW_KV.get(k.name) || "null")); } catch {}
+  }
+  incidents.sort((a, b) => (b?.detectedAt || 0) - (a?.detectedAt || 0));
+  return { report, incidents: incidents.filter(Boolean).slice(0, 50) };
+}
+
 // ============ Weekly "log your win" email nudge (cron-driven) ============
 // Retention loop: if someone who has used the Win Journal hasn't logged a win in a
 // week, send ONE gentle prompt. Fully inert until env.RESEND_API_KEY is set.
@@ -2451,6 +2942,7 @@ async function adminTestWinNudge(req, env) {
 }
 
 async function runWeeklyWinNudge(env) {
+  await env.HIREFLOW_KV.put("sentry:cron:weekly_win", String(Date.now()));
   if (!env.RESEND_API_KEY) return { ok: false, reason: "email not configured" };
   const now = Date.now();
   const WEEK = 7 * 86400000;
@@ -2573,7 +3065,7 @@ async function runReEngagementDrip(env) {
       if (!user || !user.createdAt) continue;
       const age = now - user.createdAt;
       const inactive = now - (user.lastSeen || user.createdAt);
-      if (inactive < 2 * DAY) continue;
+      if (inactive < 1 * DAY) continue;
       try {
         const cdoc = JSON.parse(await env.HIREFLOW_KV.get(`consent:${email}`) || "null");
         if (cdoc && cdoc.marketing && cdoc.marketing.status === false) continue;
@@ -2582,6 +3074,7 @@ async function runReEngagementDrip(env) {
       if (age >= 14 * DAY && inactive >= 10 * DAY) stage = "drip_14";
       else if (age >= 7 * DAY && inactive >= 5 * DAY) stage = "drip_7";
       else if (age >= 3 * DAY && inactive >= 2 * DAY) stage = "drip_3";
+      else if (age >= 1 * DAY && inactive >= 1 * DAY) stage = "drip_1";
       if (!stage) continue;
       if (await env.HIREFLOW_KV.get(`${stage}:${email}`)) continue;
       if (!(await canSendOutreach(env, email, "marketing"))) continue;
@@ -2603,6 +3096,19 @@ async function sendDripEmail(env, email, stage, user) {
   const name = (user.name || "").split(/\s/)[0] || "there";
 
   const templates = {
+    drip_1: {
+      subject: "Your resume is 10 minutes away",
+      body: `<p>Hey ${name},</p>
+        <p>You created your Applio account yesterday -- nice first step! Most people who build their resume within 24 hours end up with a stronger result.</p>
+        <p>Here's a quick path to a finished resume:</p>
+        <ol style="padding-left:20px;margin:16px 0;">
+          <li style="margin-bottom:6px;">Add your name and contact info (2 min)</li>
+          <li style="margin-bottom:6px;">Drop in your last job title and a few bullets (5 min)</li>
+          <li style="margin-bottom:6px;">Let AI polish your bullets with one click (1 min)</li>
+        </ol>
+        <p style="margin:24px 0;"><a href="${editor}" style="display:inline-block;background:#4f46e5;color:#fff;text-decoration:none;font-weight:600;font-size:15px;padding:13px 24px;border-radius:8px;">Build my resume &rarr;</a></p>
+        <p>Your account is saved and waiting.</p>`,
+    },
     drip_3: {
       subject: "Your resume is waiting for you",
       body: `<p>Hey ${name},</p>
@@ -3412,10 +3918,10 @@ async function blsSalary(env, { role, location }) {
   const datatypes = ["11", "12", "13", "14", "15"];
   const seriesIds = datatypes.map(dt => `${prefix}${area}000000${socCode}${dt}`);
 
-  const apiUrl = "https://api.bls.gov/publicAPI/v1/timeseries/data/"; // v1 no key
   const payload = { seriesid: seriesIds, startyear: "2024", endyear: "2024" };
-  // If BLS_KEY env var exists, use v2
+  let apiUrl = "https://api.bls.gov/publicAPI/v1/timeseries/data/";
   if (env.BLS_API_KEY) {
+    apiUrl = "https://api.bls.gov/publicAPI/v2/timeseries/data/";
     payload.registrationkey = env.BLS_API_KEY;
   }
 
@@ -3631,6 +4137,7 @@ async function getSiteConfig(req, env) {
 async function publishSite(req, env) {
   const payload = await authenticate(req, env);
   const email = payload.email.toLowerCase();
+  const user = await getUser(env, email);
   const body = await req.json();
   const slug = normalizeSlug(body.slug);
   if (slug.length < 3) throw err(400, "Choose a slug with at least 3 letters or numbers.");
@@ -5022,6 +5529,7 @@ async function sendTestimonialFollowupEmail(env, email) {
 }
 
 async function runTestimonialFollowup(env) {
+  await env.HIREFLOW_KV.put("sentry:cron:testimonial_followup", String(Date.now()));
   if (!env.RESEND_API_KEY) return { ok: false, reason: "email not configured" };
   const now = Date.now(); let cursor, scanned = 0, sent = 0;
   do {
@@ -5055,6 +5563,7 @@ async function runTestimonialFollowup(env) {
 }
 
 async function runPostDownloadReviewNudge(env) {
+  await env.HIREFLOW_KV.put("sentry:cron:review_nudge", String(Date.now()));
   if (!env.RESEND_API_KEY) return { ok: false, reason: "email not configured" };
   const now = Date.now();
   let cursor, scanned = 0, sent = 0;

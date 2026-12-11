@@ -26,11 +26,11 @@
 <header class="app-topbar">
   <div class="brand"><img src="logo-mark.png" width="32" height="32" class="brand-logo" alt="Applio"><span>Applio</span></div>
   <div class="topbar-right">
-    <span id="save-status" role="status" aria-live="polite" style="font-size:12px; font-weight:600; min-width:96px; text-align:right; white-space:nowrap;"></span>
+    <span id="save-status" role="status" aria-live="polite" style="font-size:12px; font-weight:600; text-align:right; white-space:nowrap;"></span>
     <span id="health-badge"></span>
     <button class="btn btn-ghost btn-sm exp-act" onclick="openModal('import')" id="btn-import" title="Import"></button>
     <button class="btn btn-secondary btn-sm exp-act" onclick="saveResume()" id="btn-save" title="Save (⌘S)"></button>
-    <a class="btn btn-primary btn-sm" href="export" id="btn-export"></a>
+    <a class="flow-btn flow-btn-filled" href="export" id="btn-export" style="padding:8px 40px; font-size:13px; text-decoration:none;"></a>
 
     <div class="acct-center" id="acct-center">
       <button class="acct-trigger" id="acct-trigger" type="button" onclick="toggleAcctMenu(event)" aria-haspopup="true" aria-expanded="false" aria-label="Account center" title="Account">
@@ -92,6 +92,10 @@
     <div class="sidebar-item" data-section="dashboard" data-icon="chart"></div>
     <div class="sidebar-progress" id="sidebar-progress"></div>
 
+    <div class="sidebar-section">Setup</div>
+    <div class="sidebar-item" data-section="template" data-icon="doc"></div>
+    <div class="sidebar-item" data-section="customize" data-icon="settings"></div>
+
     <div class="sidebar-section">Build</div>
     <div class="sidebar-item" data-section="personal" data-icon="user"></div>
     <div class="sidebar-item" data-section="experience" data-icon="briefcase"></div>
@@ -113,12 +117,7 @@
     <div class="sidebar-item" data-section="modernize" data-icon="clock"></div>
     <div class="sidebar-item" data-section="quickfix" data-icon="check"></div>
     <div class="sidebar-item" data-section="linkedin" data-icon="user"></div>
-    <div class="sidebar-item" data-section="interview" data-icon="chat"></div>
     <div class="sidebar-item" data-section="sixsec" data-icon="gauge"></div>
-
-    <div class="sidebar-section">Setup</div>
-    <div class="sidebar-item" data-section="template" data-icon="doc"></div>
-    <div class="sidebar-item" data-section="customize" data-icon="settings"></div>
 
   </aside>
 
@@ -141,7 +140,7 @@
     <div class="preview-panel">
       <div id="copilot-rail"></div>
       <h4>Live Preview</h4>
-      <button class="btn btn-secondary btn-block btn-sm" style="margin-bottom:10px;" onclick="openFullPreview()">Full preview</button>
+      <button class="flow-btn" style="margin-bottom:10px; padding:9px 16px; font-size:13px;" onclick="openFullPreview()" id="rp-preview"></button>
       <div class="preview-controls">
         <button class="preview-btn" onclick="setMiniZoom(-0.15)" title="Zoom out">−</button>
         <button class="preview-btn" id="mini-zoom-label" onclick="setMiniZoom('fit')" title="Reset zoom">Fit</button>
@@ -151,7 +150,7 @@
       <div class="preview-mini" id="preview"></div>
       <div id="resume-health"></div>
       <div style="margin-top:14px; display:flex; flex-direction:column; gap:6px;">
-        <button class="btn btn-secondary btn-block btn-sm" onclick="location.href='export'" id="rp-export"></button>
+        <button class="flow-btn" onclick="location.href='export'" id="rp-export"></button>
         <button class="btn btn-ghost btn-block btn-sm" onclick="openModal('version')" id="rp-history"></button>
       </div>
     </div>
@@ -177,7 +176,7 @@
       <span>Import from LinkedIn</span>
     </button>
     <div class="rf-divider">or paste text</div>
-    <textarea id="import-text" rows="6" placeholder="Paste your resume text here…" style="width:100%; padding:10px; background:var(--bg-2); border:1px solid var(--border); border-radius:8px; color:var(--text);"></textarea>
+    <textarea id="import-text" rows="6" placeholder="Paste your resume text here…" style="width:100%; max-height:180px; overflow-y:auto; resize:none; padding:10px; background:var(--bg-2); border:1px solid var(--border); border-radius:8px; color:var(--text);"></textarea>
     <button class="btn btn-primary btn-block" style="margin-top:12px;" onclick="importResume()" id="btn-import-go"></button>
   </div>
 </div>
@@ -211,7 +210,8 @@
 <script src="js/version-diff.js"></script>
 <script src="js/jd-redflags.js"></script>
 <script src="js/keyword-heatmap.js"></script>
-<script src="js/editor.js?v=20261120b"></script>
+<script src="js/editor.js?v=20261121"></script>
+<script src="js/template-picker.js"></script>
 <script src="js/health-badge.js"></script>
 <script src="js/copilot-rail.js"></script>
 <script src="js/command-palette.js"></script>
@@ -290,11 +290,12 @@ document.getElementById('mob-preview-btn').addEventListener('click', function() 
   <script src="js/glass-folder.js"></script>
   <script src="js/attribution.js"></script>
   <script src="js/ats-engine.js"></script>
-  <script src="js/onboarding.js"></script>
+  <script src="js/onboarding.js?v=20261121"></script>
   <script src="js/walkthrough.js"></script>
   <script src="js/whatsnew.js"></script>
   <script src="js/avatar-photo.js"></script>
 <script src="/js/appshell.js?v=20261110d"></script>
+<script src="/js/engagement.js?v=20261128"></script>
 <script src="/js/pwa.js" defer></script>
 </body>
 </html>

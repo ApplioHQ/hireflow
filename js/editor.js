@@ -35,7 +35,7 @@ const DEFAULT_RESUME = {
 };
 
 function _resumeSnapshot(source) {
-  const snapshot = JSON.parse(JSON.stringify(source || {}));
+  const snapshot = structuredClone(source || {});
   delete snapshot.versions;
   return snapshot;
 }
@@ -271,9 +271,10 @@ function hydrate() {
   const _mod = _isMac ? '⌘' : 'Ctrl+';
   document.getElementById('btn-import').innerHTML = `${ICON('upload')} <span>Import</span>`;
   document.getElementById('btn-save').innerHTML = `${ICON('check')} <span>Save</span><span class="kbd-hint">${_mod}S</span>`;
-  document.getElementById('btn-export').innerHTML = `${ICON('arrowRight')} <span>Preview &amp; Export</span>`;
+  document.getElementById('btn-export').innerHTML = `<span class="flow-arrow-left"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M19 12l-6-6"/><path d="M19 12l-6 6"/></svg></span><span class="flow-label">Preview &amp; Export</span><span class="flow-circle"></span><span class="flow-arrow-right"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M19 12l-6-6"/><path d="M19 12l-6 6"/></svg></span>`;
   document.getElementById('copilot-label').innerHTML = `${ICON('sparkle')} <span>Smart writing copilot</span>`;
-  document.getElementById('rp-export').innerHTML = `${ICON('download')} <span>Export PDF</span>`;
+  document.getElementById('rp-export').innerHTML = `<span class="flow-arrow-left"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M19 12l-6-6"/><path d="M19 12l-6 6"/></svg></span><span class="flow-label">${ICON('download')} Export PDF</span><span class="flow-circle"></span><span class="flow-arrow-right"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M19 12l-6-6"/><path d="M19 12l-6 6"/></svg></span>`;
+  document.getElementById('rp-preview').innerHTML = `<span class="flow-arrow-left"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M19 12l-6-6"/><path d="M19 12l-6 6"/></svg></span><span class="flow-label">Full Preview</span><span class="flow-circle"></span><span class="flow-arrow-right"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M19 12l-6-6"/><path d="M19 12l-6 6"/></svg></span>`;
   document.getElementById('rp-history').innerHTML = `${ICON('clock')} <span>Version History</span>`;
   document.getElementById('modal-import-title').innerHTML = `${ICON('upload','ico ico-lg')} <span class="icon-label-sm">Import Your Resume</span>`;
   document.getElementById('modal-version-title').innerHTML = `${ICON('clock','ico ico-lg')} <span class="icon-label-sm">Version History</span>`;
@@ -287,14 +288,14 @@ function hydrate() {
   const _admin = (typeof isAdmin === 'function' && isAdmin());
   if (_admin) {
     planPill.innerHTML = `<span class="pill success" title="Admin, full access">${ICON('crown','ico ico-sm')} Admin</span>`;
-    if (obadge) obadge.innerHTML = '';
+    if (obadge) obadge.replaceChildren();
   } else if (isPaid()) {
     planPill.innerHTML = `<button class="pill success clickable" onclick="openBillingPortal()">${ICON('crown','ico ico-sm')} ${planLabel()}</button>`;
-    if (obadge) obadge.innerHTML = '';
+    if (obadge) obadge.replaceChildren();
   } else {
     // Applio is completely free: no upgrade CTA, no "Pro" badge.
-    planPill.innerHTML = '';
-    if (obadge) obadge.innerHTML = '';
+    planPill.replaceChildren();
+    if (obadge) obadge.replaceChildren();
   }
 
   // Account center identity (avatar initials, email, plan label)
@@ -507,7 +508,7 @@ window._resumeHealth = _resumeHealth;
 let _healthAnim = 0;
 function _renderHealthPanel() {
   const host = document.getElementById('resume-health');
-  if (!host || (typeof IS_ANON !== 'undefined' && IS_ANON)) { if (host) host.innerHTML = ''; return; }
+  if (!host || (typeof IS_ANON !== 'undefined' && IS_ANON)) { if (host) host.replaceChildren(); return; }
   const h = _resumeHealth();
   const scoreClass = h.score >= 80 ? 'good' : h.score >= 55 ? 'warn' : 'bad';
   const label = h.score >= 80 ? 'Strong' : h.score >= 55 ? 'Getting there' : 'Needs work';
@@ -1419,7 +1420,7 @@ function _bindTagInput() {
   }
 
   inp.addEventListener('keydown', function(e) {
-    if (e.key === 'Enter' || e.key === ',') {
+    if ((e.key === 'Enter' && !e.isComposing) || e.key === ',') {
       e.preventDefault();
       addSkill(inp.value);
       inp.value = '';
@@ -2179,32 +2180,37 @@ function _aiToolLoading(label) {
 
 function renderTailor() {
   const wc = _jdWordCount(resume.tailor.jobDescription);
+  const hasResult = resume.tailor.result || resume.tailor.tailoredSummary;
   return `
     <div class="section-card ai-card ai-card-indigo">
       ${_aiHead('indigo', 'target', 'Tailor to a Job', 'Rewrites your bullets and summary to match a posting &middot; ~30s', 'aiTailor()', 'Tailor', 'btn-primary')}
       <div class="ai-card-body">
-        <div class="ats-console tailor-console">
-          <div class="ats-console-head">
-            <span class="ats-console-dots"><i></i><i></i><i></i></span>
-            <span class="ats-console-title">Paste the job description</span>
-            <button type="button" class="tailor-paste-btn" onclick="_tailorPaste()">${ICON('doc','ico ico-sm')} Paste</button>
-            <span id="tailor-wc" class="ats-wc">${wc}</span>
-          </div>
-          <textarea data-bind="tailor.jobDescription" rows="9"
-            placeholder="Paste the full job description here: title, responsibilities, and requirements. The more detail, the better the tailoring."
-            oninput="document.getElementById('tailor-wc').textContent=_jdWordCount(this.value);_renderJDRedFlags(this.value,'tailor-redflags')"
-          >${esc(resume.tailor.jobDescription)}</textarea>
-        </div>
-        <div id="tailor-redflags" style="margin-top:14px;"></div>
-        <div id="tailor-result" style="margin-top:18px;">
-        ${(resume.tailor.result || resume.tailor.tailoredSummary) ? `
-          <div class="ai-result-box ai-result-indigo">
-            <div class="ai-result-label" style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
-              <span>✦ Tailoring Results</span>
-              <button class="btn btn-ghost btn-xs" onclick="saveTailorToTracker()" style="white-space:nowrap;">${ICON('briefcase','ico ico-sm')} Save to Job Tracker</button>
+        <div class="tailor-split">
+          <div class="tailor-input">
+            <div class="ats-console tailor-console">
+              <div class="ats-console-head">
+                <span class="ats-console-dots"><i></i><i></i><i></i></span>
+                <span class="ats-console-title">Paste the job description</span>
+                <button type="button" class="tailor-paste-btn" onclick="_tailorPaste()">${ICON('doc','ico ico-sm')} Paste</button>
+                <span id="tailor-wc" class="ats-wc">${wc}</span>
+              </div>
+              <textarea data-bind="tailor.jobDescription" rows="9"
+                placeholder="Paste the full job description here: title, responsibilities, and requirements. The more detail, the better the tailoring."
+                oninput="document.getElementById('tailor-wc').textContent=_jdWordCount(this.value);_renderJDRedFlags(this.value,'tailor-redflags')"
+              >${esc(resume.tailor.jobDescription)}</textarea>
             </div>
-            <div style="padding:14px;">${resume.tailor.result ? _renderTailorStructured(resume.tailor.result) : _renderTailorResult(resume.tailor.tailoredSummary)}</div>
-          </div>` : _tailorEmptyState()}
+            <div id="tailor-redflags" style="margin-top:14px;"></div>
+          </div>
+          <div class="tailor-output" id="tailor-result">
+          ${hasResult ? `
+            <div class="ai-result-box ai-result-indigo">
+              <div class="ai-result-label" style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+                <span>&#10022; Tailoring Results</span>
+                <button class="btn btn-ghost btn-xs" onclick="saveTailorToTracker()" style="white-space:nowrap;">${ICON('briefcase','ico ico-sm')} Save to Job Tracker</button>
+              </div>
+              <div style="padding:14px;">${resume.tailor.result ? _renderTailorStructured(resume.tailor.result) : _renderTailorResult(resume.tailor.tailoredSummary)}</div>
+            </div>` : _tailorEmptyState()}
+          </div>
         </div>
         ${navRow('publications','ats')}
       </div>
@@ -2233,19 +2239,17 @@ function renderATS() {
     <div class="section-card ai-card ai-card-emerald">
       ${_aiHead('emerald', 'check', 'ATS Check', 'Scan for parse errors and missing keywords before a recruiter does', 'aiATS()', 'Run scan', 'btn-success')}
       <div class="ai-card-body">
-        <div class="ats-console">
-          <div class="ats-console-head">
-            <span class="ats-console-dots"><i></i><i></i><i></i></span>
-            <span class="ats-console-title">Paste the job description</span>
-            <button type="button" class="ats-paste-btn" onclick="_atsPaste()">${ICON('doc','ico ico-sm')} Paste</button>
+        <div class="ats-single">
+          <textarea id="ats-jd" class="ats-ta" rows="6"
+            placeholder="Paste the full job description here: title, responsibilities, and requirements."
+            oninput="document.getElementById('ats-wc').textContent=_jdWordCount(this.value);_runJDRedFlags(this.value)"></textarea>
+          <div class="ats-ta-bar">
+            <button type="button" class="ats-paste-btn" onclick="_atsPaste()">${ICON('doc','ico ico-sm')} Paste from clipboard</button>
             <span id="ats-wc" class="ats-wc"></span>
           </div>
-          <textarea id="ats-jd" rows="9"
-            placeholder="Paste the full job description here: title, responsibilities, and requirements. We'll keyword-match it against your resume and score ATS compatibility."
-            oninput="document.getElementById('ats-wc').textContent=_jdWordCount(this.value);_runJDRedFlags(this.value)"></textarea>
+          <div id="jd-redflags-result"></div>
+          <div id="ats-result">${_atsEmptyState()}</div>
         </div>
-        <div id="jd-redflags-result"></div>
-        <div id="ats-result" style="margin-top:18px;">${_atsEmptyState()}</div>
         ${navRow('tailor','analysis')}
       </div>
     </div>`;
@@ -2357,8 +2361,8 @@ function _atsEmptyState() {
       <div><b>${title}</b><span>${sub}</span></div>
     </div>`;
   return `
-    <div class="an-pre">
-      <p class="an-pre-lead">Paste a job posting and Applio scores how well your resume clears the applicant-tracking systems most companies screen with, plus the exact fixes to raise it.</p>
+    <div class="ats-empty">
+      <div class="ats-empty-label">What you get</div>
       <div class="an-pre-grid">
         ${tile('check', 'Keyword match', 'What the posting asks for vs yours')}
         ${tile('doc', 'Parse check', 'Formatting that trips up the ATS')}
@@ -2656,7 +2660,7 @@ function _showInputModal(title, placeholder, defaultVal, callback) {
   modal.querySelector('.modal-close').onclick = close;
   document.getElementById('input-modal-cancel').onclick = close;
   document.getElementById('input-modal-ok').onclick = submit;
-  field.addEventListener('keydown', function (e) { if (e.key === 'Enter') submit(); });
+  field.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) submit(); });
 }
 
 function _showFolderPicker(callback) {
@@ -2848,7 +2852,7 @@ function _mountFolders(skipAutoGroup) {
   if (!skipAutoGroup) _autoGroupResumes();
   const container = document.getElementById('rb-folders');
   if (!container) return;
-  container.innerHTML = '';
+  container.replaceChildren();
 
   // Compute folder width: 4 columns with 24px gaps
   const gap = 24;
@@ -3283,7 +3287,7 @@ function renderPreview() {
   let sizer = wrap.querySelector('.preview-sizer');
   let frame = sizer && sizer.querySelector('iframe');
   if (!frame) {
-    wrap.innerHTML = '';
+    wrap.replaceChildren();
     sizer = document.createElement('div');
     sizer.className = 'preview-sizer';
     sizer.style.cssText = 'position:relative; margin:0 auto;';
@@ -3980,7 +3984,10 @@ function schedulePreview() {
 }
 
 // Grow a textarea to fit its content so long bullets aren't cramped in a tiny box.
-function _autoGrow(el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; }
+function _autoGrow(el) {
+  if (CSS.supports('field-sizing', 'content')) return;
+  el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px';
+}
 function _wireAutoGrow() {
   document.querySelectorAll('#main textarea').forEach(el => {
     if (!el._agBound) { el._agBound = true; el.style.overflowY = 'hidden'; el.addEventListener('input', () => _autoGrow(el)); }
@@ -4014,6 +4021,7 @@ let _cloudTimer = null;
 function save() {
   resume.updatedAt = Date.now();
   localStorage.setItem('hf_resume', JSON.stringify(resume));
+  try { localStorage.setItem('hf_resume_edit_ts', String(Date.now())); } catch (_) {}
   _syncActiveToList();
   _setSaveStatus('● Unsaved changes', 'var(--warning)');
   clearTimeout(_cloudTimer);
@@ -4055,6 +4063,7 @@ async function saveResume(silent) {
     } catch (_) {}
   }
   _setSaveStatus('✓ Saved', 'var(--success)');
+  track('version_save');
   // Open version history (button save) so users can restore versions. A keyboard
   // save (⌘S) stays quiet so it doesn't yank focus into a modal mid-edit.
   if (!silent) openModal('version');
@@ -4069,7 +4078,7 @@ document.addEventListener('keydown', function (e) {
 });
 
 function signOut() {
-  ['hf_token','hf_email','hf_resume','hf_jobs','hf_jobs_ts','hf_profile','hf_ai_results','hf_welcome','hf_onboarded','hf_onboarding_answers','hf_first_action_done','hf_walkthrough_done'].forEach(k => localStorage.removeItem(k));
+  ['hf_token','hf_email','hf_resume','hf_jobs','hf_jobs_ts','hf_profile','hf_ai_results','hf_welcome','hf_onboarded','hf_onboarding_answers','hf_first_action_done'].forEach(k => localStorage.removeItem(k));
   location.href = '/';
 }
 
@@ -4225,6 +4234,7 @@ async function ai(endpoint, body) {
     throw new Error(data.error || `Request failed (${r.status})`);
   }
   const data = await r.json();
+  if (window.HFEngagement) HFEngagement.trackAI();
   // Sync the consumed free-trial count and let the user know how many remain.
   if (data && data._trial && CURRENT_USER) {
     CURRENT_USER.aiTrials = CURRENT_USER.aiTrials || {};
@@ -4850,7 +4860,7 @@ function _applyTailorBulletsClone(r, suggestions) {
 function _tailorAtsImprovement(beforeResume, r, jd) {
   if (!window.AtsEngine || !jd || String(jd).trim().length < 20) return null;
   try {
-    const after = JSON.parse(JSON.stringify(beforeResume));
+    const after = structuredClone(beforeResume);
     if (r && r.summary && r.summary.trim()) { after.personal = after.personal || {}; after.personal.summary = r.summary.trim(); }
     _applyTailorBulletsClone(after, (r && r.bulletSuggestions) || []);
     const b = AtsEngine.score(_resumeToText(beforeResume), jd).score;
@@ -4868,7 +4878,7 @@ async function aiTailor() {
     return;
   }
   // Snapshot the resume BEFORE tailoring so we can show the ATS score lift afterward.
-  const _beforeSnap = JSON.parse(JSON.stringify(resume));
+  const _beforeSnap = structuredClone(resume);
   const _host = document.getElementById('tailor-result');
   if (_host) _host.innerHTML = _aiToolLoading('Tailoring your resume to the job description…');
   try {
@@ -4957,9 +4967,9 @@ function _trackerDialog(title, company, jd) {
 function _runJDRedFlags(text) {
   var host = document.getElementById('jd-redflags-result');
   if (!host || !window.scanJDRedFlags) return;
-  if (!text || text.trim().length < 40) { host.innerHTML = ''; return; }
+  if (!text || text.trim().length < 40) { host.replaceChildren(); return; }
   var r = scanJDRedFlags(text);
-  if (!r.flags.length) { host.innerHTML = ''; return; }
+  if (!r.flags.length) { host.replaceChildren(); return; }
   var sevIcon = { red: '<span style="color:#ef4444;">&#9679;</span>', yellow: '<span style="color:#f59e0b;">&#9679;</span>' };
   var html = '<div style="margin:12px 0 4px;padding:12px 14px;border-radius:10px;border:1px solid var(--border);background:var(--bg-card,var(--bg));">' +
     '<div style="display:flex;align-items:center;gap:6px;margin-bottom:8px;">' +
@@ -5631,7 +5641,7 @@ async function restoreVersion(i) {
   // Deep-clone so edits don't mutate the archived snapshot, and KEEP the
   // version history (snapshots are stored without it, so a raw assign would
   // wipe every saved version on the next save).
-  resume = _normalizeResume(JSON.parse(JSON.stringify(snap)));   // legacy snapshots may miss keys
+  resume = _normalizeResume(structuredClone(snap));   // legacy snapshots may miss keys
   resume.versions = history;
   save(); closeModal('version'); renderMain();
   toast('Version restored', { type: 'success' });
@@ -5642,7 +5652,7 @@ async function restoreVersion(i) {
 function _renderJDRedFlags(text, hostId) {
   const host = document.getElementById(hostId);
   if (!host || !window.scanJDRedFlags) return;
-  if (!text || text.trim().length < 30) { host.innerHTML = ''; return; }
+  if (!text || text.trim().length < 30) { host.replaceChildren(); return; }
   const r = scanJDRedFlags(text);
   if (!r.flags.length) {
     host.innerHTML = '<div style="display:flex;align-items:center;gap:6px;padding:8px 12px;background:var(--bg-2);border:1px solid var(--border);border-radius:10px;font-size:12px;color:var(--muted);">' +
@@ -5743,7 +5753,7 @@ async function aiLinkedInGen() {
     }
     html += '</div></div>';
     host.innerHTML = html;
-  } catch (e) { if (e.message !== 'Premium required' && e.message !== 'Sign up required') { host.innerHTML = ''; toast(_aiErrMsg(e), { type: 'error' }); } else host.innerHTML = ''; }
+  } catch (e) { if (e.message !== 'Premium required' && e.message !== 'Sign up required') { host.replaceChildren(); toast(_aiErrMsg(e), { type: 'error' }); } else host.replaceChildren(); }
   finally { aiLoadingDone(); }
 }
 window.aiLinkedInGen = aiLinkedInGen;
@@ -5826,7 +5836,7 @@ async function aiInterviewPrep() {
     const body = typeof r === 'string' ? r : (r && r.text) || '';
     host.innerHTML = '<div class="ai-result-box ai-result-amber"><div class="ai-result-label">✦ Interview Questions</div><div style="padding:14px;">' +
       _renderInterviewResult(body) + '</div></div>';
-  } catch (e) { if (e.message !== 'Premium required' && e.message !== 'Sign up required') { host.innerHTML = ''; toast(_aiErrMsg(e), { type: 'error' }); } else host.innerHTML = ''; }
+  } catch (e) { if (e.message !== 'Premium required' && e.message !== 'Sign up required') { host.replaceChildren(); toast(_aiErrMsg(e), { type: 'error' }); } else host.replaceChildren(); }
   finally { aiLoadingDone(); }
 }
 window.aiInterviewPrep = aiInterviewPrep;
@@ -5866,9 +5876,9 @@ async function ivSubmitAnswer(qId, questionText) {
     fb.innerHTML = _renderFeedbackResult(r);
   } catch (e) {
     if (e.message !== 'Premium required' && e.message !== 'Sign up required') {
-      fb.innerHTML = '';
+      fb.replaceChildren();
       toast(_aiErrMsg(e), { type: 'error' });
-    } else fb.innerHTML = '';
+    } else fb.replaceChildren();
   } finally { aiLoadingDone(); }
 }
 window.ivSubmitAnswer = ivSubmitAnswer;
@@ -5979,7 +5989,7 @@ async function importResume(optText) {
     const r = await ai('parse', { text });
     if (r.resume) {
       resume = _normalizeImported(r.resume);
-      save(); renderMain();
+      save(); goSection('personal');
       toast('Resume imported', { type: 'success' });
       track('resume_import');
       ok = true;
@@ -6322,6 +6332,15 @@ async function _hydrateFromCloud() {
   _ensureCustomSections();
   hydrate();
   renderCustomNav();
+  // Apply template from signup flow (?tpl= param persisted through login)
+  var _signupTpl = localStorage.getItem('hf_signup_tpl');
+  if (_signupTpl) {
+    localStorage.removeItem('hf_signup_tpl');
+    if (TEMPLATE_DEFS.some(function (t) { return t.id === _signupTpl; }) && !_tplLocked(_signupTpl)) {
+      resume.template = _signupTpl;
+      save();
+    }
+  }
   renderMain();
   if (IS_ANON) _initAnonUI();
   // Only auto-open the ATS-funnel import for ALREADY-onboarded users; for brand-new
@@ -6393,7 +6412,7 @@ async function _hydrateFromCloud() {
 
     // Escape: close modals/drawers
     if (e.key === 'Escape') {
-      const backdrop = document.querySelector('.modal-backdrop.open, .app-dialog-bd.app-dialog-bd-in, .rail-drawer-bd.open');
+      const backdrop = document.querySelector('.modal-backdrop.open, .app-dialog-bd.app-dialog-bd-in');
       if (backdrop) backdrop.click();
       const sidebar = document.querySelector('.sidebar.mob-open');
       if (sidebar) sidebar.classList.remove('mob-open');

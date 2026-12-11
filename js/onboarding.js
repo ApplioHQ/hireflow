@@ -1,6 +1,5 @@
-/* onboarding.js -- mandatory first-run flow for new users.
-   Full-screen, immersive. Eight screens: welcome, search stage, target role,
-   company/current role, experience level, location, import resume, summary.
+/* onboarding.js -- first-run flow for new users.
+   Full-screen, immersive. Three screens: search stage, profile, import resume.
    Triggers ONLY on first-time signup via hf_onboard_new flag. */
 (function () {
   'use strict';
@@ -15,10 +14,10 @@
   var TOKEN = null;
   try { TOKEN = localStorage.getItem('hf_token'); } catch (e) {}
 
-  var TOTAL = 8;
+  var TOTAL = 3;
   var step = 0;
   var data = {};
-  var overlay, track, progFill, dotsEl;
+  var overlay, progFill;
 
   var STAGE_MAP = {
     'Actively applying': 'active',
@@ -33,18 +32,14 @@
     '10+': 'expert'
   };
 
-
   var ICONS = {
     rocket: '<path d="M4 13a8 8 0 0 1 7 7a6 6 0 0 0 3 -5a9 9 0 0 0 6 -8a3 3 0 0 0 -3 -3a9 9 0 0 0 -8 6a6 6 0 0 0 -5 3"/><path d="M7 14a6 6 0 0 0 -3 6a6 6 0 0 0 6 -3"/><path d="M14 9a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/>',
     send: '<path d="M10 14l11 -11"/><path d="M21 3l-6.5 18a.55 .55 0 0 1 -1 0l-3.5 -7l-7 -3.5a.55 .55 0 0 1 0 -1l18 -6.5"/>',
     eye: '<path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0"/><path d="M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6"/>',
     calendar: '<path d="M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12"/><path d="M16 3v4"/><path d="M8 3v4"/><path d="M4 11h16"/>',
     compass: '<path d="M8 16l2 -6l6 -2l-2 6l-6 2"/><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/>',
-    clock: '<path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"/><path d="M12 7v5l3 3"/>',
     upload: '<path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"/><path d="M7 9l5 -5l5 5"/><path d="M12 4l0 12"/>',
     filePlus: '<path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2"/><path d="M12 11l0 6"/><path d="M9 14l6 0"/>',
-    briefcase: '<path d="M3 9a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2l0 -9"/><path d="M8 7v-2a2 2 0 0 1 2 -2h4a2 2 0 0 1 2 2v2"/><path d="M12 12l0 .01"/><path d="M3 13a20 20 0 0 0 18 0"/>',
-    mapPin: '<path d="M9 11a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/><path d="M17.657 16.657l-4.243 4.243a2 2 0 0 1 -2.827 0l-4.244 -4.243a8 8 0 1 1 11.314 0"/>',
     arrowRight: '<path d="M5 12l14 0"/><path d="M13 18l6 -6"/><path d="M13 6l6 6"/>'
   };
 
@@ -67,10 +62,7 @@
       + '.onb-dots-pat{position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.06) 1px,transparent 1px);background-size:24px 24px;mask-image:radial-gradient(ellipse at 50% 40%,black 10%,transparent 65%);opacity:.5;}'
       + '.onb-prog{position:relative;z-index:3;height:4px;background:rgba(255,255,255,.05);flex-shrink:0;}'
       + '.onb-prog-fill{height:100%;background:linear-gradient(90deg,#5a3ce8,#8370ff);transition:width .5s cubic-bezier(.22,1,.36,1);border-radius:0 2px 2px 0;}'
-      + '.onb-dots{display:flex;gap:8px;justify-content:center;padding:18px 0 0;position:relative;z-index:3;}'
-      + '.onb-dot{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.12);transition:all .3s ease;}'
-      + '.onb-dot.on{background:#6d4dfc;box-shadow:0 0 8px rgba(109,77,252,.5);}'
-      + '.onb-dot.dn{background:rgba(109,77,252,.35);}'
+      + '.onb-step-label{text-align:center;padding:16px 0 0;font-size:13px;font-weight:600;color:#9a9aa2;position:relative;z-index:3;}'
       + '.onb-body{display:flex;flex:1;position:relative;z-index:2;overflow:hidden;}'
       + '.onb-left{flex:1;display:flex;flex-direction:column;justify-content:center;overflow:hidden;position:relative;}'
       + '.onb-screen{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:48px;opacity:0;pointer-events:none;transform:translateY(16px);transition:opacity .4s cubic-bezier(.22,1,.36,1),transform .4s cubic-bezier(.22,1,.36,1);overflow-y:auto;}'
@@ -79,11 +71,6 @@
       + '.onb-label{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:#8a73f8;margin-bottom:10px;}'
       + '.onb-h{font-size:clamp(24px,3vw,32px);font-weight:700;letter-spacing:-.02em;line-height:1.3;margin:0 0 8px;}'
       + '.onb-sub{font-size:15px;color:#9a9aa2;line-height:1.55;margin:0 0 28px;}'
-      + '.onb-logo{width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,#5a3ce8,#8370ff);display:flex;align-items:center;justify-content:center;margin-bottom:20px;box-shadow:0 0 0 0 rgba(109,77,252,.4);animation:onbPulse 2s ease infinite;}'
-      + '.onb-logo svg{width:26px;height:26px;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;fill:none;}'
-      + '@keyframes onbPulse{0%,100%{box-shadow:0 0 0 0 rgba(109,77,252,.4)}50%{box-shadow:0 0 0 12px rgba(109,77,252,0)}}'
-      + '.onb-pill{display:inline-flex;align-items:center;gap:8px;background:rgba(109,77,252,.1);border:1px solid rgba(109,77,252,.22);border-radius:20px;padding:7px 16px;font-size:13px;font-weight:600;color:#c2b8fd;margin-bottom:26px;}'
-      + '.onb-pill svg{width:15px;height:15px;}'
       + '.onb-cards{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:24px;}'
       + '.onb-card{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:18px 16px;cursor:pointer;transition:all .2s cubic-bezier(.4,0,.2,1);}'
       + '.onb-card:hover{border-color:rgba(109,77,252,.4);background:rgba(109,77,252,.06);}'
@@ -102,12 +89,12 @@
       + '.onb-skip{background:none;border:none;color:#9a9aa2;font-size:13px;font-weight:600;cursor:pointer;padding:8px 0;font-family:inherit;}'
       + '.onb-skip:hover{color:#e6e9f5;}'
       + '.onb-nav{display:flex;align-items:center;gap:14px;margin-top:4px;}'
-      + '.onb-exp{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:24px;}'
-      + '.onb-ec{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:20px 16px;cursor:pointer;text-align:center;transition:all .2s;}'
+      + '.onb-exp{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px;}'
+      + '.onb-ec{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:16px 10px;cursor:pointer;text-align:center;transition:all .2s;}'
       + '.onb-ec:hover{border-color:rgba(109,77,252,.4);background:rgba(109,77,252,.06);}'
       + '.onb-ec.sel{border-color:#6d4dfc;background:rgba(109,77,252,.12);transform:scale(1.015);box-shadow:0 0 20px rgba(109,77,252,.15);}'
-      + '.onb-ec-n{font-size:24px;font-weight:800;color:#8a73f8;}'
-      + '.onb-ec-l{font-size:12px;color:#9a9aa2;margin-top:3px;}'
+      + '.onb-ec-n{font-size:20px;font-weight:800;color:#8a73f8;}'
+      + '.onb-ec-l{font-size:11px;color:#9a9aa2;margin-top:3px;}'
       + '.onb-import{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:20px;}'
       + '.onb-ic{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:26px 16px;cursor:pointer;text-align:center;transition:all .2s;}'
       + '.onb-ic:hover{border-color:rgba(109,77,252,.4);}'
@@ -117,29 +104,27 @@
       + '.onb-ic-ico svg{width:30px;height:30px;}'
       + '.onb-ic-t{font-size:15px;font-weight:700;margin-bottom:4px;}'
       + '.onb-ic-d{font-size:12px;color:#9a9aa2;}'
-      + '.onb-ta{width:100%;box-sizing:border-box;min-height:180px;padding:14px 16px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);border-radius:12px;color:#e6e9f5;font-size:14px;line-height:1.55;font-family:inherit;resize:vertical;outline:none;transition:border-color .2s;margin-bottom:12px;}'
+      + '.onb-ta{width:100%;box-sizing:border-box;height:180px;max-height:180px;overflow-y:auto;padding:14px 16px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);border-radius:12px;color:#e6e9f5;font-size:14px;line-height:1.55;font-family:inherit;resize:none;outline:none;transition:border-color .2s;margin-bottom:12px;}'
       + '.onb-ta:focus{border-color:#6d4dfc;}'
-      + '.onb-sum{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:18px 22px;margin-bottom:24px;}'
-      + '.onb-sr{display:flex;justify-content:space-between;padding:8px 0;font-size:14px;}'
-      + '.onb-sr span:first-child{color:#9a9aa2;}'
-      + '.onb-sr span:last-child{font-weight:600;}'
-      + '.onb-sr+.onb-sr{border-top:1px solid rgba(255,255,255,.06);}'
-      + '.onb-cf{position:absolute;width:6px;height:6px;border-radius:50%;pointer-events:none;opacity:0;}'
-      + '@keyframes onbCF{0%{opacity:1;transform:translateY(0) rotate(0)}100%{opacity:0;transform:translateY(200px) rotate(720deg)}}'
-      + '@media(prefers-reduced-motion:reduce){.onb-orb,.onb-logo{animation:none;}.onb-screen{transition:opacity .15s;transform:none!important;}}'
-      + '@media(max-width:768px){.onb-screen{padding:32px 20px;}.onb-cards,.onb-exp,.onb-import{grid-template-columns:1fr 1fr;}}';
+      + '.onb-tpl-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px;}'
+      + '.onb-tpl-card{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:8px;cursor:pointer;text-align:center;transition:all .2s;}'
+      + '.onb-tpl-card:hover{border-color:rgba(109,77,252,.4);background:rgba(109,77,252,.06);}'
+      + '.onb-tpl-card.sel{border-color:#6d4dfc;background:rgba(109,77,252,.12);transform:scale(1.02);box-shadow:0 0 20px rgba(109,77,252,.12);}'
+      + '.onb-tpl-thumb{aspect-ratio:8.5/11;overflow:hidden;border-radius:6px;background:rgba(255,255,255,.03);margin-bottom:6px;}'
+      + '.onb-tpl-thumb svg{width:100%;height:100%;}'
+      + '.onb-tpl-name{font-size:11px;font-weight:600;color:#9a9aa2;}'
+      + '.onb-import-toggle{margin-top:16px;}'
+      + '.onb-import-sum{cursor:pointer;color:#9a9aa2;font-size:13px;font-weight:600;list-style:none;}'
+      + '.onb-import-sum::-webkit-details-marker{display:none;}'
+      + '.onb-import-sum::before{content:"+ ";color:#8a73f8;}'
+      + 'details[open] .onb-import-sum::before{content:"- ";}'
+      + '@media(prefers-reduced-motion:reduce){.onb-orb{animation:none;}.onb-screen{transition:opacity .15s;transform:none!important;}}'
+      + '@media(max-width:768px){.onb-screen{padding:32px 20px;}.onb-cards,.onb-import{grid-template-columns:1fr 1fr;}.onb-exp{grid-template-columns:1fr 1fr;}.onb-tpl-grid{grid-template-columns:repeat(2,1fr);}}';
     var st = document.createElement('style'); st.id = 'onb-css'; st.textContent = css;
     document.head.appendChild(st);
   }
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
-
-  function updateDots() {
-    if (!dotsEl) return;
-    var h = '';
-    for (var i = 0; i < TOTAL; i++) h += '<div class="onb-dot ' + (i === step ? 'on' : i < step ? 'dn' : '') + '"></div>';
-    dotsEl.innerHTML = h;
-  }
 
   function goTo(n) {
     var prev = overlay.querySelector('.onb-screen.on');
@@ -148,23 +133,12 @@
     var next = overlay.querySelector('[data-s="' + n + '"]');
     if (next) next.classList.add('on');
     if (progFill) progFill.style.width = ((n + 1) / TOTAL * 100) + '%';
-    updateDots();
-    if (n === 7) buildSummary();
+    var label = overlay.querySelector('.onb-step-label');
+    if (label) label.textContent = 'Step ' + (n + 1) + ' of ' + TOTAL;
   }
 
-  // Screen 0: Welcome
+  // Screen 0: Job search stage
   function s0() {
-    return '<div class="onb-inner">'
-      + '<div class="onb-logo">' + ico('rocket') + '</div>'
-      + '<h1 class="onb-h">Let\'s set up your career copilot</h1>'
-      + '<p class="onb-sub">We\'ll personalize your tools, templates, and AI suggestions based on where you are in your career.</p>'
-      + '<div class="onb-pill">' + ico('clock') + ' Takes about 90 seconds</div><br>'
-      + '<button class="onb-btn" data-go="1">Let\'s go <span style="margin-left:4px">&rarr;</span></button>'
-      + '</div>';
-  }
-
-  // Screen 1: Job search stage
-  function s1() {
     var cards = [
       ['send', 'Actively applying', 'Sending apps this week'],
       ['eye', 'Starting to look', 'Browsing, not committed'],
@@ -172,7 +146,6 @@
       ['compass', 'Just exploring', 'Curious what\'s here']
     ];
     return '<div class="onb-inner">'
-      + '<div class="onb-label">Step 1 of 7</div>'
       + '<h2 class="onb-h">Where are you in your job search?</h2>'
       + '<p class="onb-sub">This shapes which tools we surface first.</p>'
       + '<div class="onb-cards">' + cards.map(function (c) {
@@ -182,127 +155,65 @@
           + '<div class="onb-card-t">' + esc(c[1]) + '</div>'
           + '<div class="onb-card-d">' + esc(c[2]) + '</div></div>';
       }).join('') + '</div>'
-      + '<button class="onb-btn" data-go="2"' + (data.stage ? '' : ' disabled') + '>Continue</button>'
+      + '<div class="onb-nav"><button class="onb-btn" data-go="1"' + (data.stage ? '' : ' disabled') + '>Continue</button><button class="onb-skip" data-skip>Skip for now</button></div>'
       + '</div>';
   }
 
-  // Screen 2: Target role
-  function s2() {
+  // Screen 1: Target role + experience + location (combined, all optional)
+  function s1() {
+    var levels = [['0-2', 'Entry'], ['3-5', 'Mid'], ['6-10', 'Senior'], ['10+', 'Expert']];
     return '<div class="onb-inner">'
-      + '<div class="onb-label">Step 2 of 7</div>'
-      + '<h2 class="onb-h">What role are you targeting?</h2>'
-      + '<p class="onb-sub">This powers salary insights, skill-gap analysis, and interview prep -- all tuned to your exact role.</p>'
-      + '<input class="onb-inp" id="onb-role" placeholder="e.g. Senior Product Manager" value="' + esc(data.targetRole || '') + '">'
-      + '<button class="onb-btn" id="onb-b2" data-go="3"' + (data.targetRole ? '' : ' disabled') + '>Continue</button>'
-      + '</div>';
-  }
-
-  // Screen 3: Company + current role
-  function s3() {
-    return '<div class="onb-inner">'
-      + '<div class="onb-label">Step 3 of 7</div>'
-      + '<h2 class="onb-h">Where do you work now?</h2>'
-      + '<p class="onb-sub">Current context helps the AI write better bullets and tailor suggestions.</p>'
-      + '<input class="onb-inp" id="onb-company" placeholder="Company name" value="' + esc(data.company || '') + '">'
-      + '<input class="onb-inp" id="onb-currentRole" placeholder="Current or most recent title" value="' + esc(data.currentRole || '') + '">'
-      + '<div class="onb-nav"><button class="onb-btn" data-go="4">Continue</button><button class="onb-skip" data-go="4">Skip this step</button></div>'
-      + '</div>';
-  }
-
-  // Screen 4: Experience level
-  function s4() {
-    var levels = [['0-2', 'Entry level'], ['3-5', 'Mid level'], ['6-10', 'Senior'], ['10+', 'Expert']];
-    return '<div class="onb-inner">'
-      + '<div class="onb-label">Step 4 of 7</div>'
-      + '<h2 class="onb-h">Years of experience?</h2>'
-      + '<p class="onb-sub">Calibrates salary benchmarks and seniority framing.</p>'
+      + '<h2 class="onb-h">Tell us about you</h2>'
+      + '<p class="onb-sub">All optional. This personalizes salary insights, templates, and AI suggestions.</p>'
+      + '<input class="onb-inp" id="onb-role" placeholder="Target role, e.g. Senior Product Manager" value="' + esc(data.targetRole || '') + '">'
       + '<div class="onb-exp">' + levels.map(function (l) {
         var sel = data.exp === l[0] ? ' sel' : '';
         return '<div class="onb-ec' + sel + '" data-pick="exp" data-val="' + l[0] + '"><div class="onb-ec-n">' + l[0] + '</div><div class="onb-ec-l">' + l[1] + '</div></div>';
       }).join('') + '</div>'
-      + '<button class="onb-btn" data-go="5"' + (data.exp ? '' : ' disabled') + '>Continue</button>'
+      + '<input class="onb-inp" id="onb-location" placeholder="Location, e.g. San Francisco, CA" value="' + esc(data.location || '') + '">'
+      + '<div class="onb-nav"><button class="onb-btn" data-go="2">Continue</button><button class="onb-skip" data-skip>Skip for now</button></div>'
       + '</div>';
   }
 
-  // Screen 5: Location
-  function s5() {
-    return '<div class="onb-inner">'
-      + '<div class="onb-label">Step 5 of 7</div>'
-      + '<h2 class="onb-h">Where are you based?</h2>'
-      + '<p class="onb-sub">Unlocks salary insights benchmarked to your city.</p>'
-      + '<input class="onb-inp" id="onb-location" placeholder="e.g. San Francisco, CA" value="' + esc(data.location || '') + '">'
-      + '<div class="onb-nav"><button class="onb-btn" data-go="6">Continue</button><button class="onb-skip" data-go="6">Skip this step</button></div>'
-      + '</div>';
-  }
-
-  // Screen 6: Import resume
-  function s6() {
-    return '<div class="onb-inner">'
-      + '<div class="onb-label">Step 6 of 7</div>'
-      + '<h2 class="onb-h">Bring your resume to life</h2>'
-      + '<p class="onb-sub">Import what you have, or start fresh -- AI helps either way.</p>'
-      + '<div class="onb-import">'
-      +   '<div class="onb-ic pri' + (data.importChoice === 'import' ? ' sel' : '') + '" data-pick="importChoice" data-val="import"><div class="onb-ic-ico">' + ico('upload') + '</div><div class="onb-ic-t">Import resume</div><div class="onb-ic-d">Paste text or upload</div></div>'
-      +   '<div class="onb-ic' + (data.importChoice === 'fresh' ? ' sel' : '') + '" data-pick="importChoice" data-val="fresh"><div class="onb-ic-ico">' + ico('filePlus') + '</div><div class="onb-ic-t">Start fresh</div><div class="onb-ic-d">Build from scratch</div></div>'
-      + '</div>'
-      + '<div id="onb-import-area" style="display:none;">'
-      +   '<textarea class="onb-ta" id="onb-import-ta" placeholder="Paste your resume text here..."></textarea>'
-      +   '<button class="onb-btn" id="onb-analyze-btn" data-analyze>Analyze with AI</button>'
-      + '</div>'
-      + '<button class="onb-btn" id="onb-b6" data-go="7"' + (data.importChoice ? '' : ' disabled') + ' style="' + (data.importChoice === 'import' ? 'display:none' : '') + '">Continue</button>'
-      + '</div>';
-  }
-
-  // Screen 7: Summary
-  function s7() {
-    return '<div class="onb-inner">'
-      + '<div class="onb-label">All set</div>'
-      + '<h2 class="onb-h">Your workspace is ready</h2>'
-      + '<p class="onb-sub">Here\'s what we personalized for you:</p>'
-      + '<div class="onb-sum" id="onb-sum"></div>'
-      + '<button class="onb-btn" data-finish>Start building <span style="margin-left:4px">&rarr;</span></button>'
-      + '</div>';
-  }
-
-  function buildSummary() {
-    var el = document.getElementById('onb-sum');
-    if (!el) return;
-    var rows = [
-      ['Search stage', data.stage],
-      ['Target role', data.targetRole],
-      ['Company', data.company],
-      ['Current role', data.currentRole],
-      ['Experience', data.exp ? data.exp + ' years' : null],
-      ['Location', data.location],
-      ['Resume', data.importChoice === 'import' ? 'Imported' : data.importChoice === 'fresh' ? 'Starting fresh' : null]
-    ];
-    el.innerHTML = rows.filter(function (r) { return r[1]; }).map(function (r) {
-      return '<div class="onb-sr"><span>' + esc(r[0]) + '</span><span>' + esc(r[1]) + '</span></div>';
+  // Screen 2: Pick a template + optional import
+  var FEATURED_TPLS = ['modern','harvard','executive','minimal','cascade','elegant','professional','classic'];
+  function s2() {
+    var defs = (typeof TEMPLATE_DEFS !== 'undefined') ? TEMPLATE_DEFS : [];
+    var thumbs = (typeof TEMPLATE_THUMBS !== 'undefined') ? TEMPLATE_THUMBS : {};
+    var featured = [];
+    FEATURED_TPLS.forEach(function (id) {
+      var t = defs.find(function (d) { return d.id === id; });
+      if (t) featured.push(t);
+    });
+    if (!featured.length) featured = defs.slice(0, 8);
+    var grid = featured.map(function (t) {
+      var sel = data.template === t.id ? ' sel' : '';
+      return '<div class="onb-tpl-card' + sel + '" data-pick="template" data-val="' + esc(t.id) + '">'
+        + '<div class="onb-tpl-thumb">' + (thumbs[t.id] || '') + '</div>'
+        + '<div class="onb-tpl-name">' + esc(t.name) + '</div>'
+        + '</div>';
     }).join('');
-    confetti();
-  }
-
-  function confetti() {
-    var cols = ['#6d4dfc', '#8370ff', '#5a3ce8', '#c2b8fd', '#a594ff'];
-    for (var i = 0; i < 25; i++) {
-      var d = document.createElement('div');
-      d.className = 'onb-cf';
-      d.style.left = (20 + Math.random() * 60) + '%';
-      d.style.top = '35%';
-      d.style.width = d.style.height = (4 + Math.random() * 4) + 'px';
-      d.style.background = cols[Math.floor(Math.random() * cols.length)];
-      d.style.animation = 'onbCF ' + (1.2 + Math.random() * .6) + 's ease-out ' + (Math.random() * .5) + 's forwards';
-      overlay.appendChild(d);
-    }
+    return '<div class="onb-inner">'
+      + '<h2 class="onb-h">Pick a template to start</h2>'
+      + '<p class="onb-sub">All 31 templates are free. You can change anytime.</p>'
+      + '<div class="onb-tpl-grid">' + grid + '</div>'
+      + '<details class="onb-import-toggle">'
+      +   '<summary class="onb-import-sum">Have an existing resume? Import it</summary>'
+      +   '<div style="margin-top:12px;">'
+      +     '<textarea class="onb-ta" id="onb-import-ta" rows="4" placeholder="Paste your resume text here..."></textarea>'
+      +     '<button class="onb-btn" id="onb-analyze-btn" data-analyze style="font-size:13px;padding:10px 20px;">Analyze with AI</button>'
+      +   '</div>'
+      + '</details>'
+      + '<div class="onb-nav">'
+      +   '<button class="onb-btn" data-finish' + (data.template ? '' : ' disabled') + '>Start building <span style="margin-left:4px">&rarr;</span></button>'
+      +   '<button class="onb-skip" data-skip>Skip, use default</button>'
+      + '</div>'
+      + '</div>';
   }
 
   function captureInputs() {
     var r = document.getElementById('onb-role');
     if (r && r.value.trim()) data.targetRole = r.value.trim();
-    var c = document.getElementById('onb-company');
-    if (c && c.value.trim()) data.company = c.value.trim();
-    var cr = document.getElementById('onb-currentRole');
-    if (cr && cr.value.trim()) data.currentRole = cr.value.trim();
     var loc = document.getElementById('onb-location');
     if (loc && loc.value.trim()) data.location = loc.value.trim();
   }
@@ -312,8 +223,6 @@
     try { profile = JSON.parse(localStorage.getItem('hf_profile') || '{}'); } catch (e) { profile = {}; }
     if (data.stage && STAGE_MAP[data.stage]) profile.searchStatus = STAGE_MAP[data.stage];
     if (data.targetRole) profile.targetRole = data.targetRole;
-    if (data.company) profile.company = data.company;
-    if (data.currentRole) profile.currentRole = data.currentRole;
     if (data.exp && EXP_MAP[data.exp]) profile.seniority = EXP_MAP[data.exp];
     if (data.location) profile.location = data.location;
     profile.updatedAt = Date.now();
@@ -327,11 +236,10 @@
     var answers = {
       stage: data.stage || '',
       targetRole: data.targetRole || '',
-      company: data.company || '',
-      currentRole: data.currentRole || '',
       seniority: (data.exp && EXP_MAP[data.exp]) || '',
       location: data.location || '',
-      importChoice: data.importChoice || ''
+      importChoice: data.importChoice || '',
+      template: data.template || ''
     };
     try { localStorage.setItem('hf_onboarding_answers', JSON.stringify(answers)); } catch (e) {}
     if (API && TOKEN) {
@@ -348,15 +256,38 @@
     saveToProfile();
     sendAnswers();
     try { localStorage.setItem('hf_onboarded', '1'); } catch (e) {}
+    if (API && TOKEN) {
+      fetch(API + '/track', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN },
+        body: JSON.stringify({ name: 'onboarding_complete' })
+      }).catch(function () {});
+    }
     if (overlay) { overlay.style.transition = 'opacity .2s'; overlay.style.opacity = '0'; setTimeout(function () { if (overlay) overlay.remove(); }, 210); }
     document.documentElement.style.overflow = '';
+    if (data.template) {
+      try {
+        var r = JSON.parse(localStorage.getItem('hf_resume') || 'null') || {};
+        r.template = data.template;
+        localStorage.setItem('hf_resume', JSON.stringify(r));
+      } catch (e) {}
+    }
     if (typeof goSection === 'function') { try { goSection('personal'); } catch (e) {} }
+    setTimeout(function () {
+      var inp = document.querySelector('[data-bind="personal.fullName"]');
+      if (inp && !inp.value) inp.focus();
+    }, 500);
     if (typeof window.startAppWalkthrough === 'function') window.startAppWalkthrough();
   }
 
   function onClick(e) {
-    var t = e.target.closest ? e.target.closest('[data-go],[data-pick],[data-analyze],[data-finish]') : null;
+    var t = e.target.closest ? e.target.closest('[data-go],[data-pick],[data-analyze],[data-finish],[data-skip]') : null;
     if (!t) return;
+
+    if (t.hasAttribute('data-skip')) {
+      finish();
+      return;
+    }
 
     if (t.hasAttribute('data-pick')) {
       var key = t.getAttribute('data-pick');
@@ -368,24 +299,22 @@
           c.classList.toggle('sel', c === t);
         });
       }
-      // Enable the continue button on the current screen
       var screen = t.closest('.onb-screen');
       if (screen) {
-        var btn = screen.querySelector('.onb-btn[data-go]');
+        var btn = screen.querySelector('.onb-btn[data-go],.onb-btn[data-finish]');
         if (btn) btn.disabled = false;
       }
-      // Import choice: show/hide textarea
       if (key === 'importChoice') {
         var area = document.getElementById('onb-import-area');
-        var b6 = document.getElementById('onb-b6');
+        var b2 = document.getElementById('onb-b2');
         if (val === 'import') {
           if (area) area.style.display = '';
-          if (b6) b6.style.display = 'none';
+          if (b2) b2.style.display = 'none';
           var ta = document.getElementById('onb-import-ta');
           if (ta) setTimeout(function () { ta.focus(); }, 100);
         } else {
           if (area) area.style.display = 'none';
-          if (b6) { b6.style.display = ''; b6.disabled = false; }
+          if (b2) { b2.style.display = ''; b2.disabled = false; }
         }
       }
       return;
@@ -401,7 +330,7 @@
       t.disabled = true; t.textContent = 'Analyzing...';
       Promise.resolve(typeof importResume === 'function' ? importResume(text) : false).then(function (ok) {
         if (ok) {
-          goTo(7);
+          finish();
         } else {
           t.disabled = false; t.textContent = 'Analyze with AI';
         }
@@ -418,6 +347,7 @@
     }
 
     if (t.hasAttribute('data-finish')) {
+      if (t.disabled) return;
       finish();
       return;
     }
@@ -427,8 +357,6 @@
     var el = e.target;
     if (el.id === 'onb-role') {
       data.targetRole = el.value.trim();
-      var b2 = document.getElementById('onb-b2');
-      if (b2) b2.disabled = !data.targetRole;
     }
   }
 
@@ -438,26 +366,19 @@
     overlay.id = 'onb-overlay';
     overlay.innerHTML = ''
       + '<div class="onb-bg"><div class="onb-orb onb-o1"></div><div class="onb-orb onb-o2"></div><div class="onb-orb onb-o3"></div><div class="onb-dots-pat"></div></div>'
-      + '<div class="onb-prog"><div class="onb-prog-fill" id="onb-prog-fill" style="width:12.5%"></div></div>'
-      + '<div class="onb-dots" id="onb-dots"></div>'
+      + '<div class="onb-prog"><div class="onb-prog-fill" id="onb-prog-fill" style="width:33.3%"></div></div>'
+      + '<div class="onb-step-label">Step 1 of 3</div>'
       + '<div class="onb-body">'
       +   '<div class="onb-left">'
       +     '<div class="onb-screen on" data-s="0">' + s0() + '</div>'
       +     '<div class="onb-screen" data-s="1">' + s1() + '</div>'
       +     '<div class="onb-screen" data-s="2">' + s2() + '</div>'
-      +     '<div class="onb-screen" data-s="3">' + s3() + '</div>'
-      +     '<div class="onb-screen" data-s="4">' + s4() + '</div>'
-      +     '<div class="onb-screen" data-s="5">' + s5() + '</div>'
-      +     '<div class="onb-screen" data-s="6">' + s6() + '</div>'
-      +     '<div class="onb-screen" data-s="7">' + s7() + '</div>'
       +   '</div>'
       + '</div>';
     document.body.appendChild(overlay);
     document.documentElement.style.overflow = 'hidden';
 
     progFill = document.getElementById('onb-prog-fill');
-    dotsEl = document.getElementById('onb-dots');
-    updateDots();
 
     overlay.addEventListener('click', onClick);
     overlay.addEventListener('input', onInput);

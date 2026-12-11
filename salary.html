@@ -43,8 +43,18 @@
   }
 }
 </script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://appliohq.com/" },
+    { "@type": "ListItem", "position": 2, "name": "Salary Insights", "item": "https://appliohq.com/salary" }
+  ]
+}
+</script>
 <style>
-  .sw-wrap { max-width: 860px; margin: 0 auto; padding: 28px 20px 80px; }
+  .sw-wrap { max-width: 1280px; margin: 0 auto; padding: 28px 20px 80px; }
 
   /* ---- Header ---- */
   .sw-hero { text-align: center; margin-bottom: 24px; }
@@ -780,8 +790,8 @@ document.getElementById('sw-levels').addEventListener('click', function(e){
   b.classList.add('active');
 });
 document.getElementById('sw-go').addEventListener('click', lookup);
-document.getElementById('sw-role').addEventListener('keydown', function(e){ if (e.key === 'Enter') lookup(); });
-document.getElementById('sw-location').addEventListener('keydown', function(e){ if (e.key === 'Enter') lookup(); });
+document.getElementById('sw-role').addEventListener('keydown', function(e){ if (e.key === 'Enter' && !e.isComposing) lookup(); });
+document.getElementById('sw-location').addEventListener('keydown', function(e){ if (e.key === 'Enter' && !e.isComposing) lookup(); });
 
 (async function() {
   _emptyState();
@@ -805,6 +815,7 @@ document.getElementById('sw-location').addEventListener('keydown', function(e){ 
 </script>
 <script src="js/acctcenter.js"></script>
 <script src="/js/appshell.js?v=20261110d"></script>
+<script src="/js/engagement.js?v=20261128"></script>
 <script src="/js/pwa.js" defer></script>
 </body>
 </html>

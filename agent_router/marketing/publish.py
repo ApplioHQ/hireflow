@@ -8,10 +8,17 @@ log = logging.getLogger(__name__)
 def extract_title(content):
     """Pull a title from the first line if it looks like a headline."""
     lines = content.strip().split("\n")
-    first = lines[0].strip()
+    first = lines[0].strip().lstrip("# ").strip()
     if len(first) < 120 and len(lines) > 1:
         return first, "\n".join(lines[1:]).strip()
     return "", content
+
+
+def clean_metadata(content):
+    """Remove agent metadata that should never appear in published posts."""
+    content = re.sub(r"\[[\d,]+\s*tokens?\]", "", content, flags=re.I)
+    content = re.sub(r"^---(?:POST|END)---\s*$", "", content, flags=re.M)
+    return content.rstrip()
 
 
 def extract_hashtags(content):
@@ -21,6 +28,12 @@ def extract_hashtags(content):
     if last and all(w.startswith("#") for w in last.split()):
         tags = ",".join(w.lstrip("#") for w in last.split())
         return "\n".join(lines[:-1]).rstrip(), tags
+    # Also handle "Tags: #foo #bar" or "Tags: #foo #bar [12345 tokens]"
+    if re.match(r"^Tags:\s*#", last):
+        tag_part = re.sub(r"\[.*?\]", "", last)
+        tags_raw = re.findall(r"#(\w+)", tag_part)
+        tags = ",".join(tags_raw) if tags_raw else ""
+        return "\n".join(lines[:-1]).rstrip(), tags
     return content, ""
 
 
@@ -28,6 +41,8 @@ def publish(channel, content):
     """Post content to the given channel. Returns {"ok": bool, ...}."""
     if not content or not content.strip():
         return {"ok": False, "error": "No content to post"}
+
+    content = clean_metadata(content)
 
     try:
         if channel == "linkedin":

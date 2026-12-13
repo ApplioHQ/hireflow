@@ -31,6 +31,27 @@ IMAGE_TYPES = engine.IMAGE_TYPES
 name = engine.name
 
 
+def _extract_post_content(chat):
+    """Extract the post content from a marketing chat's messages."""
+    post_block = ""
+    fallback = ""
+    for msg in chat.get("messages", []):
+        text = msg.get("text", "")
+        if "---POST---" in text:
+            start = text.index("---POST---") + len("---POST---")
+            end = text.index("---END---") if "---END---" in text else len(text)
+            extracted = text[start:end].strip()
+            if extracted and extracted != "(your content here)":
+                post_block = extracted
+        elif msg.get("role") == "agent" and text.strip():
+            step = msg.get("step", "")
+            if step != "orchestrate":
+                fallback = text.strip()
+            elif len(text.strip()) > 100:
+                fallback = text.strip()
+    return post_block or fallback
+
+
 class ApiError(Exception):
     def __init__(self, status, message):
         super().__init__(message)
@@ -386,17 +407,7 @@ class Handler(BaseHTTPRequestHandler):
                 chat = eng.store.chat(MARKETING_PROJECT_ID, chat_id)
             except Exception:
                 raise ApiError(404, "Post not found")
-            content = ""
-            for msg in chat.get("messages", []):
-                text = msg.get("text", "")
-                if "---POST---" in text:
-                    start = text.index("---POST---") + len("---POST---")
-                    end = text.index("---END---") if "---END---" in text else len(text)
-                    extracted = text[start:end].strip()
-                    if extracted and extracted != "(your content here)":
-                        content = extracted
-                elif msg.get("role") == "agent" and msg.get("step") != "orchestrate" and text.strip():
-                    content = text.strip()
+            content = _extract_post_content(chat)
             entry = sched.history.get_entry(chat_id) if sched else None
             channel = entry.get("channel", "") if entry else ""
             status = entry.get("status", "") if entry else ""
@@ -419,17 +430,7 @@ class Handler(BaseHTTPRequestHandler):
                 chat = eng.store.chat(MARKETING_PROJECT_ID, chat_id)
             except Exception:
                 raise ApiError(404, "Chat not found")
-            content = ""
-            for msg in chat.get("messages", []):
-                text = msg.get("text", "")
-                if "---POST---" in text:
-                    start = text.index("---POST---") + len("---POST---")
-                    end = text.index("---END---") if "---END---" in text else len(text)
-                    extracted = text[start:end].strip()
-                    if extracted and extracted != "(your content here)":
-                        content = extracted
-                elif msg.get("role") == "agent" and msg.get("step") != "orchestrate" and text.strip():
-                    content = text.strip()
+            content = _extract_post_content(chat)
             edited = str(b.get("edited_content", "")).strip()
             if edited:
                 content = edited

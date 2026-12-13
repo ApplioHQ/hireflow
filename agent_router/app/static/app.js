@@ -743,17 +743,21 @@ async function pollMktChat(chatId) {
     const lastAgent = agentMsgs[agentMsgs.length - 1];
     const isLive = lastAgent?.live || chat.status === "running";
     let text = "";
+    let postBlock = "";
+    let fallback = "";
     for (const m of msgs) {
       const t = m.text || "";
       if (t.includes("---POST---")) {
         const start = t.indexOf("---POST---") + 10;
         const end = t.includes("---END---") ? t.indexOf("---END---") : t.length;
         const extracted = t.substring(start, end).trim();
-        if (extracted && extracted !== "(your content here)") text = extracted;
-      } else if (m.role === "agent" && m.step !== "orchestrate" && t.trim()) {
-        text = t.trim();
+        if (extracted && extracted !== "(your content here)") postBlock = extracted;
+      } else if (m.role === "agent" && t.trim()) {
+        if (m.step !== "orchestrate") fallback = t.trim();
+        else if (t.trim().length > 100) fallback = t.trim();
       }
     }
+    text = postBlock || fallback;
     if (text) {
       // #25 Show live word count during drafting
       const wcEl = $("#mkt-viewer-wc");

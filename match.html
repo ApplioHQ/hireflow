@@ -109,7 +109,7 @@
   .bm-row:nth-child(4){ animation-delay:.18s; }
   @supports (animation-delay: calc(sibling-index() * 1s)) { .bm-row { animation-delay:calc((sibling-index() - 1) * .06s); } }
   .bm-row:hover { transform:translateY(-1px); box-shadow:var(--sh-2); }
-  .bm-row.best { border-color:transparent; background:linear-gradient(180deg, rgba(109,77,252,.08), var(--bg-1)) padding-box, var(--gradient) border-box; box-shadow:var(--sh-2), 0 0 30px rgba(109,77,252,.12); }
+  .bm-row.best { border-color:transparent; background:var(--bg-1) padding-box, var(--gradient) border-box; box-shadow:var(--sh-2), 0 0 30px rgba(109,77,252,.12); }
   .bm-row-head { display:flex; align-items:center; gap:12px; padding:14px 16px; }
   .bm-rank { font-size:13px; font-weight:800; color:var(--muted); min-width:22px; text-align:center; }
   .bm-score { font-size:26px; font-weight:800; min-width:64px; text-align:center; font-variant-numeric:tabular-nums; }

@@ -414,72 +414,164 @@ function renderHead() {
     </div>`;
 }
 
+// #1 Word count targets per channel
+const CHANNEL_WORD_TARGETS = { linkedin: [150, 300], substack: [500, 1000], indiehackers: [200, 500], devto: [400, 800], facebook: [50, 150] };
+// #2 Channel labels + icons shared across dashboard
+const CHANNEL_LABELS = { linkedin: "LinkedIn", substack: "Substack", indiehackers: "Indie Hackers", devto: "Dev.to", facebook: "Facebook" };
+const CHANNEL_ICONS = {
+  linkedin: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg>',
+  substack: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M22.539 8.242H1.46V5.406h21.08v2.836zM1.46 10.812V24L12 18.11 22.54 24V10.812H1.46zM22.54 0H1.46v2.836h21.08V0z"/></svg>',
+  indiehackers: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><rect width="24" height="24" rx="4"/><text x="12" y="17" text-anchor="middle" font-size="14" font-weight="bold" fill="var(--bg)">IH</text></svg>',
+  devto: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M7.42 10.05c-.18-.16-.46-.23-.84-.23H6v4.36h.58c.37 0 .67-.08.84-.23.2-.18.3-.5.3-1.95s-.1-1.77-.3-1.95zM0 4.94v14.12h24V4.94H0zM8.56 15.3c-.44.58-1.06.77-2.53.77H4.71V8.53h1.4c1.67 0 2.16.18 2.6.9.27.43.29.6.29 2.72 0 2.54-.04 2.72-.44 3.15zm4.84-5.5H11.6v2.17h1.47v1.52H11.6v2.18h1.8v1.52H10.3V7h3.1v1.8zm7.38 6.17c-.6 1.29-1.56 1.4-2.3.42-.36-.48-.45-.72-.45-2.52 0-1.84.08-2.03.45-2.52.72-1 1.69-.87 2.3.42l.14.4v3.4l-.14.4z"/></svg>',
+  facebook: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>'
+};
+// #3 Active channel filter for recent posts
+let mktChannelFilter = "all";
+// #4 Track viewer channel for approve flow
+let mktViewerChannel = "";
+// #5 Editable draft state
+let mktEditMode = false;
+
+// #6 Word count with target indicator
+function mktWordCount(text, channel) {
+  const words = text.split(/\s+/).filter(Boolean).length;
+  const target = CHANNEL_WORD_TARGETS[channel];
+  if (!target) return `<span class="mkt-wc">${words} words</span>`;
+  const [min, max] = target;
+  const cls = words < min ? "mkt-wc under" : words > max ? "mkt-wc over" : "mkt-wc good";
+  return `<span class="${cls}">${words}/${min}-${max} words</span>`;
+}
+
+// #7 Quality checks on draft content
+function mktQualityChecks(text) {
+  const issues = [];
+  if (/–|—/.test(text)) issues.push("Contains em/en dashes");
+  if (/in today's fast-paced|game-changer|unlock your potential|here's the thing|let that sink in/i.test(text)) issues.push("Contains AI slop phrases");
+  if (/do not |is not |can not |will not /i.test(text) && !/do not /i.test(text.substring(0, 20))) issues.push("Missing contractions (don't, isn't, can't)");
+  if (text.split("\n").filter((l) => l.trim()).length < 3) issues.push("Very short, may need more substance");
+  const sentences = text.split(/[.!?]+/).filter((s) => s.trim());
+  if (sentences.length > 3 && sentences.every((s) => s.split(/\s+/).length > 15)) issues.push("All sentences are long, vary the length");
+  return issues;
+}
+
+// #8 Relative time for posts ("2h ago", "3d ago")
+function mktRelativeTime(isoTime) {
+  const secs = (Date.now() - new Date(isoTime).getTime()) / 1000;
+  if (secs < 60) return "just now";
+  if (secs < 3600) return `${Math.floor(secs / 60)}m ago`;
+  if (secs < 86400) return `${Math.floor(secs / 3600)}h ago`;
+  if (secs < 604800) return `${Math.floor(secs / 86400)}d ago`;
+  return new Date(isoTime).toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
 function renderMarketingDashboard() {
   const ms = marketingStatus;
   const body = $("#marketing-body");
   if (!body) return;
   if (!ms) {
-    body.innerHTML = `<div class="mkt-dashboard"><p class="muted">Loading...</p></div>`;
+    // #9 Loading skeleton instead of plain text
+    body.innerHTML = `<div class="mkt-dashboard">
+      <div class="mkt-skeleton-bar shimmer-wrap"></div>
+      <div class="mkt-skeleton-grid"><div class="mkt-skeleton-card shimmer-wrap"></div><div class="mkt-skeleton-card shimmer-wrap"></div><div class="mkt-skeleton-card shimmer-wrap"></div></div>
+      <div class="mkt-skeleton-bar shimmer-wrap" style="margin-top:20px"></div>
+      <div class="mkt-skeleton-row shimmer-wrap"></div><div class="mkt-skeleton-row shimmer-wrap"></div>
+    </div>`;
     fetchMarketingStatus();
     return;
   }
-  const channelLabels = { linkedin: "LinkedIn", substack: "Substack", indiehackers: "Indie Hackers", devto: "Dev.to", facebook: "Facebook" };
-  const channelIcons = {
-    linkedin: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg>',
-    substack: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M22.539 8.242H1.46V5.406h21.08v2.836zM1.46 10.812V24L12 18.11 22.54 24V10.812H1.46zM22.54 0H1.46v2.836h21.08V0z"/></svg>',
-    indiehackers: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><rect width="24" height="24" rx="4"/><text x="12" y="17" text-anchor="middle" font-size="14" font-weight="bold" fill="var(--bg)">IH</text></svg>',
-    devto: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M7.42 10.05c-.18-.16-.46-.23-.84-.23H6v4.36h.58c.37 0 .67-.08.84-.23.2-.18.3-.5.3-1.95s-.1-1.77-.3-1.95zM0 4.94v14.12h24V4.94H0zM8.56 15.3c-.44.58-1.06.77-2.53.77H4.71V8.53h1.4c1.67 0 2.16.18 2.6.9.27.43.29.6.29 2.72 0 2.54-.04 2.72-.44 3.15zm4.84-5.5H11.6v2.17h1.47v1.52H11.6v2.18h1.8v1.52H10.3V7h3.1v1.8zm7.38 6.17c-.6 1.29-1.56 1.4-2.3.42-.36-.48-.45-.72-.45-2.52 0-1.84.08-2.03.45-2.52.72-1 1.69-.87 2.3.42l.14.4v3.4l-.14.4z"/></svg>',
-    facebook: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>'
-  };
   const creds = ms.credentials || {};
+  // #10 Total posts count in header
+  const totalPosts = (ms.recent_posts || []).length;
+  const postedCount = (ms.recent_posts || []).filter((p) => p.status === "posted").length;
   const cards = (ms.channels || []).map((ch) => {
     const next = ms.next_tasks.find((t) => t.channel === ch);
     const nextTime = next ? new Date(next.time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "--";
     const connected = creds[ch];
     const statusLabel = connected ? "Connected" : "Draft only";
     const statusClass = connected ? "available" : "unavailable";
-    const icon = channelIcons[ch] || "";
-    return `<div class="mkt-card">
-      <div class="mkt-card-head"><span class="mkt-icon">${icon}</span><span class="mkt-card-name">${esc(channelLabels[ch] || ch)}</span></div>
+    const icon = CHANNEL_ICONS[ch] || "";
+    // #11 Show word count target on channel cards
+    const target = CHANNEL_WORD_TARGETS[ch];
+    const targetLabel = target ? `${target[0]}-${target[1]} words` : "";
+    // #12 Show posted count per channel
+    const channelPosts = (ms.recent_posts || []).filter((p) => p.channel === ch);
+    const channelPosted = channelPosts.filter((p) => p.status === "posted").length;
+    // #13 Setup hint for unconnected channels
+    const setupHint = !connected ? `<span class="mkt-setup-hint">Add credentials to auto-post</span>` : "";
+    return `<div class="mkt-card${connected ? "" : " mkt-card-draft"}">
+      <div class="mkt-card-head"><span class="mkt-icon">${icon}</span><span class="mkt-card-name">${esc(CHANNEL_LABELS[ch] || ch)}</span></div>
       <div class="mkt-card-status"><span class="status-dot ${statusClass}"></span>${statusLabel}</div>
+      <div class="mkt-card-meta">
+        ${targetLabel ? `<span class="mkt-card-target">${targetLabel}</span>` : ""}
+        <span class="mkt-card-count">${channelPosted} posted</span>
+      </div>
       <div class="mkt-card-next">Next: ${esc(nextTime)}</div>
-      <button type="button" class="btn small mkt-post-btn" data-mkt-trigger="${esc(ch)}">
-        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-        Post now</button></div>`;
+      ${setupHint}
+      <div class="mkt-card-actions">
+        <button type="button" class="btn small mkt-post-btn" data-mkt-trigger="${esc(ch)}">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+          Post now</button>
+        <button type="button" class="btn small mkt-topic-btn" data-mkt-topic="${esc(ch)}" title="Post with a specific topic">Topic</button>
+      </div></div>`;
   }).join("");
-  const recent = (ms.recent_posts || []).slice(0, 10).reverse().map((p) => {
-    const icon = channelIcons[p.channel] || "";
-    const statusClass = p.status === "posted" ? "posted" : p.status === "approved" ? "approved" : "drafted";
-    const date = new Date(p.time);
-    const dateStr = date.toLocaleDateString([], { month: "short", day: "numeric" });
-    const timeStr = date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-    return `<div class="mkt-post-row" data-mkt-view="${esc(p.chat_id || "")}">
+  // #14 Channel filter tabs for recent posts
+  const allChannels = ms.channels || [];
+  const filterTabs = `<div class="mkt-filter-tabs">
+    <button type="button" class="mkt-filter-tab${mktChannelFilter === "all" ? " active" : ""}" data-mkt-filter="all">All</button>
+    ${allChannels.map((ch) => `<button type="button" class="mkt-filter-tab${mktChannelFilter === ch ? " active" : ""}" data-mkt-filter="${esc(ch)}">${CHANNEL_ICONS[ch] || ""} ${esc(CHANNEL_LABELS[ch] || ch)}</button>`).join("")}
+  </div>`;
+  // #15 Filter recent posts by channel
+  const filteredPosts = (ms.recent_posts || []).filter((p) => mktChannelFilter === "all" || p.channel === mktChannelFilter);
+  const recent = filteredPosts.slice(0, 20).reverse().map((p) => {
+    const icon = CHANNEL_ICONS[p.channel] || "";
+    const statusClass = p.status === "posted" ? "posted" : p.status === "approved" ? "approved" : p.status === "rejected" ? "rejected" : "drafted";
+    // #16 Use relative time
+    const timeLabel = mktRelativeTime(p.time);
+    // #17 Show published URL if available
+    const urlLink = p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener" class="mkt-post-link" title="View published post"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6M15 3h6v6M10 14L21 3"/></svg></a>` : "";
+    return `<div class="mkt-post-row" data-mkt-view="${esc(p.chat_id || "")}" data-mkt-channel="${esc(p.channel)}">
       <span class="mkt-post-icon">${icon}</span>
       <span class="mkt-post-summary">${esc(p.summary)}</span>
       <span class="mkt-post-status ${statusClass}">${esc(p.status)}</span>
-      <span class="mkt-post-date">${dateStr} ${timeStr}</span>
+      ${urlLink}
+      <span class="mkt-post-date" title="${new Date(p.time).toLocaleString()}">${timeLabel}</span>
       <svg class="mkt-post-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 18l6-6-6-6"/></svg>
     </div>`;
-  }).join("") || `<div class="mkt-empty">No posts yet. Trigger one from a channel above.</div>`;
+  }).join("") || `<div class="mkt-empty">${mktChannelFilter === "all" ? "No posts yet. Trigger one from a channel above." : `No ${CHANNEL_LABELS[mktChannelFilter] || mktChannelFilter} posts yet.`}</div>`;
   const statusDot = ms.enabled ? "available" : "unavailable";
   const statusText = ms.enabled ? "Running" : "Paused";
   body.innerHTML = `<div class="mkt-dashboard">
     <div class="mkt-status-bar">
       <div class="mkt-status-left"><span class="status-dot ${statusDot}"></span><span>Scheduler ${statusText}</span></div>
-      <button type="button" class="btn small" id="mkt-toggle-btn">${ms.enabled ? "Pause" : "Resume"}</button>
+      <div class="mkt-status-right">
+        <span class="mkt-stats-pill">${postedCount} posted / ${totalPosts} total</span>
+        <button type="button" class="btn small" id="mkt-toggle-btn">${ms.enabled ? "Pause" : "Resume"}</button>
+        <button type="button" class="icon-btn" id="mkt-refresh-btn" title="Refresh"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 105.64-12.6L1 10"/></svg></button>
+      </div>
     </div>
     <div class="mkt-section-label">Channels</div>
     <div class="mkt-channels">${cards}</div>
-    <div class="mkt-section-label">Recent posts</div>
+    <div class="mkt-section-header">
+      <div class="mkt-section-label">Recent posts</div>
+      ${filterTabs}
+    </div>
     <div class="mkt-posts-list">${recent}</div>
   </div>
   <div class="mkt-post-viewer" id="mkt-post-viewer" hidden>
     <div class="mkt-viewer-head">
       <button type="button" class="icon-btn" id="mkt-viewer-back"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
       <span class="mkt-viewer-title">Draft</span>
-      <button type="button" class="icon-btn" id="mkt-copy-post" title="Copy to clipboard"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg></button>
-      <button type="button" class="btn small mkt-approve-btn" id="mkt-approve-post">Approve to post</button>
+      <span class="mkt-viewer-channel" id="mkt-viewer-channel"></span>
+      <span class="mkt-viewer-wc" id="mkt-viewer-wc"></span>
+      <div class="mkt-viewer-actions">
+        <button type="button" class="icon-btn" id="mkt-edit-post" title="Edit draft"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+        <button type="button" class="icon-btn" id="mkt-copy-post" title="Copy to clipboard"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg></button>
+        <button type="button" class="btn small mkt-regen-btn" id="mkt-regen-post" title="Regenerate draft">Regenerate</button>
+        <button type="button" class="btn small mkt-reject-btn" id="mkt-reject-post">Reject</button>
+        <button type="button" class="btn small mkt-approve-btn" id="mkt-approve-post">Approve to post</button>
+      </div>
     </div>
+    <div class="mkt-viewer-quality" id="mkt-viewer-quality" hidden></div>
     <div class="mkt-viewer-content" id="mkt-viewer-content"></div>
   </div>`;
 }
@@ -515,15 +607,29 @@ function toggleMarketingOverlay(show) {
 // marketing dashboard actions
 let _mktPollTimer = null;
 
-function openMktViewer(chatId, live = false) {
+function openMktViewer(chatId, live = false, channel = "") {
   const viewer = $("#mkt-post-viewer");
   const content = $("#mkt-viewer-content");
   const title = viewer?.querySelector(".mkt-viewer-title");
   const approveBtn = $("#mkt-approve-post");
+  const rejectBtn = $("#mkt-reject-post");
+  const regenBtn = $("#mkt-regen-post");
   if (!viewer || !content) return;
   viewer.dataset.chatId = chatId;
   viewer.hidden = false;
+  mktEditMode = false;
+  // #34 Store channel for viewer context
+  if (channel) mktViewerChannel = channel;
+  const channelEl = $("#mkt-viewer-channel");
+  if (channelEl && mktViewerChannel) {
+    channelEl.innerHTML = `${CHANNEL_ICONS[mktViewerChannel] || ""} ${esc(CHANNEL_LABELS[mktViewerChannel] || mktViewerChannel)}`;
+  }
   if (approveBtn) { approveBtn.hidden = live; approveBtn.disabled = false; approveBtn.textContent = "Approve to post"; approveBtn.classList.remove("approved"); }
+  if (rejectBtn) rejectBtn.hidden = live;
+  if (regenBtn) regenBtn.hidden = live;
+  // #35 Hide quality panel on new open
+  const qualityEl = $("#mkt-viewer-quality");
+  if (qualityEl) qualityEl.hidden = true;
   if (live) {
     if (title) title.textContent = "Hermes is writing...";
     content.innerHTML = `<div class="mkt-live-wrap"><div class="working shimmer-wrap"><span class="typing-dots"><span></span><span></span><span></span></span>Hermes is drafting...</div></div>`;
@@ -534,19 +640,88 @@ function openMktViewer(chatId, live = false) {
   }
 }
 
+// #36 Keyboard shortcut: Cmd/Ctrl+Enter to approve
+document.addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+    const approveBtn = $("#mkt-approve-post");
+    const viewer = $("#mkt-post-viewer");
+    if (approveBtn && viewer && !viewer.hidden && !approveBtn.hidden && !approveBtn.disabled) {
+      e.preventDefault();
+      approveBtn.click();
+    }
+  }
+  // #37 Escape to close viewer
+  if (e.key === "Escape") {
+    const viewer = $("#mkt-post-viewer");
+    if (viewer && !viewer.hidden) {
+      e.preventDefault();
+      stopMktPoll();
+      viewer.hidden = true;
+    }
+  }
+});
+
 async function loadMktPost(chatId) {
   const content = $("#mkt-viewer-content");
   if (!content) return;
   try {
     const r = await api("/api/marketing/post", { chat_id: chatId });
+    // #18 Store channel on viewer for approve flow
+    mktViewerChannel = r.channel || "";
+    const channelEl = $("#mkt-viewer-channel");
+    if (channelEl && mktViewerChannel) {
+      channelEl.innerHTML = `${CHANNEL_ICONS[mktViewerChannel] || ""} ${esc(CHANNEL_LABELS[mktViewerChannel] || mktViewerChannel)}`;
+    }
+    // #19 Show posted URL if already published
+    const approveBtn = $("#mkt-approve-post");
+    if (r.status === "posted" && approveBtn) {
+      approveBtn.textContent = "Posted";
+      approveBtn.classList.add("approved");
+      approveBtn.disabled = true;
+    }
+    if (r.status === "rejected" && approveBtn) {
+      approveBtn.textContent = "Rejected";
+      approveBtn.disabled = true;
+    }
     if (r.content) {
-      content.innerHTML = `<pre class="mkt-draft-text">${esc(r.content)}</pre>`;
+      mktEditMode = false;
+      // #20 Word count indicator
+      const wcEl = $("#mkt-viewer-wc");
+      if (wcEl) wcEl.innerHTML = mktWordCount(r.content, mktViewerChannel);
+      // #21 Quality checks panel
+      const qualityEl = $("#mkt-viewer-quality");
+      const issues = mktQualityChecks(r.content);
+      if (qualityEl) {
+        if (issues.length) {
+          qualityEl.hidden = false;
+          qualityEl.innerHTML = `<div class="mkt-quality-header"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="var(--warn)" stroke-width="2" stroke-linecap="round"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><path d="M12 9v4M12 17h.01"/></svg> Quality issues</div>
+            <ul class="mkt-quality-list">${issues.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`;
+        } else {
+          qualityEl.hidden = false;
+          qualityEl.innerHTML = `<div class="mkt-quality-header mkt-quality-ok"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="var(--ok)" stroke-width="2" stroke-linecap="round"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg> Looks good</div>`;
+        }
+      }
+      // #22 Render draft with markdown formatting
+      content.innerHTML = `<div class="mkt-draft-text">${renderMktDraft(r.content)}</div>`;
+      // #23 Show published URL bar if posted
+      if (r.url) {
+        content.innerHTML += `<div class="mkt-published-bar"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="var(--ok)" stroke-width="2" stroke-linecap="round"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg> Published: <a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)}</a></div>`;
+      }
     } else {
       content.innerHTML = `<p class="muted">No content found. The agent may not have finished writing.</p>`;
     }
   } catch (err) {
     content.innerHTML = `<p class="muted">Could not load post: ${esc(err.message)}</p>`;
   }
+}
+
+// #24 Render marketing draft with basic formatting
+function renderMktDraft(text) {
+  return esc(text).split("\n").map((line) => {
+    if (/^#{1,3}\s/.test(line)) return `<strong>${line}</strong>`;
+    if (!line.trim()) return "<br>";
+    return line;
+  }).join("\n");
 }
 
 function stopMktPoll() {
@@ -580,9 +755,12 @@ async function pollMktChat(chatId) {
       }
     }
     if (text) {
+      // #25 Show live word count during drafting
+      const wcEl = $("#mkt-viewer-wc");
+      if (wcEl) wcEl.innerHTML = mktWordCount(text, mktViewerChannel);
       const rendered = isLive
-        ? `<pre class="mkt-draft-text">${esc(text)}</pre><div class="working shimmer-wrap"><span class="typing-dots"><span></span><span></span><span></span></span>Writing...</div>`
-        : `<pre class="mkt-draft-text">${esc(text)}</pre>`;
+        ? `<div class="mkt-draft-text">${renderMktDraft(text)}</div><div class="working shimmer-wrap"><span class="typing-dots"><span></span><span></span><span></span></span>Writing...</div>`
+        : `<div class="mkt-draft-text">${renderMktDraft(text)}</div>`;
       content.innerHTML = rendered;
     }
     if (isLive) {
@@ -590,8 +768,23 @@ async function pollMktChat(chatId) {
       if (approveBtn) approveBtn.hidden = true;
       _mktPollTimer = setTimeout(() => pollMktChat(chatId), 800);
     } else {
-      if (title) title.textContent = "Draft";
+      if (title) title.textContent = "Draft ready";
       if (approveBtn) { approveBtn.hidden = false; approveBtn.disabled = false; }
+      // #26 Show quality checks when draft is done
+      if (text) {
+        const qualityEl = $("#mkt-viewer-quality");
+        const issues = mktQualityChecks(text);
+        if (qualityEl) {
+          if (issues.length) {
+            qualityEl.hidden = false;
+            qualityEl.innerHTML = `<div class="mkt-quality-header"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="var(--warn)" stroke-width="2" stroke-linecap="round"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><path d="M12 9v4M12 17h.01"/></svg> Quality issues</div>
+              <ul class="mkt-quality-list">${issues.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`;
+          } else {
+            qualityEl.hidden = false;
+            qualityEl.innerHTML = `<div class="mkt-quality-header mkt-quality-ok"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="var(--ok)" stroke-width="2" stroke-linecap="round"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg> Looks good</div>`;
+          }
+        }
+      }
       fetchMarketingStatus();
     }
   } catch {
@@ -608,7 +801,8 @@ document.addEventListener("click", async (e) => {
     try {
       const r = await api("/api/marketing/trigger", { channel });
       if (r.chat_id) {
-        openMktViewer(r.chat_id, true);
+        // #38 Pass channel to viewer
+        openMktViewer(r.chat_id, true, channel);
       } else {
         toast(`${channel} post triggered`);
       }
@@ -626,7 +820,9 @@ document.addEventListener("click", async (e) => {
   if (viewPost) {
     const chatId = viewPost.dataset.mktView;
     if (!chatId) { toast("No chat ID for this post"); return; }
-    openMktViewer(chatId);
+    // #39 Pass channel from data attribute
+    const channel = viewPost.dataset.mktChannel || "";
+    openMktViewer(chatId, false, channel);
     return;
   }
   if (e.target.closest("#mkt-viewer-back")) {
@@ -647,10 +843,15 @@ document.addEventListener("click", async (e) => {
     const chatId = viewer?.dataset.chatId;
     if (!chatId) { toast("No post to approve"); return; }
     const btn = e.target.closest("#mkt-approve-post");
+    // #27 Get edited content if in edit mode
+    const editArea = viewer.querySelector(".mkt-edit-area");
+    const editedContent = editArea ? editArea.value.trim() : "";
     btn.disabled = true;
     btn.textContent = "Publishing...";
     try {
-      const r = await api("/api/marketing/approve", { chat_id: chatId });
+      const payload = { chat_id: chatId };
+      if (editedContent) payload.edited_content = editedContent;
+      const r = await api("/api/marketing/approve", payload);
       if (r.posted) {
         btn.textContent = "Posted";
         btn.classList.add("approved");
@@ -670,6 +871,86 @@ document.addEventListener("click", async (e) => {
       btn.disabled = false;
       btn.textContent = "Approve to post";
     }
+    return;
+  }
+  // #28 Reject button
+  if (e.target.closest("#mkt-reject-post")) {
+    const viewer = $("#mkt-post-viewer");
+    const chatId = viewer?.dataset.chatId;
+    if (!chatId) return;
+    const btn = e.target.closest("#mkt-reject-post");
+    btn.disabled = true;
+    try {
+      await api("/api/marketing/reject", { chat_id: chatId });
+      toast("Draft rejected");
+      viewer.hidden = true;
+      fetchMarketingStatus();
+    } catch (err) { toast(err.message); btn.disabled = false; }
+    return;
+  }
+  // #29 Regenerate button
+  if (e.target.closest("#mkt-regen-post")) {
+    const viewer = $("#mkt-post-viewer");
+    const chatId = viewer?.dataset.chatId;
+    if (!chatId || !mktViewerChannel) { toast("No channel to regenerate for"); return; }
+    const btn = e.target.closest("#mkt-regen-post");
+    btn.disabled = true;
+    btn.textContent = "Regenerating...";
+    try {
+      const r = await api("/api/marketing/trigger", { channel: mktViewerChannel });
+      if (r.chat_id) {
+        openMktViewer(r.chat_id, true);
+      }
+    } catch (err) { toast(err.message); }
+    btn.disabled = false;
+    btn.textContent = "Regenerate";
+    return;
+  }
+  // #30 Edit draft toggle
+  if (e.target.closest("#mkt-edit-post")) {
+    const content = $("#mkt-viewer-content");
+    if (!content) return;
+    if (mktEditMode) {
+      mktEditMode = false;
+      const viewer = $("#mkt-post-viewer");
+      loadMktPost(viewer?.dataset.chatId);
+    } else {
+      mktEditMode = true;
+      const text = content.textContent || "";
+      content.innerHTML = `<textarea class="mkt-edit-area">${esc(text)}</textarea>`;
+      const area = content.querySelector(".mkt-edit-area");
+      if (area) { area.focus(); area.selectionStart = area.value.length; }
+    }
+    return;
+  }
+  // #31 Topic-specific post trigger
+  const topicBtn = e.target.closest("[data-mkt-topic]");
+  if (topicBtn) {
+    const channel = topicBtn.dataset.mktTopic;
+    const topic = prompt(`What topic for the ${CHANNEL_LABELS[channel] || channel} post?`);
+    if (!topic) return;
+    topicBtn.disabled = true;
+    try {
+      const r = await api("/api/marketing/trigger", { channel, topic });
+      if (r.chat_id) {
+        mktViewerChannel = channel;
+        openMktViewer(r.chat_id, true);
+      }
+    } catch (err) { toast(err.message); }
+    topicBtn.disabled = false;
+    return;
+  }
+  // #32 Channel filter tabs
+  const filterTab = e.target.closest("[data-mkt-filter]");
+  if (filterTab) {
+    mktChannelFilter = filterTab.dataset.mktFilter;
+    renderMarketingDashboard();
+    return;
+  }
+  // #33 Refresh button
+  if (e.target.closest("#mkt-refresh-btn")) {
+    marketingStatus = null;
+    fetchMarketingStatus();
     return;
   }
 });

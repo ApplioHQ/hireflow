@@ -4,6 +4,32 @@ import re
 
 log = logging.getLogger(__name__)
 
+AI_SLOP = re.compile(
+    r"in today's fast-paced|game-changer|unlock your potential|here's the thing|"
+    r"let that sink in|without further ado|it's no secret that|at the end of the day|"
+    r"the reality is|needless to say", re.I)
+EM_DASH = re.compile(r"[–—]")
+
+
+def validate_content(content, channel=None):
+    """Check content for common issues. Returns list of warning strings."""
+    warnings = []
+    if EM_DASH.search(content):
+        content = EM_DASH.sub(",", content)
+        warnings.append("Replaced em/en dashes with commas")
+    if AI_SLOP.search(content):
+        warnings.append("Contains AI slop phrases")
+    words = len(content.split())
+    targets = {"linkedin": (150, 300), "substack": (500, 1000),
+               "indiehackers": (200, 500), "devto": (400, 800), "facebook": (50, 150)}
+    if channel and channel in targets:
+        lo, hi = targets[channel]
+        if words < lo * 0.5:
+            warnings.append(f"Very short ({words} words, target {lo}-{hi})")
+        elif words > hi * 1.5:
+            warnings.append(f"Very long ({words} words, target {lo}-{hi})")
+    return content, warnings
+
 
 def extract_title(content):
     """Pull a title from the first line if it looks like a headline."""
@@ -43,6 +69,9 @@ def publish(channel, content):
         return {"ok": False, "error": "No content to post"}
 
     content = clean_metadata(content)
+    content, warnings = validate_content(content, channel)
+    if warnings:
+        log.info("Content warnings for %s: %s", channel, "; ".join(warnings))
 
     try:
         if channel == "linkedin":

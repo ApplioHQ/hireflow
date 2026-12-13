@@ -19,29 +19,51 @@ MARKETING_PROMPT = """You are Hermes, running in marketing mode for Applio.
 ---
 TASK: Write a {channel_label} for Applio.
 CHANNEL: {channel}
+TARGET LENGTH: {word_min}-{word_max} words
+TODAY: {today} ({day_of_week})
 
 PREVIOUS POSTS ON THIS CHANNEL (you MUST write about a DIFFERENT topic and use a DIFFERENT hook style):
 {previous}
+
+HOOK TYPES USED RECENTLY (do NOT repeat the most recent one):
+{recent_hooks}
 
 {topic_line}
 
 PROCESS:
 1. Read the previous posts above carefully. Identify the topics and hook styles used.
 2. Pick a topic from the content themes list that is DIFFERENT from the previous posts.
-3. For LinkedIn: pick a hook type (pattern interrupt, specific number, direct contradiction, micro-story, or question that stings) that is DIFFERENT from recent posts.
-4. Write the post. Every sentence should earn its place. If a line doesn't teach, surprise, or move the reader forward, cut it.
-5. Check: does the hook make you want to read the rest? Is the advice specific enough to act on? Would a real person post this? Does it sound different from the previous posts?
-6. Output the final content in the block below.
+3. Pick a hook type that is DIFFERENT from the most recently used one listed above.
+4. Consider today's date. If there's a timely angle (start of week motivation, end of week reflection, seasonal job market trends), use it naturally. Don't force it.
+5. Write the post. Every sentence should earn its place. If a line doesn't teach, surprise, or move the reader forward, cut it.
+6. Self-review checklist before outputting:
+   - Does the hook make you want to read the rest?
+   - Is the advice specific enough to act on?
+   - Would a real person post this?
+   - Does it sound different from the previous posts?
+   - Is the word count within {word_min}-{word_max}?
+   - Are there ZERO em dashes, en dashes, or AI slop phrases?
+   - Does every factual claim hold up? Remove anything you're not sure about.
+   - Read the first sentence again. Would YOU stop scrolling for it?
+7. Output the final content between the markers below. Do NOT include the hook type label, word count, or any metadata. Just the post content.
 
 QUALITY BAR:
 - The first 2-3 lines must stop the scroll. If the hook is generic ("Here's a resume tip..."), rewrite it.
 - Include at least one concrete example, number, or before/after comparison.
 - Every piece of advice must be accurate and actionable, not just motivational fluff.
 - The CTA should feel like a natural extension of the post, not a bolted-on ad.
+- Vary your CTA style. Don't end every post with a link. Sometimes end with a question.
+- If this is a Dev.to post, use markdown formatting. For LinkedIn, use plain text with line breaks.
 
 HARD RULES (violating any of these means the post is rejected):
 - ZERO em dashes or en dashes anywhere. Not a single one. No Unicode characters U+2013 or U+2014. Use commas, periods, colons, or just start a new sentence instead.
-- Write like a real person, not an AI. Read your draft out loud. If it sounds like a LinkedIn influencer template or a corporate blog, rewrite it. Real people use incomplete sentences. They start paragraphs with "And" or "But". They don't write in perfect parallel structure. The post should feel like it was typed, not generated.
+- ZERO AI slop phrases: "in today's fast-paced world", "game-changer", "unlock your potential", "here's the thing", "let that sink in", "without further ado", "it's no secret that", "at the end of the day", "the reality is", "needless to say"
+- Use contractions always: don't, isn't, can't, it's, you're. Never "do not" or "is not".
+- Write like a real person, not an AI. Read your draft out loud. If it sounds like a LinkedIn influencer template or a corporate blog, rewrite it.
+- Do NOT include "Tags:", "[X tokens]", word counts, hook type labels, or any metadata in your output. Just the post content.
+- For Dev.to: add 2-4 relevant hashtag words on the last line, each starting with #, no "Tags:" prefix.
+- For LinkedIn: add 3-5 hashtags on the last line.
+- For Facebook: no hashtags needed.
 
 ---POST---
 (your content here)
@@ -199,6 +221,11 @@ class MarketingScheduler(threading.Thread):
                               "facebook": "Facebook post"}
             label = channel_labels.get(channel, f"{channel} post")
 
+            word_targets = {"linkedin": (150, 300), "substack": (500, 1000),
+                            "indiehackers": (200, 500), "devto": (400, 800),
+                            "facebook": (50, 150)}
+            word_min, word_max = word_targets.get(channel, (100, 500))
+
             if auto_post and self.has_credentials(channel):
                 delegate = DELEGATE_AUTO.format(coder=self.coder, channel=channel)
             else:
@@ -206,9 +233,16 @@ class MarketingScheduler(threading.Thread):
 
             topic_line = f"TOPIC OVERRIDE: Focus on this topic: {topic}" if topic else ""
 
+            now = datetime.now(self.tz)
+            recent_hooks = self.history.recent_hooks(channel, limit=3)
+            hooks_text = "\n".join(f"- {h}" for h in recent_hooks) if recent_hooks else "(none tracked yet)"
+
             prompt = MARKETING_PROMPT.format(
                 brain=self.brain(), channel=channel, channel_label=label,
-                previous=prev_text, topic_line=topic_line, delegate_instructions=delegate)
+                previous=prev_text, topic_line=topic_line, delegate_instructions=delegate,
+                word_min=word_min, word_max=word_max,
+                today=now.strftime("%B %d, %Y"), day_of_week=now.strftime("%A"),
+                recent_hooks=hooks_text)
 
             summary = f"{label}: {topic or 'scheduled post'}"
             project = self.engine.store.project(MARKETING_PROJECT_ID)

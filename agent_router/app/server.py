@@ -381,6 +381,7 @@ class Handler(BaseHTTPRequestHandler):
             if not chat_id:
                 raise ApiError(400, "chat_id is required")
             from marketing.scheduler import MARKETING_PROJECT_ID
+            sched = getattr(eng, "marketing_scheduler", None)
             try:
                 chat = eng.store.chat(MARKETING_PROJECT_ID, chat_id)
             except Exception:
@@ -396,7 +397,12 @@ class Handler(BaseHTTPRequestHandler):
                         content = extracted
                 elif msg.get("role") == "agent" and msg.get("step") != "orchestrate" and text.strip():
                     content = text.strip()
-            return {"chat_id": chat_id, "content": content}
+            entry = sched.history.get_entry(chat_id) if sched else None
+            channel = entry.get("channel", "") if entry else ""
+            status = entry.get("status", "") if entry else ""
+            url = entry.get("url", "") if entry else ""
+            return {"chat_id": chat_id, "content": content, "channel": channel,
+                    "status": status, "url": url}
         if path == "/api/marketing/approve":
             chat_id = str(b.get("chat_id", ""))
             if not chat_id:
@@ -424,6 +430,9 @@ class Handler(BaseHTTPRequestHandler):
                         content = extracted
                 elif msg.get("role") == "agent" and msg.get("step") != "orchestrate" and text.strip():
                     content = text.strip()
+            edited = str(b.get("edited_content", "")).strip()
+            if edited:
+                content = edited
             if not content:
                 raise ApiError(400, "No content found in draft")
             if not sched.has_credentials(channel):
@@ -433,13 +442,23 @@ class Handler(BaseHTTPRequestHandler):
             from marketing.publish import publish
             result = publish(channel, content)
             if result.get("ok"):
-                sched.history.update_status(chat_id, "posted")
+                url = result.get("url", "")
+                sched.history.update_status(chat_id, "posted", url=url)
                 return {"ok": True, "chat_id": chat_id, "status": "posted",
-                        "posted": True, "url": result.get("url", ""), "channel": channel}
+                        "posted": True, "url": url, "channel": channel}
             else:
                 sched.history.update_status(chat_id, "approved")
                 return {"ok": True, "chat_id": chat_id, "status": "approved",
                         "posted": False, "reason": result.get("error", "Unknown error")}
+        if path == "/api/marketing/reject":
+            chat_id = str(b.get("chat_id", ""))
+            if not chat_id:
+                raise ApiError(400, "chat_id is required")
+            sched = getattr(eng, "marketing_scheduler", None)
+            if not sched:
+                raise ApiError(500, "Marketing scheduler not running")
+            sched.history.update_status(chat_id, "rejected")
+            return {"ok": True, "chat_id": chat_id, "status": "rejected"}
         if path == "/api/marketing/credentials":
             creds_path = HERE.parent / "marketing" / "credentials.json"
             connected = {}

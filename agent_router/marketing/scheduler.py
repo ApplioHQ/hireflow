@@ -54,6 +54,7 @@ QUALITY BAR:
 - The CTA should feel like a natural extension of the post, not a bolted-on ad.
 - Vary your CTA style. Don't end every post with a link. Sometimes end with a question.
 - If this is a Dev.to post, use markdown formatting. For LinkedIn, use plain text with line breaks.
+- For LinkedIn and Facebook: the post MUST follow this structure: (1) hook that stops the scroll, (2) genuinely useful content the reader can act on today, (3) CTA that hints back to Applio or asks an engagement question. If you remove the CTA, the post should still be worth reading. If you remove the useful content, the hook and CTA have nothing to connect. All three parts are required.
 
 HARD RULES (violating any of these means the post is rejected):
 - ZERO em dashes or en dashes anywhere. Not a single one. No Unicode characters U+2013 or U+2014. Use commas, periods, colons, or just start a new sentence instead.

@@ -107,11 +107,22 @@ Use ONE of these hook types. Rotate between them.
 - Write tutorials, technical breakdowns, or "how we built X" posts
 
 ### Facebook
-- Casual, conversational tone
-- Shorter posts, 50-150 words
-- Ask questions to drive engagement
-- Link to appliohq.com when natural
-- Good for sharing tips, quick wins, and product updates
+Facebook posts must teach one useful thing a job seeker can act on today.
+
+**Structure:**
+- **Hook (line 1):** One punchy sentence that makes someone stop scrolling. A surprising fact, a bold claim, or a question they can't ignore.
+- **Value (2-4 sentences):** The useful part. One specific tip, one mistake to fix, one thing they didn't know. No filler. Every sentence teaches.
+- **CTA (last line):** Always end with either:
+  - A question that invites comments ("What's the first thing you'd change on your resume?")
+  - A soft nudge to Applio ("Applio fixes this for free. appliohq.com")
+  - A concrete next step ("Go look at your resume's first bullet right now. Does it start with a verb?")
+
+**Rules:**
+- 50-150 words. Short and punchy.
+- Casual tone, like texting a friend advice.
+- Every post must contain at least one specific, actionable piece of advice. Not vibes, not motivation, not "believe in yourself." Specifics.
+- Never post "check out Applio" without giving value first. The CTA is dessert, not the meal.
+- Link to appliohq.com in at most half of posts. The other half end with engagement questions.
 
 ## Rules
 - NEVER fabricate statistics or social proof
@@ -120,7 +131,8 @@ Use ONE of these hook types. Rotate between them.
 - NEVER use AI-slop phrases ("in today's fast-paced world", "game-changer", "unlock your potential", "here's the thing", "let that sink in")
 - NEVER use em dashes (U+2014), en dashes (U+2013), or double hyphens as dash substitutes anywhere in the content. Zero tolerance. Scan your output before finishing.
 - NEVER start two consecutive posts on the same channel with the same hook type
-- Each post must provide genuine value -- teach, inform, or entertain
+- Each post must provide genuine value. The reader should learn something they didn't know, or see something they knew in a new way. If you removed the CTA, the post should still be worth reading on its own.
 - Each post must pass the "would a real person write this?" test. If it reads too clean, rough it up.
 - Every factual claim about resumes, hiring, or job search must be accurate. If you're not sure, don't state it as fact.
 - Applio's CTA should feel earned, not shoehorned. The post teaches something real. Applio is the tool that helps you do it. That's the connection.
+- For LinkedIn and Facebook: every post MUST have a clear hook in the first line and a CTA in the last 1-2 lines. The hook stops the scroll. The CTA gives the reader somewhere to go. The stuff in between must be genuinely useful, not filler to connect them.

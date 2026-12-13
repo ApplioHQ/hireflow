@@ -245,6 +245,31 @@
 - Rate limits: 120 requests/IP/minute global, 20 requests/IP/minute for AI, 50 free AI calls/day, 2 free trials per feature.
 - Hosting: GitHub Pages for static assets, auto-deploys on push to main.
 - Domain: appliohq.com
+- PWA with offline support via service worker
+- Font: Sora (Google Fonts)
+- Authentication: email-based auth, bcrypt password hashing, no email verification required (removed Dec 2026)
+- Security: 256-bit SSL, data encrypted in transit and at rest, no payment data collected
+- Resume data not used for AI training
+- Structured data on homepage: SoftwareApplication, FAQPage, HowTo (4 steps), Organization with social links
+- 11 resume customization options: fonts, spacing, margins, text scale, line height, bullet styles, heading styles, date formats, skills layout (pills/comma/bars)
+- Multi-page resume support (overflow to second page)
+
+## Salary data details (for content about salary features)
+- 3 live sources:
+  1. Adzuna API: 19 countries (US, UK, Canada, Australia, Germany, France, Netherlands, India, Brazil, etc.)
+  2. JSearch: aggregates from Google, LinkedIn, Indeed, Glassdoor
+  3. BLS OES: US Bureau of Labor Statistics Occupational Employment and Wage Statistics (official government data)
+- 270 salary pages: 18 roles x 15 cities
+- Featured salary roles in footer: Software Engineer, Data Scientist, Data Analyst, Product Manager, UX Designer, Marketing Manager, Financial Analyst, HR Manager
+
+## ATS checker details (for content about ATS scoring)
+- Scores resume 0-100 against job description
+- Checks: keyword overlap, section structure, formatting compatibility, content relevance
+- Shows exact keyword gaps (which keywords are missing)
+- Shows formatting fixes (what's not ATS-parseable)
+- No signup required to use the ATS checker at /ats-checker
+- ATS guides for 10 specific systems: Workday, Greenhouse, Lever, iCIMS, Taleo, BambooHR, SmartRecruiters, Workable, Jobvite, Ashby
+- Official caveat: "The score is a guideline, not a guarantee. Applicant tracking systems vary, and no tool can predict every employer's configuration."
 
 ## Content scale (for context, not for claiming in posts)
 - 623 indexed URLs across 6 sitemaps

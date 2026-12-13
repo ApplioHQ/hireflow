@@ -125,8 +125,10 @@ Facebook posts must teach one useful thing a job seeker can act on today.
 - Link to appliohq.com in at most half of posts. The other half end with engagement questions.
 
 ## Rules
-- NEVER fabricate statistics or social proof
-- NEVER claim a number of users, interviews, or hires without Pritam's approval
+- NEVER fabricate statistics, social proof, or rankings. No "#1 resume builder", "top-rated", "thousands of users", "most popular", or any superlative claim that cannot be independently verified. If you wouldn't bet money on it being true, don't write it.
+- NEVER claim a number of users, interviews, hires, or any metric without Pritam's approval
+- NEVER invent awards, rankings, endorsements, or testimonials. Applio has not won awards or been featured unless Pritam says otherwise.
+- Stick to what Applio actually does: AI resume writing, 31 templates, ATS optimization, cover letters, interview prep, salary data, job tracker. All free. That's it. Don't embellish.
 - NEVER post the same content across channels -- each post is original
 - NEVER use AI-slop phrases ("in today's fast-paced world", "game-changer", "unlock your potential", "here's the thing", "let that sink in")
 - NEVER use em dashes (U+2014), en dashes (U+2013), or double hyphens as dash substitutes anywhere in the content. Zero tolerance. Scan your output before finishing.

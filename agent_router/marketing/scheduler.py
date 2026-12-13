@@ -62,6 +62,7 @@ HARD RULES (violating any of these means the post is rejected):
 - Use contractions always: don't, isn't, can't, it's, you're. Never "do not" or "is not".
 - Write like a real person, not an AI. Read your draft out loud. If it sounds like a LinkedIn influencer template or a corporate blog, rewrite it.
 - Do NOT include "Tags:", "[X tokens]", word counts, hook type labels, or any metadata in your output. Just the post content.
+- ZERO unverifiable claims about Applio. No "#1", "top-rated", "thousands of users", "best", "leading", or any ranking/superlative. Only state what Applio actually does (AI resume writing, 31 templates, ATS optimization, cover letters, interview prep, salary data, job tracker, all free). Don't invent stats, awards, or testimonials.
 - For Dev.to: add 2-4 relevant hashtag words on the last line, each starting with #, no "Tags:" prefix.
 - For LinkedIn: add 3-5 hashtags on the last line.
 - For Facebook: no hashtags needed.

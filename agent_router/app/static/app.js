@@ -716,6 +716,9 @@ async function loadMktPost(chatId) {
 }
 
 // #24 Render marketing draft with basic formatting
+function cleanMktMeta(text) {
+  return text.replace(/\[[\d,]+\s*tokens?\]/gi, "").replace(/^---(?:POST|END)---\s*$/gm, "").replace(/^\s*\S+\.\w{2,}\s*$/gm, "").trim();
+}
 function renderMktDraft(text) {
   return esc(text).split("\n").map((line) => {
     if (/^#{1,3}\s/.test(line)) return `<strong>${line}</strong>`;
@@ -757,7 +760,7 @@ async function pollMktChat(chatId) {
         else if (t.trim().length > 100) fallback = t.trim();
       }
     }
-    text = postBlock || fallback;
+    text = cleanMktMeta(postBlock || fallback);
     if (text) {
       // #25 Show live word count during drafting
       const wcEl = $("#mkt-viewer-wc");

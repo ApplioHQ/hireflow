@@ -31,6 +31,20 @@ IMAGE_TYPES = engine.IMAGE_TYPES
 name = engine.name
 
 
+import re as _re
+_TOKEN_RE = _re.compile(r"\[[\d,]+\s*tokens?\]", _re.I)
+_POST_DELIM_RE = _re.compile(r"^---(?:POST|END)---\s*$", _re.M)
+_DOMAIN_LINE_RE = _re.compile(r"^\s*\S+\.\w{2,}\s*$", _re.M)
+
+
+def _clean_post_text(text):
+    """Strip agent metadata from post content."""
+    text = _TOKEN_RE.sub("", text)
+    text = _POST_DELIM_RE.sub("", text)
+    text = _DOMAIN_LINE_RE.sub("", text)
+    return text.strip()
+
+
 def _extract_post_content(chat):
     """Extract the post content from a marketing chat's messages."""
     post_block = ""
@@ -49,7 +63,7 @@ def _extract_post_content(chat):
                 fallback = text.strip()
             elif len(text.strip()) > 100:
                 fallback = text.strip()
-    return post_block or fallback
+    return _clean_post_text(post_block or fallback)
 
 
 class ApiError(Exception):

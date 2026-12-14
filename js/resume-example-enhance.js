@@ -182,10 +182,24 @@
       if (rel.length < 4) rel.push({ href: a.getAttribute('href'), text: a.textContent.replace(/\s*resume example.*$/i, '').trim() });
     });
 
+    var bulletCount = art.querySelectorAll('.gd-section ul li').length;
+    var skillCount = art.querySelectorAll('.gd-chip').length;
+    var faqCount = art.querySelectorAll('.gd-faq details').length;
+    var statsHtml = '';
+    if (bulletCount || skillCount || faqCount) {
+      var cells = [];
+      if (bulletCount) cells.push('<div class="rx-stat"><span class="rx-stat-n">' + bulletCount + '</span><span class="rx-stat-l">Bullet examples</span></div>');
+      if (skillCount) cells.push('<div class="rx-stat"><span class="rx-stat-n">' + skillCount + '</span><span class="rx-stat-l">Key skills</span></div>');
+      if (faqCount) cells.push('<div class="rx-stat"><span class="rx-stat-n">' + faqCount + '</span><span class="rx-stat-l">FAQs answered</span></div>');
+      cells.push('<div class="rx-stat"><span class="rx-stat-n">1</span><span class="rx-stat-l">Live preview</span></div>');
+      statsHtml = '<div class="rx-side-card"><div class="rx-side-label">What\'s included</div><div class="rx-stats">' + cells.join('') + '</div></div>';
+    }
+
     var side = document.createElement('aside');
     side.className = 'rx-side';
     side.innerHTML =
       (toc.length >= 3 ? '<div class="rx-side-card rx-toc-card"><div class="rx-side-label">On this page</div><nav class="rx-toc" aria-label="On this page">' + toc.map(function (t) { return '<a href="#' + t.id + '">' + t.label + '</a>'; }).join('') + '</nav></div>' : '')
+      + statsHtml
       + '<div class="rx-side-card rx-side-cta"><div class="rx-side-cta-h">Build your ' + roleLc + ' resume free</div><a class="btn btn-primary" href="/login?mode=signup">Use this template free</a></div>'
       + '<div class="rx-side-card"><div class="rx-side-label">Salary</div><a class="rx-side-link" href="/salary">See ' + roleLc + ' salaries &rarr;</a></div>'
       + (rel.length ? '<div class="rx-side-card"><div class="rx-side-label">Related roles</div><div class="rx-rel-links">' + rel.map(function (r) { return '<a href="' + r.href + '">' + r.text + ' &rarr;</a>'; }).join('') + '</div></div>' : '');
@@ -247,5 +261,37 @@
     // Nudge the per-page fit() in case it measured before the move settled.
     setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 120);
     setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 500);
+  })();
+
+  /* 10) Example labels on summary and bullet sections */
+  article.querySelectorAll('.gd-example').forEach(function (ex) {
+    if (ex.querySelector('.rx-ex-label')) return;
+    var lab = document.createElement('span');
+    lab.className = 'rx-ex-label';
+    lab.textContent = 'Ready-to-use example';
+    ex.insertBefore(lab, ex.firstChild);
+  });
+
+  /* 11) Pro tips section: 3 actionable resume tips injected after the bullet section */
+  (function buildTips() {
+    var bulletSec = null;
+    secs.forEach(function (h) { if (/bullet/i.test(h.textContent)) bulletSec = h.closest('.gd-section') || h.parentElement; });
+    if (!bulletSec || document.querySelector('.rx-tips')) return;
+
+    var h1 = document.querySelector('.gd-hero h1') || document.querySelector('h1');
+    var role = h1 ? h1.textContent.replace(/\s*resume example.*$/i, '').trim() : 'this role';
+
+    var ICO_TARGET = '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>';
+    var ICO_ZAP = '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>';
+    var ICO_EYE = '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>';
+
+    var tips = document.createElement('section');
+    tips.className = 'rx-tips';
+    tips.innerHTML = '<h2>Pro tips for your ' + role.toLowerCase() + ' resume</h2>'
+      + '<div class="rx-tip"><div class="rx-tip-icon">' + svg(ICO_TARGET) + '</div><div class="rx-tip-body"><div class="rx-tip-title">Tailor to each job posting</div><div class="rx-tip-desc">Mirror the keywords and qualifications from the job description. ATS systems scan for exact matches, so adapt your bullets for every application.</div></div></div>'
+      + '<div class="rx-tip"><div class="rx-tip-icon">' + svg(ICO_ZAP) + '</div><div class="rx-tip-body"><div class="rx-tip-title">Lead every bullet with a result</div><div class="rx-tip-desc">Start with the outcome (grew revenue 40%), then explain how. Hiring managers skim -- the number at the start of the line is what they notice.</div></div></div>'
+      + '<div class="rx-tip"><div class="rx-tip-icon">' + svg(ICO_EYE) + '</div><div class="rx-tip-body"><div class="rx-tip-title">Keep it to one page</div><div class="rx-tip-desc">Unless you have 10+ years of directly relevant experience, a single page forces you to prioritize your strongest material and keeps reviewers engaged.</div></div></div>';
+
+    bulletSec.parentNode.insertBefore(tips, bulletSec.nextSibling);
   })();
 })();

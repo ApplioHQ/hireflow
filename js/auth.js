@@ -129,11 +129,13 @@ document.getElementById('form-signup').addEventListener('submit', async (e) => {
   try {
     setMsg('signup','success','Creating account…');
     const refCode = localStorage.getItem('hf_ref') || undefined;
+    let signupFt; try { signupFt = JSON.parse(localStorage.getItem('hf_attr') || 'null'); } catch (e) {}
     const data = await apiPost('/auth/signup', {
       email: f.get('email'),
       password: f.get('password'),
       category: f.get('category'),
       referralCode: refCode,
+      firstTouch: signupFt || undefined,
       consent: (function () {
         const all = f.get('consent_all') === 'on';
         return { marketing: all, research: all, testimonial_contact: all };

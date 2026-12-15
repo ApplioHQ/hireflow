@@ -659,7 +659,7 @@ function _addPremiumDays(user, days) {
 
 // ============ Auth ============
 async function signup(req, env) {
-  const { email, password, category, consent, referralCode } = await req.json();
+  const { email, password, category, consent, referralCode, firstTouch: rawFt } = await req.json();
   if (!email || !password) throw err(400, "Email and password required");
   if (password.length < 8) throw err(400, "Password must be at least 8 characters");
   const cleanEmail = await _validateSignupEmail(email);   // blocks junk/disposable/unreachable
@@ -670,6 +670,16 @@ async function signup(req, env) {
   const { salt, hash } = await hashPassword(password);
   const user = { email: cleanEmail, salt, hash, category: safeCategory, createdAt: Date.now(), plan: "free", downloadsUsed: 0 };
   if (req.cf) user.geo = { country: req.cf.country||null, city: req.cf.city||null, region: req.cf.region||null, timezone: req.cf.timezone||null, continent: req.cf.continent||null };
+  if (rawFt && typeof rawFt === "object") {
+    user.firstTouch = {
+      ch: String(rawFt.ch || "").slice(0, 80),
+      ref: String(rawFt.ref || "").slice(0, 500),
+      lp: String(rawFt.lp || "").slice(0, 200),
+      utm: rawFt.utm && typeof rawFt.utm === "object" ? rawFt.utm : undefined,
+      cid: rawFt.cid && typeof rawFt.cid === "object" ? rawFt.cid : undefined,
+      t: typeof rawFt.t === "number" ? rawFt.t : Date.now()
+    };
+  }
   const gotPromo = await _grantEarlyBirdIfEligible(env, user);
   try { await _applyReferral(env, user, referralCode); } catch (_) {}
   await putUser(env, user);
@@ -684,7 +694,7 @@ async function signup(req, env) {
 // find-or-create the user and mint the SAME session token the rest of the app uses,
 // so an OAuth user is indistinguishable from an email/password user downstream.
 async function googleAuth(req, env) {
-  const { credential, referralCode } = await req.json();
+  const { credential, referralCode, firstTouch: rawFt } = await req.json();
   if (!credential) throw err(400, "Missing Google credential");
   const clientId = env.GOOGLE_CLIENT_ID;
   if (!clientId) throw err(500, "Google sign-in is not configured");
@@ -703,6 +713,16 @@ async function googleAuth(req, env) {
     await _assertIpMayCreateAccount(req, env);   // one account per IP (unless disabled)
     user = { email, oauth: "google", name: p.name || "", createdAt: Date.now(), plan: "free", downloadsUsed: 0 };
     if (req.cf) user.geo = { country: req.cf.country||null, city: req.cf.city||null, region: req.cf.region||null, timezone: req.cf.timezone||null, continent: req.cf.continent||null };
+    if (rawFt && typeof rawFt === "object") {
+      user.firstTouch = {
+        ch: String(rawFt.ch || "").slice(0, 80),
+        ref: String(rawFt.ref || "").slice(0, 500),
+        lp: String(rawFt.lp || "").slice(0, 200),
+        utm: rawFt.utm && typeof rawFt.utm === "object" ? rawFt.utm : undefined,
+        cid: rawFt.cid && typeof rawFt.cid === "object" ? rawFt.cid : undefined,
+        t: typeof rawFt.t === "number" ? rawFt.t : Date.now()
+      };
+    }
     gotPromo = await _grantEarlyBirdIfEligible(env, user);
     try { await _applyReferral(env, user, referralCode); } catch (_) {}
     await putUser(env, user);
@@ -1155,14 +1175,29 @@ async function adminAnalytics(req, env) {
   const attribution = {};
   const onbCategory = {};   // signup "What best describes you?" selection
   const channels = {};
+  const channelsLast7 = {}, channelsLast30 = {};
+  const attributionLast7 = {}, attributionLast30 = {};
+  let usersWithChannel = 0, usersWithAttribution = 0;
   const geoCountry = {}, geoCity = {};
   const usersByFeature = {};   // distinct users who have used each AI feature at least once
   const records = await _readAllUserRecords(env);
   for (const u of records) {
     total++;
-    if (u.attribution) attribution[u.attribution] = (attribution[u.attribution] || 0) + 1;
+    const created = Number(u.createdAt) || 0;
+    const userAge = created ? now - created : Infinity;
+    if (u.attribution) {
+      attribution[u.attribution] = (attribution[u.attribution] || 0) + 1;
+      usersWithAttribution++;
+      if (userAge <= 7 * DAY) attributionLast7[u.attribution] = (attributionLast7[u.attribution] || 0) + 1;
+      if (userAge <= 30 * DAY) attributionLast30[u.attribution] = (attributionLast30[u.attribution] || 0) + 1;
+    }
     if (u.category) onbCategory[u.category] = (onbCategory[u.category] || 0) + 1;
-    if (u.firstTouch && u.firstTouch.ch) channels[u.firstTouch.ch] = (channels[u.firstTouch.ch] || 0) + 1;
+    if (u.firstTouch && u.firstTouch.ch) {
+      channels[u.firstTouch.ch] = (channels[u.firstTouch.ch] || 0) + 1;
+      usersWithChannel++;
+      if (userAge <= 7 * DAY) channelsLast7[u.firstTouch.ch] = (channelsLast7[u.firstTouch.ch] || 0) + 1;
+      if (userAge <= 30 * DAY) channelsLast30[u.firstTouch.ch] = (channelsLast30[u.firstTouch.ch] || 0) + 1;
+    }
     if (u.geo && u.geo.country) {
       geoCountry[u.geo.country] = (geoCountry[u.geo.country] || 0) + 1;
       if (u.geo.city) {
@@ -1211,13 +1246,11 @@ async function adminAnalytics(req, env) {
     const aiCount = Number(u.aiUseCount) || 0;
     totalAiUses += aiCount;
     if (aiCount >= 2) aiRepeat++;   // used AI more than once = repeat value, not one-and-done
-    const created = Number(u.createdAt) || 0;
     if (created) {
-      const age = now - created;
       if (tzDay(created) === todayStr) signupsToday++;
-      if (age <= 7 * DAY)  last7Signups++;
-      else if (age <= 14 * DAY) prev7Signups++;
-      if (age <= 30 * DAY) last30Signups++;
+      if (userAge <= 7 * DAY)  last7Signups++;
+      else if (userAge <= 14 * DAY) prev7Signups++;
+      if (userAge <= 30 * DAY) last30Signups++;
       const day = tzDay(created);
       if (day in signupsByDay) signupsByDay[day]++;
     }
@@ -1540,7 +1573,12 @@ async function adminAnalytics(req, env) {
       endsAt: eb.endsAt, grantDays: eb.grantDays || 60,
       open: _earlyBirdOpen(eb, now),
     },
-    signupsByDay, dailyBreakdown, attribution, onboarding, channels, geoCountry, geoCity,
+    signupsByDay, dailyBreakdown, attribution, attributionLast7, attributionLast30, onboarding,
+    channels, channelsLast7, channelsLast30,
+    channelCoverage: { total, withChannel: usersWithChannel, withAttribution: usersWithAttribution,
+      channelRate: total ? Math.round((usersWithChannel / total) * 1000) / 10 : 0,
+      attributionRate: total ? Math.round((usersWithAttribution / total) * 1000) / 10 : 0 },
+    geoCountry, geoCity,
     visitorGeo: { country: visitorGeoCountry, countryLast7: visitorGeoCountryLast7, city: visitorGeoCity },
     pageViews, visitors, pageViewsToday, visitorsToday, pageViewsLast7, pvByDay,
     aiUses, aiToday, aiLast7, aiByAction, usersByFeature,
@@ -1745,8 +1783,8 @@ async function saveAttribution(req, env) {
   if (!source && !ft) return { ok: false };
   const user = await getUser(env, payload.email).catch(() => null);
   if (user) {
-    if (source) { user.attribution = source; user.attributionAt = Date.now(); }
-    if (ft) {
+    if (source && !user.attribution) { user.attribution = source; user.attributionAt = Date.now(); }
+    if (ft && !user.firstTouch) {
       user.firstTouch = {
         ch: String(ft.ch || "").slice(0, 80),
         ref: String(ft.ref || "").slice(0, 500),

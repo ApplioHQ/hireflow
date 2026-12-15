@@ -372,7 +372,9 @@
         callback: function (resp) {
           if (!resp.credential) return;
           setMsg('signin', 'success', 'Signing in with Google...');
-          apiPost('/auth/google', { credential: resp.credential, referralCode: localStorage.getItem('hf_ref') || undefined })
+          var googlePayload = { credential: resp.credential, referralCode: localStorage.getItem('hf_ref') || undefined };
+          try { var _ft = JSON.parse(localStorage.getItem('hf_attr') || 'null'); if (_ft) googlePayload.firstTouch = _ft; } catch (e) {}
+          apiPost('/auth/google', googlePayload)
             .then(function (data) {
               localStorage.removeItem('hf_ref');
               _switchAccountIfNeeded(data.email);
@@ -383,6 +385,10 @@
                 localStorage.setItem('hf_onboard_new', '1');
                 localStorage.removeItem('hf_onboarded');
                 localStorage.setItem('hf_ask_attribution', '1');
+                // Send attribution with firstTouch data inline (don't rely on the modal)
+                var attrPayload = {};
+                try { var ft = JSON.parse(localStorage.getItem('hf_attr') || 'null'); if (ft) attrPayload.firstTouch = ft; } catch (e) {}
+                if (attrPayload.firstTouch) apiPost('/attribution', attrPayload).catch(function () {});
               } else {
                 localStorage.setItem('hf_onboarded', '1');
                 localStorage.removeItem('hf_onboard_new');

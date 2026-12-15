@@ -82,8 +82,20 @@
     bd.id = 'attr-backdrop';
     bd.innerHTML = '<div id="attr-card" role="dialog" aria-modal="true" aria-labelledby="attr-title"></div>';
     document.body.appendChild(bd);
-    // Backdrop click dismisses everything (counts as declining, safe default: no email).
-    bd.addEventListener('click', function (e) { if (e.target === bd) { done(); close(); } });
+    // Backdrop click dismisses -- still send silent firstTouch so channel data isn't lost.
+    bd.addEventListener('click', function (e) {
+      if (e.target === bd) {
+        if (API) {
+          var payload = {};
+          try { var ft = JSON.parse(localStorage.getItem('hf_attr') || 'null'); if (ft) payload.firstTouch = ft; } catch (e) {}
+          if (payload.firstTouch) fetch(API + '/attribution', {
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN },
+            body: JSON.stringify(payload)
+          }).catch(function () {});
+        }
+        done(); close();
+      }
+    });
     showStep1();
   }
 
@@ -98,7 +110,18 @@
     card.querySelectorAll('#attr-opts button').forEach(function (b) {
       b.addEventListener('click', function () { submitSource(b.getAttribute('data-src')); });
     });
-    document.getElementById('attr-skip').addEventListener('click', showStep2);   // still ask the consent question
+    document.getElementById('attr-skip').addEventListener('click', function () {
+      // Send silent firstTouch even when user skips source selection
+      if (API) {
+        var payload = {};
+        try { var ft = JSON.parse(localStorage.getItem('hf_attr') || 'null'); if (ft) payload.firstTouch = ft; } catch (e) {}
+        if (payload.firstTouch) fetch(API + '/attribution', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN },
+          body: JSON.stringify(payload)
+        }).catch(function () {});
+      }
+      showStep2();
+    });
   }
 
   function showStep2() {

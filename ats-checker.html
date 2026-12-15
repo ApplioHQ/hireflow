@@ -68,7 +68,22 @@
 </script>
 <style>
   .ac-wrap { max-width: 1060px; margin: 0 auto; padding: 48px 20px 80px; }
-  .ac-seo p, .ac-seo ul { max-width: 720px; }
+  .ac-seo-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 40px; align-items: start; }
+  .ac-seo-main { min-width: 0; }
+  .ac-side { position: sticky; top: 20px; display: flex; flex-direction: column; gap: 14px; }
+  .ac-side-card { background: var(--bg-1); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; }
+  .ac-side-label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 700; margin-bottom: 10px; }
+  .ac-toc { display: flex; flex-direction: column; }
+  .ac-toc a { font-size: 13px; color: var(--muted); text-decoration: none; padding: 5px 0 5px 12px; border-left: 2px solid var(--border); transition: color .15s, border-color .15s; }
+  .ac-toc a:hover, .ac-toc a.active { color: var(--text); border-color: var(--text); }
+  .ac-side-cta { text-align: center; }
+  .ac-side-cta-h { font-weight: 700; font-size: 14px; margin-bottom: 6px; line-height: 1.3; }
+  .ac-side-cta-sub { font-size: 12px; color: var(--muted); margin-bottom: 12px; }
+  .ac-side-cta .btn { width: 100%; }
+  .ac-side-links { display: flex; flex-direction: column; gap: 9px; }
+  .ac-side-links a { font-size: 13px; color: var(--accent); text-decoration: none; }
+  .ac-side-links a:hover { text-decoration: underline; }
+  @media (max-width: 768px) { .ac-seo-layout { grid-template-columns: 1fr; } .ac-side { position: static; } }
 
   /* Hero */
   .ac-hero { text-align: center; margin-bottom: 28px; position: relative; }
@@ -302,52 +317,94 @@
 
   <!-- Indexable content for SEO + AI engines -->
   <section class="ac-seo">
-    <h2>What is an ATS, and why does your resume score matter?</h2>
-    <p>An <strong>Applicant Tracking System (ATS)</strong> is the software most mid-size and large companies use to collect, parse, and rank resumes before a recruiter reads them. It doesn't automatically reject you, most applications are still reviewed by a person, but a resume that <strong>doesn't match the job's keywords, isn't structured in a way the software can parse, or lists duties instead of measurable results</strong> ranks lower and is far less likely to be seen.</p>
-    <p>This free checker scores your resume the way an ATS would, across four dimensions:</p>
-    <h3>1. Keyword match</h3>
-    <p>The single biggest factor. The tool extracts the important skills and terms from the job description and checks which ones appear in your resume, then lists the exact keywords you're missing so you can add the ones that genuinely apply to you.</p>
-    <h3>2. Formatting &amp; parseability</h3>
-    <p>ATS software needs clear contact details, standard section headings, and simple bullet points. The checker verifies your resume is easy for the software to read.</p>
-    <h3>3. Quantified impact</h3>
-    <p>Strong resumes lead with action verbs and back up claims with numbers (percentages, dollars, time saved, scale). The checker measures how many of your bullet points include real, measurable results.</p>
-    <h3>4. Completeness</h3>
-    <p>It confirms your resume has the core sections recruiters and ATS systems expect: summary, experience, education, and skills.</p>
+    <div class="ac-seo-layout">
+      <div class="ac-seo-main">
+        <h2 id="what-is-ats">What is an ATS, and why does your resume score matter?</h2>
+        <p>An <strong>Applicant Tracking System (ATS)</strong> is the software most mid-size and large companies use to collect, parse, and rank resumes before a recruiter reads them. It doesn't automatically reject you, most applications are still reviewed by a person, but a resume that <strong>doesn't match the job's keywords, isn't structured in a way the software can parse, or lists duties instead of measurable results</strong> ranks lower and is far less likely to be seen.</p>
+        <p>This free checker scores your resume the way an ATS would, across four dimensions:</p>
+        <h3>1. Keyword match</h3>
+        <p>The single biggest factor. The tool extracts the important skills and terms from the job description and checks which ones appear in your resume, then lists the exact keywords you're missing so you can add the ones that genuinely apply to you.</p>
+        <h3>2. Formatting &amp; parseability</h3>
+        <p>ATS software needs clear contact details, standard section headings, and simple bullet points. The checker verifies your resume is easy for the software to read.</p>
+        <h3>3. Quantified impact</h3>
+        <p>Strong resumes lead with action verbs and back up claims with numbers (percentages, dollars, time saved, scale). The checker measures how many of your bullet points include real, measurable results.</p>
+        <h3>4. Completeness</h3>
+        <p>It confirms your resume has the core sections recruiters and ATS systems expect: summary, experience, education, and skills.</p>
 
-    <h2>How to make your resume ATS-friendly</h2>
-    <ul>
-      <li>Mirror the language of the job description, use the exact keywords where they truly apply.</li>
-      <li>Use standard headings: <em>Experience</em><em>Education</em><em>Skills</em>.</li>
-      <li>Start every bullet point with a strong action verb (Led, Built, Improved, Drove).</li>
-      <li>Quantify your impact: "cut load time 40%," "managed a $2M budget," "grew signups 3×."</li>
-      <li>Keep formatting simple, no tables, text boxes, or images in the body.</li>
-      <li>Include a clear email and phone number at the top.</li>
-    </ul>
-    <p style="margin-top:20px;">For a deeper walkthrough, see our cornerstone guides: <a href="/guides/how-to-write-a-resume" style="color:var(--accent);">how to write a resume</a> and <a href="/guides/ats-friendly-resume" style="color:var(--accent);">how to make an ATS-friendly resume</a>.</p>
+        <h2 id="ats-friendly-tips">How to make your resume ATS-friendly</h2>
+        <ul>
+          <li>Mirror the language of the job description, use the exact keywords where they truly apply.</li>
+          <li>Use standard headings: <em>Experience</em><em>Education</em><em>Skills</em>.</li>
+          <li>Start every bullet point with a strong action verb (Led, Built, Improved, Drove).</li>
+          <li>Quantify your impact: "cut load time 40%," "managed a $2M budget," "grew signups 3x."</li>
+          <li>Keep formatting simple, no tables, text boxes, or images in the body.</li>
+          <li>Include a clear email and phone number at the top.</li>
+        </ul>
+        <p style="margin-top:20px;">For a deeper walkthrough, see our cornerstone guides: <a href="/guides/how-to-write-a-resume" style="color:var(--accent);">how to write a resume</a> and <a href="/guides/ats-friendly-resume" style="color:var(--accent);">how to make an ATS-friendly resume</a>.</p>
 
-    <h2>What does "ATS-friendly" actually mean?</h2>
-    <p><strong>ATS-friendly</strong> is a shorthand for a resume that an Applicant Tracking System can correctly parse, index, and score. In practice it means three things:</p>
-    <ul>
-      <li><strong>Parseable structure.</strong> Standard section headings (Experience, Education, Skills, Summary), no tables or multi-column layouts in the body, and no text embedded in images or headers the software can't read.</li>
-      <li><strong>Keyword alignment.</strong> The resume uses the same terms the job description uses. If the posting says "project management" and your resume only says "PM," the ATS may not make the match.</li>
-      <li><strong>Clean file format.</strong> PDF and DOCX are universally supported. Avoid .pages, .jpg, or heavily designed PDFs where text is flattened into images.</li>
-    </ul>
-    <p>Being ATS-friendly doesn't mean stripping your resume of personality. It means making sure the software can read what you wrote, so a human gets the chance to see it.</p>
+        <h2 id="ats-friendly-meaning">What does "ATS-friendly" actually mean?</h2>
+        <p><strong>ATS-friendly</strong> is a shorthand for a resume that an Applicant Tracking System can correctly parse, index, and score. In practice it means three things:</p>
+        <ul>
+          <li><strong>Parseable structure.</strong> Standard section headings (Experience, Education, Skills, Summary), no tables or multi-column layouts in the body, and no text embedded in images or headers the software can't read.</li>
+          <li><strong>Keyword alignment.</strong> The resume uses the same terms the job description uses. If the posting says "project management" and your resume only says "PM," the ATS may not make the match.</li>
+          <li><strong>Clean file format.</strong> PDF and DOCX are universally supported. Avoid .pages, .jpg, or heavily designed PDFs where text is flattened into images.</li>
+        </ul>
+        <p>Being ATS-friendly doesn't mean stripping your resume of personality. It means making sure the software can read what you wrote, so a human gets the chance to see it.</p>
 
-    <h2>ATS resume checker vs. ATS resume scanner: what's the difference?</h2>
-    <p>They're the same thing. "ATS resume checker," "ATS resume scanner," "ATS score checker," and "resume ATS test" all describe a tool that evaluates your resume the way applicant tracking software does. Some tools only check formatting; Applio's checker scores keywords, impact, formatting, and completeness together, because a real ATS weighs all of them.</p>
+        <h2 id="checker-vs-scanner">ATS resume checker vs. ATS resume scanner: what's the difference?</h2>
+        <p>They're the same thing. "ATS resume checker," "ATS resume scanner," "ATS score checker," and "resume ATS test" all describe a tool that evaluates your resume the way applicant tracking software does. Some tools only check formatting; Applio's checker scores keywords, impact, formatting, and completeness together, because a real ATS weighs all of them.</p>
 
-    <h2>What is an ATS-compliant resume?</h2>
-    <p><strong>ATS-compliant</strong> means the same thing as ATS-friendly: a resume that follows the formatting and content rules applicant tracking systems expect. The term is more common in government and enterprise job postings, where compliance language is standard. If a posting says "submit an ATS-compliant resume," use standard headings, include the keywords from the posting, quantify your results, and run it through a checker before you apply.</p>
+        <h2 id="ats-compliant">What is an ATS-compliant resume?</h2>
+        <p><strong>ATS-compliant</strong> means the same thing as ATS-friendly: a resume that follows the formatting and content rules applicant tracking systems expect. The term is more common in government and enterprise job postings, where compliance language is standard. If a posting says "submit an ATS-compliant resume," use standard headings, include the keywords from the posting, quantify your results, and run it through a checker before you apply.</p>
 
-    <h2>How the ATS score works</h2>
-    <p>The checker analyzes five things: <strong>keyword matching</strong> between your resume and the job description, <strong>section heading detection</strong> (Experience, Education, Skills, Summary), <strong>formatting compatibility</strong> (clean structure a parser can read), <strong>contact info completeness</strong> (email, phone, location), and <strong>file format</strong> (PDF and DOCX are safest).</p>
-    <p>Your score reflects how well your resume matches a specific job description's requirements. A higher score means more of the job's key requirements appear in your resume in a parseable format. The score updates every time you change either input.</p>
-    <p><strong>What the checker does not do:</strong> it does not submit your resume to any external service, does not store your resume text, and does not share your data. Everything runs in your browser.</p>
-    <p><strong>Limitations:</strong> no checker can guarantee you will pass every ATS, since each system (Workday, Greenhouse, Lever, iCIMS, Taleo) parses resumes differently. The score is a strong signal of how well your resume aligns with a specific job, not a guarantee for every system. For the best results, tailor your resume to each application and re-check each time.</p>
+        <h2 id="how-score-works">How the ATS score works</h2>
+        <p>The checker analyzes five things: <strong>keyword matching</strong> between your resume and the job description, <strong>section heading detection</strong> (Experience, Education, Skills, Summary), <strong>formatting compatibility</strong> (clean structure a parser can read), <strong>contact info completeness</strong> (email, phone, location), and <strong>file format</strong> (PDF and DOCX are safest).</p>
+        <p>Your score reflects how well your resume matches a specific job description's requirements. A higher score means more of the job's key requirements appear in your resume in a parseable format. The score updates every time you change either input.</p>
+        <p><strong>What the checker does not do:</strong> it does not submit your resume to any external service, does not store your resume text, and does not share your data. Everything runs in your browser.</p>
+        <p><strong>Limitations:</strong> no checker can guarantee you will pass every ATS, since each system (Workday, Greenhouse, Lever, iCIMS, Taleo) parses resumes differently. The score is a strong signal of how well your resume aligns with a specific job, not a guarantee for every system. For the best results, tailor your resume to each application and re-check each time.</p>
 
-    <p style="margin-top:20px;"><strong>Want Applio to fix all of this for you automatically?</strong> The full resume builder tailors your bullets to any job, scores your ATS match, and exports a recruiter-ready PDF, free to start.</p>
-    <a href="login?mode=signup" class="btn btn-primary btn-lg" style="margin-top:8px;">Build my resume free →</a>
+        <p style="margin-top:20px;"><strong>Want Applio to fix all of this for you automatically?</strong> The full resume builder tailors your bullets to any job, scores your ATS match, and exports a recruiter-ready PDF, free to start.</p>
+        <a href="login?mode=signup" class="btn btn-primary btn-lg" style="margin-top:8px;">Build my resume free &rarr;</a>
+      </div>
+
+      <aside class="ac-side">
+        <div class="ac-side-card">
+          <div class="ac-side-label">On this page</div>
+          <nav class="ac-toc">
+            <a href="#what-is-ats">What is an ATS</a>
+            <a href="#ats-friendly-tips">How to be ATS-friendly</a>
+            <a href="#ats-friendly-meaning">What "ATS-friendly" means</a>
+            <a href="#checker-vs-scanner">Checker vs. scanner</a>
+            <a href="#ats-compliant">ATS-compliant resumes</a>
+            <a href="#how-score-works">How the score works</a>
+          </nav>
+        </div>
+
+        <div class="ac-side-card ac-side-cta">
+          <div class="ac-side-cta-h">Build an ATS-ready resume free</div>
+          <div class="ac-side-cta-sub">Score it against any job in seconds</div>
+          <a href="login?mode=signup" class="btn btn-primary">Build resume free</a>
+        </div>
+
+        <div class="ac-side-card">
+          <div class="ac-side-label">Free tools</div>
+          <div class="ac-side-links">
+            <a href="/ats-checker">Free ATS checker &rarr;</a>
+            <a href="/resume-templates">Resume templates &rarr;</a>
+            <a href="/resume-examples">Resume examples &rarr;</a>
+          </div>
+        </div>
+
+        <div class="ac-side-card">
+          <div class="ac-side-label">Keep reading</div>
+          <div class="ac-side-links">
+            <a href="/guides/ats-friendly-resume">How to Make Your Resume ATS-Friendly</a>
+            <a href="/guides/how-to-tailor-resume">How to Tailor Your Resume to a Job Description</a>
+            <a href="/guides/resume-bullet-points">How Many Bullet Points Should a Resume Have?</a>
+          </div>
+        </div>
+      </aside>
+    </div>
   </section>
 
   <section class="ac-more">

@@ -2,14 +2,43 @@
 
 const $ = (sel) => document.querySelector(sel);
 const NAMES = { claude: "Claude", hermes: "Hermes", chatgpt: "ChatGPT", auto: "Auto" };
+const paths = {
+  folder: "M3 7V5a1 1 0 0 1 1-1h6l2 3h8a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7ZM3 10h18",
+  settings: "M4 7h5m4 0h7M4 17h9m4 0h3M9 5h4v4H9zm4 10h4v4h-4z",
+  add: "M12 5v14M5 12h14",
+  nav: "M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2zM9 4v16",
+  env: "M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2zM15 4v16",
+  terminal: "m4 6 6 6-6 6m9 0h7",
+  preview: "M4 4h16q1 0 1 1v14q0 1-1 1H4q-1 0-1-1V5q0-1 1-1ZM3 9h18M6 6.5h.1M9 6.5h.1",
+  marketing: "M3 10v4h4l12 5V5L7 10H3zm4 0v4m-2 0 2 6h3l-2-5m14-5v4",
+  diff: "M6 3v18m-3-3 3 3 3-3M18 21V3m-3 3 3-3 3 3",
+  down: "m6 9 6 6 6-6",
+  book: "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1zm0 0v14",
+  review: "M3 10a7 7 0 1 0 14 0 7 7 0 1 0-14 0zm12 5 6 6M7 10l2 2 4-4",
+  plan: "M4 5h3v3H4zM4 15h3v3H4zm8-8h8m-8 10h8",
+  pin: "m8 4 12 12m-9-9-6 3-2 2 9 9 2-2 3-6M8 16l-5 5M11 7l5-5 6 6-5 5",
+  keyboard: "M2 5h20v14H2zM6 9h.1m3 0h.1m3 0h.1m3 0h.1m3 0h.1M6 12h.1m3 0h.1m3 0h.1m3 0h.1m3 0h.1M8 15h8",
+};
+function glyph(key, size = 18) {
+  return `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="${paths[key]}"/></svg>`;
+}
+function hermesLogo(size) {
+  return `<span aria-hidden="true" class="hermes-logo" style="--logo-size:${size}px">
+    <img class="hermes-light" src="/nous-girl.png" width="${size}" height="${size}" alt="">
+    <img class="hermes-dark" src="/nous-girl-dark.png" width="${size}" height="${size}" alt="">
+  </span>`;
+}
+$("#brand").innerHTML = hermesLogo(26);
+$("#shortcuts").innerHTML = glyph("keyboard");
+if (!navigator.platform.includes("Mac")) $("#search-key").textContent = "Ctrl K";
 const BADGES = {
   claude: `<svg viewBox="0 0 16 16" width="14" height="14" fill="#fff"><path fill-rule="evenodd" d="M9.218 2h2.402L16 12.987h-2.402zM4.379 2h2.512l4.38 10.987H8.82l-.895-2.308h-4.58l-.896 2.307H0L4.38 2.001zm2.755 6.64L5.635 4.777 4.137 8.64z"/></svg>`,
-  hermes: `<img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-png@latest/dark/hermesagent.png" width="18" height="18" alt="" style="display:block;border-radius:3px">`,
+  hermes: hermesLogo(18),
   chatgpt: `<svg viewBox="0 0 16 16" width="14" height="14" fill="#fff"><path d="M14.949 6.547a3.94 3.94 0 0 0-.348-3.273 4.11 4.11 0 0 0-4.4-1.934A4.1 4.1 0 0 0 8.423.2 4.15 4.15 0 0 0 6.305.086a4.1 4.1 0 0 0-1.891.948 4.04 4.04 0 0 0-1.158 1.753 4.1 4.1 0 0 0-1.563.679A4 4 0 0 0 .554 4.72a3.99 3.99 0 0 0 .502 4.731 3.94 3.94 0 0 0 .346 3.274 4.11 4.11 0 0 0 4.402 1.933c.382.425.852.764 1.377.995.526.231 1.095.35 1.67.346 1.78.002 3.358-1.132 3.901-2.804a4.1 4.1 0 0 0 1.563-.68 4 4 0 0 0 1.14-1.253 3.99 3.99 0 0 0-.506-4.716m-6.097 8.406a3.05 3.05 0 0 1-1.945-.694l.096-.054 3.23-1.838a.53.53 0 0 0 .265-.455v-4.49l1.366.778q.02.011.025.035v3.722c-.003 1.653-1.361 2.992-3.037 2.996m-6.53-2.75a2.95 2.95 0 0 1-.36-2.01l.095.057L5.29 12.09a.53.53 0 0 0 .527 0l3.949-2.246v1.555a.05.05 0 0 1-.022.041L6.473 13.3c-1.454.826-3.311.335-4.15-1.098m-.85-6.94A3.02 3.02 0 0 1 3.07 3.949v3.785a.51.51 0 0 0 .262.451l3.93 2.237-1.366.779a.05.05 0 0 1-.048 0L2.585 9.342a2.98 2.98 0 0 1-1.113-4.094zm11.216 2.571L8.747 5.576l1.362-.776a.05.05 0 0 1 .048 0l3.265 1.86a3 3 0 0 1 1.173 1.207 2.96 2.96 0 0 1-.27 3.2 3.05 3.05 0 0 1-1.36.997V8.279a.52.52 0 0 0-.276-.445m1.36-2.015-.097-.057-3.226-1.855a.53.53 0 0 0-.53 0L6.249 6.153V4.598a.04.04 0 0 1 .019-.04L9.533 2.7a3.07 3.07 0 0 1 3.257.139c.474.325.843.778 1.066 1.303.223.526.289 1.103.191 1.664zM5.503 8.575 4.139 7.8a.05.05 0 0 1-.026-.037V4.049c0-.57.166-1.127.476-1.607s.752-.864 1.275-1.105a3.08 3.08 0 0 1 3.234.41l-.096.054-3.23 1.838a.53.53 0 0 0-.265.455zm.742-1.577 1.758-1 1.762 1v2l-1.755 1-1.762-1z"/></svg>`,
 };
 const AVATARS = {
   claude: `<svg viewBox="0 0 16 16" width="16" height="16" fill="#fff"><path fill-rule="evenodd" d="M9.218 2h2.402L16 12.987h-2.402zM4.379 2h2.512l4.38 10.987H8.82l-.895-2.308h-4.58l-.896 2.307H0L4.38 2.001zm2.755 6.64L5.635 4.777 4.137 8.64z"/></svg>`,
-  hermes: `<img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-png@latest/dark/hermesagent.png" width="28" height="28" alt="" style="display:block;border-radius:50%">`,
+  hermes: hermesLogo(28),
   chatgpt: `<svg viewBox="0 0 16 16" width="16" height="16" fill="#fff"><path d="M14.949 6.547a3.94 3.94 0 0 0-.348-3.273 4.11 4.11 0 0 0-4.4-1.934A4.1 4.1 0 0 0 8.423.2 4.15 4.15 0 0 0 6.305.086a4.1 4.1 0 0 0-1.891.948 4.04 4.04 0 0 0-1.158 1.753 4.1 4.1 0 0 0-1.563.679A4 4 0 0 0 .554 4.72a3.99 3.99 0 0 0 .502 4.731 3.94 3.94 0 0 0 .346 3.274 4.11 4.11 0 0 0 4.402 1.933c.382.425.852.764 1.377.995.526.231 1.095.35 1.67.346 1.78.002 3.358-1.132 3.901-2.804a4.1 4.1 0 0 0 1.563-.68 4 4 0 0 0 1.14-1.253 3.99 3.99 0 0 0-.506-4.716m-6.097 8.406a3.05 3.05 0 0 1-1.945-.694l.096-.054 3.23-1.838a.53.53 0 0 0 .265-.455v-4.49l1.366.778q.02.011.025.035v3.722c-.003 1.653-1.361 2.992-3.037 2.996m-6.53-2.75a2.95 2.95 0 0 1-.36-2.01l.095.057L5.29 12.09a.53.53 0 0 0 .527 0l3.949-2.246v1.555a.05.05 0 0 1-.022.041L6.473 13.3c-1.454.826-3.311.335-4.15-1.098m-.85-6.94A3.02 3.02 0 0 1 3.07 3.949v3.785a.51.51 0 0 0 .262.451l3.93 2.237-1.366.779a.05.05 0 0 1-.048 0L2.585 9.342a2.98 2.98 0 0 1-1.113-4.094zm11.216 2.571L8.747 5.576l1.362-.776a.05.05 0 0 1 .048 0l3.265 1.86a3 3 0 0 1 1.173 1.207 2.96 2.96 0 0 1-.27 3.2 3.05 3.05 0 0 1-1.36.997V8.279a.52.52 0 0 0-.276-.445m1.36-2.015-.097-.057-3.226-1.855a.53.53 0 0 0-.53 0L6.249 6.153V4.598a.04.04 0 0 1 .019-.04L9.533 2.7a3.07 3.07 0 0 1 3.257.139c.474.325.843.778 1.066 1.303.223.526.289 1.103.191 1.664zM5.503 8.575 4.139 7.8a.05.05 0 0 1-.026-.037V4.049c0-.57.166-1.127.476-1.607s.752-.864 1.275-1.105a3.08 3.08 0 0 1 3.234.41l-.096.054-3.23 1.838a.53.53 0 0 0-.265.455zm.742-1.577 1.758-1 1.762 1v2l-1.755 1-1.762-1z"/></svg>`,
 };
 const nameOf = (agent) => String(agent).split("+").map((a) => NAMES[a] || a).join(" + ");
@@ -27,8 +56,6 @@ let attachments = [];  // {id, name, size, path, url, uploading, error}
 const MAX_FILE = 25 * 1024 * 1024;
 const IMAGE = /\.(png|jpe?g|gif|webp)$/i;
 try { collapsed = JSON.parse(localStorage.getItem("collapsed") || "{}"); } catch { collapsed = {}; }
-let appMode = "agents";
-try { appMode = localStorage.getItem("appMode") || "agents"; } catch {}
 let marketingStatus = null;
 
 // ---- helpers ----
@@ -50,7 +77,11 @@ async function api(path, body) {
     throw new Error("Can't reach the app server. Start it with: npm run app");
   }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  if (!res.ok) {
+    const error = new Error(data.error || `Request failed (${res.status})`);
+    error.status = res.status;
+    throw error;
+  }
   return data;
 }
 
@@ -64,13 +95,41 @@ function toast(message) {
 }
 
 function route() {
-  const [, pid = "", cid = ""] = location.hash.split("/").map(decodeURIComponent);
-  return { pid, cid };
+  const [path, query] = location.hash.split("?");
+  const [, pid = "", cid = ""] = path.split("/");
+  const msg = new URLSearchParams(query).get("msg");
+  try {
+    return { pid: decodeURIComponent(pid), cid: decodeURIComponent(cid),
+      index: /^\d{1,9}$/.test(msg) ? Number(msg) : null };
+  } catch { return {pid: "", cid: "", index: null}; }
 }
 
 function go(pid, cid) {
   location.hash = cid ? `#/${encodeURIComponent(pid)}/${encodeURIComponent(cid)}` : pid ? `#/${encodeURIComponent(pid)}` : "";
   $(".app").classList.remove("nav-open");
+}
+
+function messageHash(pid, cid, index) {
+  return `#/${encodeURIComponent(pid)}/${encodeURIComponent(cid)}?msg=${index}`;
+}
+
+function openMessage(pid, cid, index) {
+  const hash = messageHash(pid, cid, index);
+  if (location.hash === hash) revealMessage(index);
+  else location.hash = hash;
+}
+
+function revealMessage(index) {
+  const target = document.querySelector(`#messages [data-message-index="${index}"] .msg`);
+  if (!target) return toast("That reply is unavailable.");
+  $(".msg-focused")?.classList.remove("msg-focused");
+  const toggle = target.querySelector(".collapsible-msg.collapsed + .show-more-btn");
+  if (toggle) toggle.click();
+  target.classList.add("msg-focused");
+  target.scrollIntoView({block: "start"});
+  target.tabIndex = -1;
+  target.focus({preventScroll: true});
+  userScrolledUp = msgBox.scrollHeight - msgBox.scrollTop - msgBox.clientHeight > 140;
 }
 
 function project(pid) {
@@ -79,8 +138,7 @@ function project(pid) {
 
 function currentProject() {
   const { pid } = route();
-  if (!pid && appMode === "marketing") return project("__marketing__") || null;
-  return project(pid) || state.projects[0] || null;
+  return project(pid) || state.projects.find(p => p.id !== "__marketing__") || null;
 }
 
 function chatSummary(pid, cid) {
@@ -90,7 +148,7 @@ function chatSummary(pid, cid) {
 
 function chatStatus(pid, cid) {
   const c = chatSummary(pid, cid);
-  return c ? c.status : "idle";
+  return c?.status || (pid === chat?.project && cid === chat?.id ? chat.status : "idle");
 }
 
 function isBusy(pid, cid) {
@@ -162,45 +220,78 @@ function detectLang(code, hint) {
   return "";
 }
 
-function stripHtmlTags(text) {
-  return text
-    .replace(/<span\s+class="[^"]*">/g, "")
-    .replace(/<\/span>/g, "")
-    .replace(/<[^>]+>/g, "")
-    .replace(/"hl-\w+">/g, "")
-    .replace(/"hl-\w+"/g, "")
-    .replace(/\bhl-\w+/g, "");
-}
-
 function highlightCode(text, lang) {
-  let html = esc(text);
   if (lang === "html") {
-    return html.replace(KEYWORDS.html, '$1<span class="hl-tag">$2</span>');
+    return esc(text).replace(KEYWORDS.html, '$1<span class="hl-tag">$2</span>');
   }
-  const parts = [];
-  const tokenRe = /(["'`])(?:(?!\1).)*?\1|\/\/.*|#(?!!).*$/gm;
-  let last = 0;
-  for (const m of html.matchAll(tokenRe)) {
-    if (m.index > last) parts.push({ type: "code", text: html.slice(last, m.index) });
-    parts.push({ type: /^["'`]/.test(m[0]) ? "str" : "cmt", text: m[0] });
+  // Tokenize the source before escaping so quotes and HTML entities survive intact.
+  const kwRe = KEYWORDS[lang];
+  const code = part => kwRe ? esc(part).replace(kwRe, '<span class="hl-kw">$&</span>') : esc(part);
+  const tokens = /(["'`])(?:\\.|(?!\1)[^\\\n])*\1|\/\/.*|#(?!!).*$/gm;
+  let html = "", last = 0;
+  for (const m of text.matchAll(tokens)) {
+    html += code(text.slice(last, m.index));
+    html += `<span class="${m[1] ? "hl-str" : "hl-cmt"}">${esc(m[0])}</span>`;
     last = m.index + m[0].length;
   }
-  if (last < html.length) parts.push({ type: "code", text: html.slice(last) });
-  const kwRe = KEYWORDS[lang];
-  return parts.map((p) => {
-    if (p.type === "str") return `<span class="hl-str">${p.text}</span>`;
-    if (p.type === "cmt") return `<span class="hl-cmt">${p.text}</span>`;
-    return kwRe ? p.text.replace(kwRe, '<span class="hl-kw">$&</span>') : p.text;
-  }).join("");
+  return html + code(text.slice(last));
 }
 
 let codeBlockId = 0;
 
-function renderAgentText(text) {
+const runLanguages = new Set(["python", "py", "sh", "bash", "shell", "zsh"]);
+const fenceStart = /^\s*(`{3,}|~{3,})(.*)$/;
+
+function readCodeBlock(lines, index, marker, info) {
+  const source = [];
+  // Hermes sometimes joins the language and the first line of a command.
+  // Preserve that line for review, but never run an inferred split.
+  const merged = info.match(/^(bash|zsh|shell|python)([a-zA-Z_][\w.-]*\s+.+)$/i);
+  const language = (merged ? merged[1] : info).toLowerCase();
+  if (merged) source.push(merged[2]);
+  let closed = false;
+  while (++index < lines.length) {
+    const line = lines[index];
+    const trimmed = line.trimEnd();
+    if (trimmed.endsWith(marker)) {
+      let end = trimmed.length - marker.length;
+      while (end > 0 && trimmed[end - 1] === marker[0]) end--;
+      const before = line.slice(0, end);
+      // A closing fence can be stuck to the last command. Keep inline examples literal.
+      if (!before.trim() || (runLanguages.has(language) && !before.includes(marker[0]))) {
+        if (before.trim()) source.push(before);
+        closed = true;
+        break;
+      }
+    }
+    const next = line.match(fenceStart);
+    if (next && next[1] === marker && next[2].trim() && runLanguages.has(language)) {
+      index--; // A new labeled block can't close an unfinished script.
+      break;
+    }
+    source.push(line);
+  }
+  const raw = source.join("\n");
+  const mixed = /^\s*(?:[-*+] +\S|\*\*.+\*\*|\d+[.)] +\S|`{3,}|~{3,})/m.test(raw);
+  const runnable = closed && !merged && !mixed && !!raw.trim() && runLanguages.has(language);
+  return { raw, language, runnable, index };
+}
+
+function renderCodeBlock({raw, language, runnable}) {
+  const id = `code-${++codeBlockId}`;
+  const lang = detectLang(raw, language);
+  const run = runnable ? `<button type="button" class="edit-code" data-edit-code="${id}">Edit</button><button type="button" class="run-btn" data-run="${id}" data-lang="${language}">Run</button>` : "";
+  const lines = highlightCode(raw, lang).split("\n");
+  // The gutter is CSS-only. Copy, Run and keyboard shortcuts all read the same source.
+  const html = lines.length > 3
+    ? lines.map((line, i) => `<span class="code-line" data-line="${i+1}">${line}</span>`).join("\n")
+    : lines.join("\n");
+  return `<div class="code-block"><div class="code-head"><span class="code-lang">${esc(language || lang || "text")}</span>${run}<button type="button" class="copy-btn" data-copy="${id}">Copy</button></div><pre id="${id}"><code>${html}</code></pre></div>`;
+}
+
+function renderAgentText(text, live = false) {
   const out = [];
   let para = [];
-  let code = null;
-  let codeLang = "";
   let tools = [];
   const flush = () => {
     const joined = para.join("\n").trim();
@@ -214,11 +305,11 @@ function renderAgentText(text) {
     out.push(`<details class="tool-group"><summary class="tool-summary">${count} tool call${count > 1 ? "s" : ""}</summary><div class="tool-list">${tools.join("")}</div></details>`);
     tools = [];
   };
-  const allLines = text.split("\n");
+  const allLines = text.split(/\r\n?|\n/);
   for (let lineIdx = 0; lineIdx < allLines.length; lineIdx++) {
     const line = allLines[lineIdx];
     // ---- markdown table detection ----
-    if (code === null && line.match(/^\|.+\|$/) && allLines[lineIdx + 1]?.match(/^\|[\s:|-]+\|$/)) {
+    if (line.match(/^\|.+\|$/) && allLines[lineIdx + 1]?.match(/^\|[\s:|-]+\|$/)) {
       flush(); flushTools();
       const tableLines = [];
       while (lineIdx < allLines.length && allLines[lineIdx].match(/^\|.+\|$/)) {
@@ -236,26 +327,16 @@ function renderAgentText(text) {
       }
       continue;
     }
-    if (code !== null) {
-      if (line.trim().startsWith("```")) {
-        const id = `code-${++codeBlockId}`;
-        const raw = stripHtmlTags(code.join("\n"));
-        const lang = detectLang(raw, codeLang);
-        const highlighted = highlightCode(raw, lang);
-        const runnable = ["python", "py", "sh", "bash", "shell", "zsh"].includes((codeLang || lang).toLowerCase());
-        const runBtn = runnable ? `<button type="button" class="run-btn" data-run="${id}" data-lang="${esc(codeLang || lang)}">Run</button>` : "";
-        const lines = highlighted.split("\n");
-        const numbered = lines.length > 3 ? lines.map((l, i) => `<span class="code-line"><span class="line-num">${i + 1}</span>${l}</span>`).join("\n") : highlighted;
-        out.push(`<div class="code-block"><div class="code-head"><span class="code-lang">${esc(codeLang || lang)}</span>${runBtn}<button type="button" class="copy-btn" data-copy="${id}">Copy</button></div><pre id="${id}"><code>${numbered}</code></pre></div>`);
-        code = null;
-        continue;
-      }
-      code.push(line);
+    const fence = line.match(fenceStart);
+    if (fence && !fence[2].includes(fence[1][0])) {
+      flush(); flushTools();
+      const block = readCodeBlock(allLines, lineIdx, fence[1], fence[2].trim());
+      if (live) block.runnable = false;
+      out.push(renderCodeBlock(block));
+      lineIdx = block.index;
       continue;
     }
-    const fenceMatch = line.trim().match(/^```(\w*)/);
-    if (fenceMatch) { flush(); flushTools(); code = []; codeLang = fenceMatch[1] || ""; continue; }
-    if (/^\W*(DELEGATE|REVIEW|TITLE|BLOCKED):/.test(line)) continue;
+    if (/^\W*(DELEGATE|REVIEW|TITLE|BLOCKED|FILES):/.test(line)) continue;
     const tool = line.match(/^> ([A-Z]\w+|[a-z]+_[a-z_]+)\s*(.*)$/);
     if (tool) {
       flush();
@@ -285,7 +366,6 @@ function renderAgentText(text) {
     }
     para.push(line);
   }
-  if (code !== null) out.push(`<pre><code>${esc(code.join("\n"))}</code></pre>`);
   flush();
   flushTools();
   return out.join("");
@@ -293,6 +373,7 @@ function renderAgentText(text) {
 
 // ---- sidebar ----
 
+const expandedProjects = new Set();
 function renderSidebar() {
   const { pid, cid } = route();
   const nav = $("#projects");
@@ -311,11 +392,11 @@ function renderSidebar() {
       </button>`).join("") : `<div class="list-label">No matches</div>`;
     return;
   }
-  const strip = "";
+
   const pinned = [];
   for (const p of state.projects) {
     for (const c of p.chats) {
-      if (c.pinned) pinned.push({ ...c, projectId: p.id, projectName: p.name });
+      if (c.pinned && p.id !== "__marketing__") pinned.push({ ...c, projectId: p.id, projectName: p.name });
     }
   }
   let pinnedOrder = [];
@@ -334,43 +415,41 @@ function renderSidebar() {
     <div class="task-row" draggable="true">
       <button type="button" class="task${c.projectId === pid && c.id === cid ? " active" : ""}" data-open="${esc(c.projectId)}|${esc(c.id)}">
         <span class="dot ${esc(c.status === "idle" ? (c.failed ? "blocked" : "done") : c.status)}"></span>
-        <span class="task-text"><span class="task-title">&#9733; ${esc(c.title)}</span>
-        <span class="task-meta">${esc(c.projectName)} - ${esc(ago(c.updated))}</span></span>
+        ${glyph("pin", 15)}<span class="task-text"><span class="task-title">${esc(c.title)}</span>
+        <span class="task-meta">${esc(c.projectName)} · ${esc(ago(c.updated))}</span></span>
       </button>
     </div>`).join("")}</div>` : "";
-  const active = pid || state.projects[0]?.id;
+  const active = currentProject()?.id;
   const multiBar = multiSelectMode ? `<div class="multi-bar"><button type="button" class="btn small bad-text" id="delete-selected">Delete selected (${selectedChats.size})</button><button type="button" class="btn small" id="cancel-multi">Cancel</button></div>` : "";
   const filteredProjects = state.projects.filter((p) => p.id !== "__marketing__");
-  nav.innerHTML = strip + pinnedHtml + multiBar + filteredProjects.map((p) => {
+  const heading = `<div class="list-label project-heading">Projects<button type="button" class="icon-btn" id="add-project" title="Add project folder" aria-label="Add project folder">${glyph("add", 16)}</button></div>`;
+  nav.innerHTML = pinnedHtml + heading + multiBar + filteredProjects.map((p) => {
     const open = !collapsed[p.id];
-    let lastGroup = "";
-    const chats = open ? p.chats.slice(0, 40).map((c) => {
-      const group = dateGroup(c.updated);
-      const groupHtml = group !== lastGroup ? `<div class="list-label date-group">${esc(group)}</div>` : "";
-      lastGroup = group;
-      return groupHtml + `
+    const rows = p.chats.filter(c => !c.pinned);
+    const limit = expandedProjects.has(p.id) ? rows.length : 12;
+    const chats = open ? rows.slice(0, limit).map((c) => `
       <div class="task-row">
         <button type="button" class="task${p.id === pid && c.id === cid ? " active" : ""}${multiSelectMode && selectedChats.has(`${p.id}|${c.id}`) ? " selected" : ""}" data-open="${esc(p.id)}|${esc(c.id)}">
           ${multiSelectMode ? `<span class="multi-check">${selectedChats.has(`${p.id}|${c.id}`) ? "&#9745;" : "&#9744;"}</span>` : `<span class="dot ${esc(c.status === "idle" ? (c.failed ? "blocked" : "done") : c.status)}"></span>`}
-          <span class="task-text"><span class="task-title">${c.pinned ? "&#9733; " : ""}${esc(c.title)}</span>
-          <span class="task-meta">${esc(ago(c.updated))}${c.msg_count ? ` - ${c.msg_count} msg` : ""}${c.status !== "idle" ? " - " + esc(c.status) : ""}</span></span>
+          <span class="task-text"><span class="task-title" title="${esc(c.title)}">${esc(c.title)}</span></span>
+          <span class="task-meta">${esc(c.status === "idle" ? ago(c.updated) : c.status)}</span>
         </button>
         <button type="button" class="row-delete" data-delete="${esc(p.id)}|${esc(c.id)}" title="Delete chat" aria-label="Delete ${esc(c.title)}">&times;</button>
-      </div>`;}).join("") : "";
+      </div>`).join("") : "";
     return `<div class="project${p.id === active ? " current" : ""}">
       <div class="project-row">
-        <button type="button" class="project-name" data-toggle="${esc(p.id)}" title="${esc(p.path)}">
-          <span class="chev">${open ? "&#9662;" : "&#9656;"}</span>${esc(p.name)}${p.exists ? "" : " (missing)"}
+        <button type="button" class="project-name" aria-expanded="${open}" data-toggle="${esc(p.id)}" title="${esc(p.path)}">
+          ${glyph("folder", 16)}<span>${esc(p.name)}${p.exists ? "" : " (missing)"}</span>
         </button>
-        <button type="button" class="icon-btn small project-action" data-new="${esc(p.id)}" aria-label="New chat in ${esc(p.name)}" title="New chat">+</button>
+        <button type="button" class="icon-btn project-action" data-settings="${esc(p.id)}" aria-label="Settings for ${esc(p.name)}" title="Project settings">${glyph("settings", 16)}</button>
+        <button type="button" class="icon-btn project-action" data-new="${esc(p.id)}" aria-label="New chat in ${esc(p.name)}" title="New chat">${glyph("add", 16)}</button>
       </div>
-      ${open ? (chats || `<div class="empty-chats">No chats yet</div>`) : ""}
+      ${chats}
+      ${open && !p.chats.length ? `<div class="empty-chats">No chats yet</div>` : ""}
+      ${open && rows.length > 12 ? `<button class="ghost" data-expand="${esc(p.id)}">${limit === 12 ? `Show ${rows.length - 12} more` : "Show less"}</button>` : ""}
     </div>`;
-  }).join("") || `<div class="list-label">Add a project folder to start.</div>`;
-  requestAnimationFrame(() => {
-    const active = nav.querySelector(".task.active");
-    if (active) active.scrollIntoView({ block: "nearest" });
-  });
+  }).join("");
+
 }
 
 // ---- header ----
@@ -378,24 +457,26 @@ function renderSidebar() {
 function renderHead() {
   const { pid, cid } = route();
   const p = project(pid);
-  const menu = `<button type="button" class="icon-btn menu-btn" id="menu-btn" aria-label="Chats">
-    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>`;
-  const navBtns = `<div class="topbar-left">${menu}<button type="button" class="icon-btn topbar-nav" id="nav-back" title="Back" onclick="history.back()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button><button type="button" class="icon-btn topbar-nav" id="nav-fwd" title="Forward" onclick="history.forward()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg></button></div>`;
-  const mktBtn = `<button type="button" class="icon-btn" id="topbar-mkt-btn" title="Marketing"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 20V10M6 20V4M18 20v-4"/></svg></button>`;
-  const envToggle = `<button type="button" class="icon-btn" id="env-toggle" title="Toggle environment panel"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg></button>`;
-
-  if (!chat || !p) {
-    const cp = currentProject();
-    const title = cp ? `New chat in ${esc(cp.name)}` : "New chat";
-    $("#head").innerHTML = `${navBtns}<div class="topbar-center"><span class="topbar-title">${title}</span></div>
-      <div class="topbar-right">${mktBtn}${envToggle}</div>`;
-    return;
-  }
-  const status = chatStatus(pid, cid);
-  const stopBtn = isBusy(pid, cid) ? `<button type="button" class="icon-btn" data-action="stop" title="${status === "queued" ? "Cancel" : "Stop"}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="var(--bad)" stroke-width="2" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>` : "";
-  const statusPill = status !== "idle" ? `<span class="pill running">${esc(status)}</span>` : "";
-  $("#head").innerHTML = `${navBtns}<div class="topbar-center"><span class="topbar-title">${esc(chat.title)}</span>${statusPill}<button type="button" class="icon-btn topbar-chevron" id="head-more" title="More actions"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M7 10l5 5 5-5z"/></svg></button></div>
-    <div class="topbar-right">${stopBtn}<button type="button" class="icon-btn" data-panel="diff" title="Changes"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></button>${mktBtn}${envToggle}</div>
+  const tool = (id, label, icon, extra = "") =>
+    `<button type="button" class="icon-btn" id="${id}" title="${label}" aria-label="${label}" ${extra}>${glyph(icon)}</button>`;
+  const cp = currentProject();
+  const title = chat && p ? (chat.archived ? `Archived · ${chat.title}` : chat.title) : "New chat";
+  const status = isBusy(pid, cid) ? `<span class="pill running">${esc(chatStatus(pid, cid))}</span>` : "";
+  const header = `<div class="topbar-left">${tool("menu-btn", "Toggle chats", "nav")}</div>
+    <div class="topbar-center">
+      ${cp ? `<span class="breadcrumb">${glyph("folder",16)}<span>${esc(cp.name)}</span> /</span>` : ""}
+      <span class="topbar-title" title="${esc(title)}">${esc(title)}</span>${status}
+      ${chat ? tool("head-more", "Chat actions", "down") : ""}
+    </div>
+    <div class="topbar-right">
+      ${chat ? tool("changes-btn", "View changes", "diff", 'data-panel="diff"') : ""}
+      ${tool("term-toggle", "Terminal", "terminal")}
+      ${tool("preview-toggle", "Live preview", "preview")}
+      ${tool("topbar-mkt-btn", "Marketing", "marketing")}
+      ${tool("env-toggle", "Environment", "env")}
+    </div>`;
+  if (!chat || !p) { $("#head").innerHTML = header; return; }
+  $("#head").innerHTML = `${header}
     <div class="head-menu" id="head-menu" hidden>
       <button type="button" data-action="pin">${chat.pinned ? "Unpin" : "Pin"}</button>
       <button type="button" data-action="rename">Rename</button>
@@ -427,10 +508,23 @@ const CHANNEL_ICONS = {
 };
 // #3 Active channel filter for recent posts
 let mktChannelFilter = "all";
-// #4 Track viewer channel for approve flow
-let mktViewerChannel = "";
-// #5 Editable draft state
-let mktEditMode = false;
+let mktTab = "drafts";
+let mktLimit = 20;
+const mktTabs = { drafts: "Drafts", approved: "Approved", failed: "Failed", rejected: "Rejected" };
+const mktStates = {
+  drafting: "Writing", drafted: "Ready", approved: "Approved", posted: "Published",
+  publishing: "Publishing", unconfirmed: "Check channel", failed: "Failed", rejected: "Rejected",
+};
+function postTab(status) {
+  if (["approved", "posted", "publishing", "unconfirmed"].includes(status)) return "approved";
+  if (["drafted", "drafting"].includes(status)) return "drafts";
+  return status === "rejected" ? "rejected" : "failed";
+}
+function postTime(post) { return post.approved_at || post.time; }
+function postLabel(channel) { return CHANNEL_LABELS[channel] || channel; }
+let dashboardTimer, dashboardRequest = 0;
+let activePost = null;
+let startingDraft = false;
 
 // #6 Word count with target indicator
 function mktWordCount(text, channel) {
@@ -475,93 +569,96 @@ function renderMarketingDashboard() {
     fetchMarketingStatus();
     return;
   }
+  if (ms.error) {
+    body.innerHTML = `<div class="mkt-dashboard"><p role="alert">${esc(ms.error)}</p><button class="btn" id="mkt-refresh-btn">Retry</button></div>`;
+    return;
+  }
   const creds = ms.credentials || {};
   // #10 Total posts count in header
-  const totalPosts = (ms.recent_posts || []).length;
-  const postedCount = (ms.recent_posts || []).filter((p) => p.status === "posted").length;
+  const posts = ms.recent_posts || [];
+  const totalPosts = posts.length;
+  const postedCount = posts.filter(p => p.status === "posted").length;
   const cards = (ms.channels || []).map((ch) => {
     const next = ms.next_tasks.find((t) => t.channel === ch);
-    const nextTime = next ? new Date(next.time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "--";
+    const nextTime = next ? new Date(next.time).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) : "";
     const connected = creds[ch];
-    const statusLabel = connected ? "Connected" : "Draft only";
+    const auto = connected && ms.enabled && next?.auto_post;
+    const statusLabel = !connected ? "Draft only" : auto ? "Auto-publish on" : "Approval required";
     const statusClass = connected ? "available" : "unavailable";
     const icon = CHANNEL_ICONS[ch] || "";
     // #11 Show word count target on channel cards
     const target = CHANNEL_WORD_TARGETS[ch];
     const targetLabel = target ? `${target[0]}-${target[1]} words` : "";
-    // #12 Show posted count per channel
-    const channelPosts = (ms.recent_posts || []).filter((p) => p.channel === ch);
-    const channelPosted = channelPosts.filter((p) => p.status === "posted").length;
-    // #13 Setup hint for unconnected channels
-    const setupHint = !connected ? `<span class="mkt-setup-hint">Add credentials to auto-post</span>` : "";
     return `<div class="mkt-card${connected ? "" : " mkt-card-draft"}">
-      <div class="mkt-card-head"><span class="mkt-icon">${icon}</span><span class="mkt-card-name">${esc(CHANNEL_LABELS[ch] || ch)}</span></div>
+      <div class="mkt-card-head"><span class="mkt-icon" data-channel="${esc(ch)}">${icon}</span><span class="mkt-card-name">${esc(CHANNEL_LABELS[ch] || ch)}</span></div>
       <div class="mkt-card-status"><span class="status-dot ${statusClass}"></span>${statusLabel}</div>
-      <div class="mkt-card-meta">
-        ${targetLabel ? `<span class="mkt-card-target">${targetLabel}</span>` : ""}
-        <span class="mkt-card-count">${channelPosted} posted</span>
-      </div>
-      <div class="mkt-card-next">Next: ${esc(nextTime)}</div>
-      ${setupHint}
+      <div class="mkt-card-next">${!ms.enabled ? "Schedule paused" : nextTime ? `Next · ${esc(nextTime)}` : "No scheduled time"}</div>
+      <div class="mkt-card-meta">${esc(targetLabel)}</div>
       <div class="mkt-card-actions">
-        <button type="button" class="btn small mkt-post-btn" data-mkt-trigger="${esc(ch)}">
-          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-          Post now</button>
-        <button type="button" class="btn small mkt-topic-btn" data-mkt-topic="${esc(ch)}" title="Post with a specific topic">Topic</button>
+        <button type="button" class="btn small mkt-post-btn" data-mkt-trigger="${esc(ch)}">${auto ? "Create & publish" : "Create draft"}</button>
+        <button type="button" class="btn small mkt-topic-btn" data-mkt-topic="${esc(ch)}" title="Choose a topic">Topic</button>
       </div></div>`;
   }).join("");
-  // #14 Channel filter tabs for recent posts
-  const allChannels = ms.channels || [];
-  const filterTabs = `<div class="mkt-filter-tabs">
-    <button type="button" class="mkt-filter-tab${mktChannelFilter === "all" ? " active" : ""}" data-mkt-filter="all">All</button>
-    ${allChannels.map((ch) => `<button type="button" class="mkt-filter-tab${mktChannelFilter === ch ? " active" : ""}" data-mkt-filter="${esc(ch)}">${CHANNEL_ICONS[ch] || ""} ${esc(CHANNEL_LABELS[ch] || ch)}</button>`).join("")}
+  const channels = [...new Set([...(ms.channels || []), ...posts.map(p => p.channel)])];
+  const byChannel = posts.filter(p => mktChannelFilter === "all" || p.channel === mktChannelFilter);
+  const tabButtons = Object.entries(mktTabs).map(([key, label]) => {
+    const count = byChannel.filter(p => postTab(p.status) === key).length;
+    return `<button type="button" data-mkt-tab="${key}" aria-pressed="${key === mktTab}">${label} <span>${count}</span></button>`;
+  }).join("");
+  const filterTabs = `<div class="mkt-filter-tabs" role="group" aria-label="Filter by channel">
+    ${["all", ...channels].map(ch => `<button type="button" aria-pressed="${mktChannelFilter === ch}"
+      class="mkt-filter-tab${mktChannelFilter === ch ? " active" : ""}" data-mkt-filter="${esc(ch)}">
+      ${CHANNEL_ICONS[ch] || ""} ${ch === "all" ? "All" : esc(postLabel(ch))}</button>`).join("")}
   </div>`;
-  // #15 Filter recent posts by channel
-  const filteredPosts = (ms.recent_posts || []).filter((p) => mktChannelFilter === "all" || p.channel === mktChannelFilter);
-  const recent = filteredPosts.slice(0, 20).reverse().map((p) => {
+  const filteredPosts = byChannel.filter(p => postTab(p.status) === mktTab).reverse()
+    .sort((a, b) => new Date(postTime(b)) - new Date(postTime(a)));
+  const recent = filteredPosts.slice(0, mktLimit).map((p) => {
     const icon = CHANNEL_ICONS[p.channel] || "";
-    const statusClass = p.status === "posted" ? "posted" : p.status === "approved" ? "approved" : p.status === "rejected" ? "rejected" : "drafted";
-    // #16 Use relative time
-    const timeLabel = mktRelativeTime(p.time);
-    // #17 Show published URL if available
-    const urlLink = p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener" class="mkt-post-link" title="View published post"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6M15 3h6v6M10 14L21 3"/></svg></a>` : "";
-    return `<div class="mkt-post-row" data-mkt-view="${esc(p.chat_id || "")}" data-mkt-channel="${esc(p.channel)}">
-      <span class="mkt-post-icon">${icon}</span>
-      <span class="mkt-post-summary">${esc(p.summary)}</span>
-      <span class="mkt-post-status ${statusClass}">${esc(p.status)}</span>
+    const statusClass = Object.hasOwn(mktStates, p.status) ? p.status : "failed";
+    const timeLabel = mktRelativeTime(postTime(p));
+    const urlLink = /^https?:\/\//i.test(p.url) ? `<a href="${esc(p.url)}" target="_blank" rel="noopener" class="mkt-post-link" title="View published post"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6M15 3h6v6M10 14L21 3"/></svg></a>` : "";
+    return `<div class="mkt-post-row">
+      <button class="mkt-open" data-mkt-view="${esc(p.chat_id || "")}" data-mkt-channel="${esc(p.channel)}">
+        <span class="mkt-post-icon" data-channel="${esc(p.channel)}">${icon}</span>
+        <span class="mkt-post-channel">${esc(CHANNEL_LABELS[p.channel] || p.channel)}</span>
+        <span class="mkt-post-summary">${p.media_format ? `<span class="article-badge">${esc(p.media_format.toUpperCase())}</span>` : ""}${esc(p.summary || "Untitled draft")}</span>
+      </button>
+      <span class="mkt-post-status ${statusClass}">${esc(mktStates[statusClass])}</span>
       ${urlLink}
-      <span class="mkt-post-date" title="${new Date(p.time).toLocaleString()}">${timeLabel}</span>
+      <span class="mkt-post-date" title="${esc(new Date(postTime(p)).toLocaleString())}">${timeLabel}</span>
       <svg class="mkt-post-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 18l6-6-6-6"/></svg>
     </div>`;
-  }).join("") || `<div class="mkt-empty">${mktChannelFilter === "all" ? "No posts yet. Trigger one from a channel above." : `No ${CHANNEL_LABELS[mktChannelFilter] || mktChannelFilter} posts yet.`}</div>`;
+  }).join("") || `<div class="mkt-empty">No ${mktTab === "drafts" ? "drafts" : mktTab + " posts"}${mktChannelFilter === "all" ? "" : " for " + esc(postLabel(mktChannelFilter))} yet.</div>`;
   const statusDot = ms.enabled ? "available" : "unavailable";
   const statusText = ms.enabled ? "Running" : "Paused";
   body.innerHTML = `<div class="mkt-dashboard">
     <div class="mkt-status-bar">
-      <div class="mkt-status-left"><span class="status-dot ${statusDot}"></span><span>Scheduler ${statusText}</span></div>
+      <div class="mkt-status-left"><span class="status-dot ${statusDot}"></span><span>Scheduler ${statusText.toLowerCase()}</span></div>
       <div class="mkt-status-right">
-        <span class="mkt-stats-pill">${postedCount} posted / ${totalPosts} total</span>
+        <span class="mkt-stats-pill">${postedCount} published · ${totalPosts} total</span>
         <button type="button" class="btn small" id="mkt-toggle-btn">${ms.enabled ? "Pause" : "Resume"}</button>
         <button type="button" class="icon-btn" id="mkt-refresh-btn" title="Refresh"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 105.64-12.6L1 10"/></svg></button>
       </div>
     </div>
-    <div class="mkt-section-label">Channels</div>
+    <div class="mkt-section-header"><div class="mkt-section-label">Channels</div>
+      <span class="muted">Local time · ${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)}</span></div>
     <div class="mkt-channels">${cards}</div>
-    <div class="mkt-section-header">
-      <div class="mkt-section-label">Recent posts</div>
+    <div class="mkt-library">
+      <div class="mkt-tabs" role="group" aria-label="Post status">${tabButtons}</div>
       ${filterTabs}
+      <div class="mkt-posts-list">${recent}</div>
+      ${filteredPosts.length > mktLimit ? `<button class="btn" id="mkt-more">Show more (${filteredPosts.length - mktLimit} remaining)</button>` : ""}
     </div>
-    <div class="mkt-posts-list">${recent}</div>
   </div>
   <div class="mkt-post-viewer" id="mkt-post-viewer" hidden>
     <div class="mkt-viewer-head">
-      <button type="button" class="icon-btn" id="mkt-viewer-back"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
-      <span class="mkt-viewer-title">Draft</span>
+      <button type="button" class="icon-btn" id="mkt-viewer-back" aria-label="Back to channels"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
+      ${hermesLogo(22)}<span class="mkt-viewer-title" role="status">Draft</span>
       <span class="mkt-viewer-channel" id="mkt-viewer-channel"></span>
       <span class="mkt-viewer-wc" id="mkt-viewer-wc"></span>
       <div class="mkt-viewer-actions">
-        <button type="button" class="icon-btn" id="mkt-edit-post" title="Edit draft"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
-        <button type="button" class="icon-btn" id="mkt-copy-post" title="Copy to clipboard"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg></button>
+        <button type="button" class="icon-btn" id="mkt-edit-post" aria-label="Edit draft" title="Edit draft"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+        <button type="button" class="icon-btn" id="mkt-copy-post" aria-label="Copy draft" title="Copy to clipboard"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg></button>
         <button type="button" class="btn small mkt-regen-btn" id="mkt-regen-post" title="Regenerate draft">Regenerate</button>
         <button type="button" class="btn small mkt-reject-btn" id="mkt-reject-post">Reject</button>
         <button type="button" class="btn small mkt-approve-btn" id="mkt-approve-post">Approve to post</button>
@@ -572,389 +669,341 @@ function renderMarketingDashboard() {
   </div>`;
 }
 
-let _fetchingMkt = false;
+// Keep the visible post independent of dashboard refreshes and older requests.
 async function fetchMarketingStatus() {
-  if (_fetchingMkt) return;
-  _fetchingMkt = true;
+  clearTimeout(dashboardTimer);
+  const request = ++dashboardRequest;
   try {
     const [status, creds] = await Promise.all([
-      api("/api/marketing/status", {}),
-      api("/api/marketing/credentials", {})
+      api("/api/marketing/status", {}), api("/api/marketing/credentials", {}),
     ]);
-    marketingStatus = { ...status, credentials: creds.connected || {} };
+    if (request !== dashboardRequest) return;
+    const next = { ...status, credentials: creds.connected || {} };
+    const changed = JSON.stringify(next) !== JSON.stringify(marketingStatus);
+    marketingStatus = next;
+    if (changed && !activePost && !startingDraft) renderMarketingDashboard();
+    const running = next.recent_posts?.some(p => ["drafting", "publishing"].includes(p.status));
+    if (!activePost) dashboardTimer = setTimeout(fetchMarketingStatus, running ? 2000 : 30000);
   } catch (err) {
-    marketingStatus = { enabled: false, channels: [], next_tasks: [], recent_posts: [], credentials: {}, error: err.message };
+    if (request !== dashboardRequest || activePost) return;
+    if (marketingStatus && !marketingStatus.error) toast(err.message);
+    else {
+      marketingStatus = { error: err.message };
+      renderMarketingDashboard();
+    }
+    dashboardTimer = setTimeout(fetchMarketingStatus, 10000);
   }
-  _fetchingMkt = false;
-  renderMarketingDashboard();
 }
 
 function toggleMarketingOverlay(show) {
   const overlay = $("#marketing-overlay");
-  if (!overlay) return;
-  const shouldShow = show !== undefined ? show : overlay.hidden;
-  overlay.hidden = !shouldShow;
-  if (shouldShow) {
-    if (!marketingStatus) fetchMarketingStatus();
-    else renderMarketingDashboard();
-  }
-}
-
-// marketing dashboard actions
-let _mktPollTimer = null;
-
-function openMktViewer(chatId, live = false, channel = "") {
-  const viewer = $("#mkt-post-viewer");
-  const content = $("#mkt-viewer-content");
-  const title = viewer?.querySelector(".mkt-viewer-title");
-  const approveBtn = $("#mkt-approve-post");
-  const rejectBtn = $("#mkt-reject-post");
-  const regenBtn = $("#mkt-regen-post");
-  if (!viewer || !content) return;
-  viewer.dataset.chatId = chatId;
-  viewer.hidden = false;
-  mktEditMode = false;
-  // #34 Store channel for viewer context
-  if (channel) mktViewerChannel = channel;
-  const channelEl = $("#mkt-viewer-channel");
-  if (channelEl && mktViewerChannel) {
-    channelEl.innerHTML = `${CHANNEL_ICONS[mktViewerChannel] || ""} ${esc(CHANNEL_LABELS[mktViewerChannel] || mktViewerChannel)}`;
-  }
-  if (approveBtn) { approveBtn.hidden = live; approveBtn.disabled = false; approveBtn.textContent = "Approve to post"; approveBtn.classList.remove("approved"); }
-  if (rejectBtn) rejectBtn.hidden = live;
-  if (regenBtn) regenBtn.hidden = live;
-  // #35 Hide quality panel on new open
-  const qualityEl = $("#mkt-viewer-quality");
-  if (qualityEl) qualityEl.hidden = true;
-  if (live) {
-    if (title) title.textContent = "Hermes is writing...";
-    content.innerHTML = `<div class="mkt-live-wrap"><div class="working shimmer-wrap"><span class="typing-dots"><span></span><span></span><span></span></span>Hermes is drafting...</div></div>`;
-    pollMktChat(chatId);
+  const visible = show ?? overlay.hidden;
+  if (!visible && !leavePost()) return;
+  overlay.hidden = !visible;
+  for (const el of document.querySelectorAll(".app > :is(.sidebar, .main, .panel, .env-panel)")) el.inert = visible;
+  clearTimeout(dashboardTimer);
+  dashboardRequest++;
+  marketingStatus = null;
+  if (visible) {
+    $("#marketing-close").focus();
+    renderMarketingDashboard();
   } else {
-    if (title) title.textContent = "Draft";
-    loadMktPost(chatId);
+    $("#marketing-body").replaceChildren();
+    $("#topbar-mkt-btn")?.focus();
   }
 }
 
-// #36 Keyboard shortcut: Cmd/Ctrl+Enter to approve
-document.addEventListener("keydown", (e) => {
-  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-    const approveBtn = $("#mkt-approve-post");
-    const viewer = $("#mkt-post-viewer");
-    if (approveBtn && viewer && !viewer.hidden && !approveBtn.hidden && !approveBtn.disabled) {
-      e.preventDefault();
-      approveBtn.click();
+function leavePost(discard = false) {
+  if (!activePost) return true;
+  if (activePost.pending && !discard) { toast("Wait for the current request to finish."); return false; }
+  const edit = $(".mkt-edit-area");
+  if (!discard && edit && edit.value !== activePost.data.content && !confirm("Discard your unsaved edits?")) return false;
+  clearTimeout(activePost.timer);
+  activePost = null;
+  $("#mkt-post-viewer").hidden = true;
+  $(".mkt-dashboard").inert = false;
+  return true;
+}
+
+function showLibrary() {
+  if (!leavePost()) return;
+  renderMarketingDashboard();
+  fetchMarketingStatus();
+}
+
+function openMktViewer(chatId, channel) {
+  clearTimeout(dashboardTimer);
+  dashboardRequest++;
+  const viewer = $("#mkt-post-viewer");
+  const post = { chatId, channel, data: null, pending: false, retries: 0 };
+  activePost = post;
+  $(".mkt-dashboard").inert = true;
+  viewer.hidden = false;
+  viewer.dataset.chatId = chatId;
+  $("#mkt-viewer-back").focus();
+  $(".mkt-viewer-title").textContent = "Loading…";
+  $("#mkt-viewer-channel").innerHTML = `${CHANNEL_ICONS[channel] || ""} ${esc(postLabel(channel))}`;
+  $("#mkt-viewer-wc").textContent = "";
+  $("#mkt-viewer-quality").hidden = true;
+  $("#mkt-viewer-content").textContent = "";
+  $("#mkt-viewer-content").scrollTop = 0;
+  for (const btn of viewer.querySelectorAll(".mkt-viewer-actions button")) {
+    btn.hidden = true;
+    btn.disabled = false;
+  }
+  loadMktPost(post);
+}
+
+function renderMktDraft(text) {
+  return esc(text).split("\n").map(line => /^#{1,3}\s/.test(line) ? `<strong>${line}</strong>` : line).join("\n");
+}
+
+function draftStats(text, channel, check) {
+  $("#mkt-viewer-wc").innerHTML = text ? mktWordCount(text, channel) : "";
+  const quality = $("#mkt-viewer-quality");
+  quality.hidden = !check;
+  if (!check) return;
+  const issues = mktQualityChecks(text);
+  quality.innerHTML = issues.length
+    ? `<div class="mkt-quality-header">Review suggestions</div><ul class="mkt-quality-list">${issues.map(i => `<li>${esc(i)}</li>`).join("")}</ul>`
+    : `<div class="mkt-quality-header mkt-quality-ok">Writing checks passed</div>`;
+}
+
+function showPost(post) {
+  const {status, content = "", preview = "", reason, url} = post.data;
+  const busy = ["drafting", "publishing"].includes(status);
+  const canPublish = canPublishPost(post);
+  const draft = status === "drafted" && Boolean(content);
+  const editable = draft || (status === "approved" && Boolean(content));
+  const obsolete = !marketingStatus.channels?.includes(post.channel);
+  const text = content || preview.split("---POST---").at(-1).split("---END---")[0].replace(/\[[\d,]+\s*tokens?\]/gi, "").replace(/^HTTP\s+\d{3}:.*$/gm, "").replace(/^\s*\{[^}]*"(status|code|error|message)"[^}]*\}\s*$/gm, "").replace(/^appliohq\.com\s*$/gm, "").trim();
+  $(".mkt-viewer-title").textContent = mktStates[status] || status;
+  $("#mkt-copy-post").hidden = !content && !(status === "failed" && text);
+  $("#mkt-edit-post").hidden = !editable;
+  $("#mkt-edit-post").title = "Edit draft";
+  $("#mkt-edit-post").setAttribute("aria-label", "Edit draft");
+  $("#mkt-reject-post").hidden = !draft;
+  $("#mkt-regen-post").hidden = busy || obsolete;
+  $("#mkt-regen-post").textContent = status === "failed" ? "Try again" : "Regenerate";
+  const approve = $("#mkt-approve-post");
+  for (const btn of $(".mkt-viewer-actions").querySelectorAll("button")) {
+    btn.disabled = mediaJobs.has(post.chatId) && btn.id !== "mkt-copy-post";
+  }
+  approve.hidden = !editable || (status === "approved" && !canPublish);
+  approve.textContent = status === "approved" ? "Publish" : canPublish ? "Approve & publish" : "Approve draft";
+  if (post.data.media && !canPublish && draft) approve.textContent = "Approve for manual posting";
+  draftStats(text, post.channel, draft);
+  const body = $("#mkt-viewer-content");
+  const busyText = status === "publishing" ? "Publishing…" : "Hermes is writing…";
+  body.innerHTML = `${busy ? `<div class="working"><span class="spinner"></span>${busyText}</div>` : ""}
+    ${articleMedia(post, editable)}
+    ${text ? `<div class="mkt-draft-text">${renderMktDraft(text)}</div>` : ""}
+    ${reason ? `<p class="muted">${esc(reason)}</p>` : ""}
+    ${!busy && !text && !reason ? "<p>No finished text was saved for this post.</p>" : ""}
+    ${/^https?:\/\//i.test(url) ? `<a class="mkt-published-bar" href="${esc(url)}" target="_blank" rel="noopener">View published post</a>` : ""}`;
+}
+
+async function loadMktPost(post) {
+  clearTimeout(post.timer);
+  try {
+    const data = await api("/api/marketing/post", { chat_id: post.chatId });
+    if (activePost !== post) return;
+    post.data = data;
+    post.retries = 0;
+    showPost(post);
+    if (["drafting", "publishing"].includes(data.status)) {
+      post.timer = setTimeout(() => loadMktPost(post), 1000);
+    }
+  } catch (err) {
+    if (activePost !== post) return;
+    if (++post.retries <= 3) {
+      post.timer = setTimeout(() => loadMktPost(post), 1500);
+      return;
+    }
+    $(".mkt-viewer-title").textContent = "Couldn’t load post";
+    $("#mkt-viewer-content").innerHTML = `<p>${esc(err.message)}</p><button class="btn" id="mkt-retry-load">Retry</button>`;
+  }
+}
+
+function editPost(post) {
+  if ($(".mkt-edit-area")) { showPost(post); return; }
+  const body = $("#mkt-viewer-content");
+  body.innerHTML = `<textarea aria-label="Edit draft" class="mkt-edit-area">${esc(post.data.content)}</textarea>`;
+  const area = $(".mkt-edit-area");
+  area.focus();
+  area.selectionStart = area.value.length;
+  const edit = $("#mkt-edit-post");
+  edit.title = "Cancel edits";
+  edit.setAttribute("aria-label", edit.title);
+  const approve = $("#mkt-approve-post");
+  if (post.data.status === "approved" && approve.hidden) {
+    approve.hidden = false;
+    approve.textContent = "Save changes";
+  }
+  area.addEventListener("input", () => {
+    draftStats(area.value, post.channel, true);
+    approve.disabled = !area.value.trim();
+  });
+}
+
+async function decidePost(post, action) {
+  if (post.pending || !post.data || mediaJobs.has(post.chatId)) return;
+  const edit = $(".mkt-edit-area");
+  if (action === "approve" && edit && !edit.value.trim()) return;
+  if (action === "reject" && edit && edit.value !== post.data.content && !confirm("Reject this post and discard your unsaved edits?")) return;
+  const payload = { chat_id: post.chatId };
+  if (action === "approve") {
+    if (edit) payload.edited_content = edit.value.trim();
+    payload.publish = canPublishPost(post);
+    if (post.data.media) {
+      payload.media_id = post.data.media.id;
+      if (payload.publish) {
+        if (!confirm("Upload this file publicly to Cloudinary and publish the article on Dev.to?")) return;
+        payload.upload_media = true;
+      }
     }
   }
-  // #37 Escape to close viewer
-  if (e.key === "Escape") {
-    const viewer = $("#mkt-post-viewer");
-    if (viewer && !viewer.hidden) {
-      e.preventDefault();
-      stopMktPoll();
-      viewer.hidden = true;
+  post.pending = true;
+  const buttons = $(".mkt-viewer-actions").querySelectorAll("button");
+  for (const btn of buttons) btn.disabled = true;
+  if ($(".article-media")) $(".article-media").inert = true;
+  if (edit) edit.readOnly = true;
+  const title = $(".mkt-viewer-title");
+  const oldTitle = title.textContent;
+  title.textContent = action === "reject" ? "Rejecting…" : payload.publish ? "Publishing…" : "Saving…";
+  try {
+    const result = await api(`/api/marketing/${action}`, payload);
+    if (activePost !== post) return;
+    const status = action === "reject" ? "rejected" : result.status;
+    const row = marketingStatus.recent_posts.find(p => p.chat_id === post.chatId);
+    if (row) Object.assign(row, { status, summary: result.summary || row.summary, approved_at: result.approved_at, url: result.url });
+    leavePost(true);
+    showLibrary();
+    const message = status === "unconfirmed" ? "Publication unconfirmed. Check the channel before retrying." :
+      status === "posted" ? `Published on ${postLabel(post.channel)}.` :
+      status === "rejected" ? "Moved to Rejected." :
+      post.data.status === "approved" ? "Changes saved." : "Moved to Approved.";
+    toast(message);
+  } catch (err) {
+    if (activePost !== post) return;
+    title.textContent = oldTitle;
+    post.pending = false;
+    for (const btn of buttons) btn.disabled = false;
+    if ($(".article-media")) $(".article-media").inert = false;
+    if (edit) edit.readOnly = false;
+    toast(err.message);
+  }
+}
+
+async function startMktDraft(button, channel, topic, regenerate) {
+  if (startingDraft || activePost?.pending) return;
+  const previous = activePost;
+  if (regenerate && !leavePost()) return;
+  clearTimeout(dashboardTimer);
+  dashboardRequest++;
+  const auto = !regenerate && marketingStatus.enabled && marketingStatus.credentials?.[channel] &&
+    marketingStatus.next_tasks.some(t => t.channel === channel && t.auto_post);
+  startingDraft = true;
+  const label = button.textContent;
+  button.disabled = true;
+  button.textContent = "Starting…";
+  try {
+    const res = await api("/api/marketing/trigger", {channel, topic, draft_only: !auto});
+    if ($("#marketing-overlay").hidden || activePost || !button.isConnected) return;
+    mktTab = "drafts";
+    if (mktChannelFilter !== channel) mktChannelFilter = "all";
+    mktLimit = 20;
+    openMktViewer(res.chat_id, channel);
+  } catch (err) {
+    toast(err.message);
+    if (regenerate && !activePost && button.isConnected) openMktViewer(previous.chatId, previous.channel);
+  } finally {
+    startingDraft = false;
+    button.disabled = false;
+    button.textContent = label;
+    if (!activePost && !$("#marketing-overlay").hidden) fetchMarketingStatus();
+  }
+}
+
+$("#marketing-body").addEventListener("click", async e => {
+  if (e.target.closest("a")) return;
+  const btn = e.target.closest("button") || e.target.closest(".mkt-post-row")?.querySelector(".mkt-open");
+  if (!btn) return;
+  const post = activePost;
+  if (btn.id === "mkt-viewer-back") return showLibrary();
+  if (post) {
+    if (btn.id === "mkt-retry-load") return loadMktPost(post);
+    if (!post.data || post.pending) return;
+    if (btn.id === "mkt-copy-post") {
+      const text = $(".mkt-edit-area")?.value ?? post.data.content ?? $(".mkt-draft-text")?.textContent;
+      try { await navigator.clipboard.writeText(text); toast("Copied to clipboard."); }
+      catch { toast("Copy failed."); }
     }
+    if (btn.id === "article-alt") {
+      try { await navigator.clipboard.writeText(post.data.media.alt); toast("Alt text copied."); }
+      catch { toast("Copy failed."); }
+      return;
+    }
+    if (mediaJobs.has(post.chatId)) return;
+    if (btn.id === "article-generate" || btn.id === "article-remove") return changeArticleMedia(post, btn.id === "article-remove");
+    if (btn.id === "mkt-edit-post") editPost(post);
+    if (btn.id === "mkt-approve-post") return decidePost(post, "approve");
+    if (btn.id === "mkt-reject-post") return decidePost(post, "reject");
+    if (btn.id === "mkt-regen-post") return startMktDraft(btn, post.channel, post.data.topic, true);
+    return;
+  }
+  if (startingDraft) return;
+  const {mktTrigger, mktTopic, mktView, mktChannel, mktFilter, mktTab: tab} = btn.dataset;
+  if (mktTrigger) return startMktDraft(btn, mktTrigger);
+  if (mktTopic) {
+    const auto = marketingStatus.enabled && marketingStatus.credentials[mktTopic] && marketingStatus.next_tasks.some(t => t.channel === mktTopic && t.auto_post);
+    const topic = prompt(`What topic for the ${postLabel(mktTopic)} post?${auto ? " Auto-publish is on." : ""}`)?.trim();
+    if (topic) return startMktDraft(btn, mktTopic, topic);
+    return;
+  }
+  if (mktView) return openMktViewer(mktView, mktChannel);
+  if (btn.id === "mkt-toggle-btn") {
+    clearTimeout(dashboardTimer);
+    dashboardRequest++;
+    btn.disabled = true;
+    try {
+      const result = await api("/api/marketing/toggle", {});
+      if (!btn.isConnected) return;
+      marketingStatus.enabled = result.enabled;
+      renderMarketingDashboard();
+      fetchMarketingStatus();
+    } catch (err) { toast(err.message); btn.disabled = false; if (btn.isConnected) fetchMarketingStatus(); }
+    return;
+  }
+  if (btn.id === "mkt-refresh-btn") {
+    btn.disabled = true;
+    await fetchMarketingStatus();
+    btn.disabled = false;
+    return;
+  }
+  if (mktFilter || tab || btn.id === "mkt-more") {
+    if (mktFilter) mktChannelFilter = mktFilter;
+    if (tab) mktTab = tab;
+    mktLimit = btn.id === "mkt-more" ? mktLimit + 20 : 20;
+    renderMarketingDashboard();
+    if (tab) $(`[data-mkt-tab="${tab}"]`).focus({preventScroll:true});
+    if (mktFilter) $(`[data-mkt-filter="${CSS.escape(mktFilter)}"]`).focus({preventScroll:true});
   }
 });
 
-async function loadMktPost(chatId) {
-  const content = $("#mkt-viewer-content");
-  if (!content) return;
-  try {
-    const r = await api("/api/marketing/post", { chat_id: chatId });
-    // #18 Store channel on viewer for approve flow
-    mktViewerChannel = r.channel || "";
-    const channelEl = $("#mkt-viewer-channel");
-    if (channelEl && mktViewerChannel) {
-      channelEl.innerHTML = `${CHANNEL_ICONS[mktViewerChannel] || ""} ${esc(CHANNEL_LABELS[mktViewerChannel] || mktViewerChannel)}`;
+document.addEventListener("keydown", e => {
+  if ($("#marketing-overlay").hidden) return;
+  if (e.key === "Escape") {
+    e.preventDefault();
+    if (activePost) showLibrary();
+    else toggleMarketingOverlay(false);
+  }
+  if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && activePost) {
+    const approve = $("#mkt-approve-post");
+    if (!approve.hidden && !approve.disabled) {
+      e.preventDefault();
+      approve.click();
     }
-    // #19 Show posted URL if already published
-    const approveBtn = $("#mkt-approve-post");
-    if (r.status === "posted" && approveBtn) {
-      approveBtn.textContent = "Posted";
-      approveBtn.classList.add("approved");
-      approveBtn.disabled = true;
-    }
-    if (r.status === "rejected" && approveBtn) {
-      approveBtn.textContent = "Rejected";
-      approveBtn.disabled = true;
-    }
-    if (r.content) {
-      mktEditMode = false;
-      // #20 Word count indicator
-      const wcEl = $("#mkt-viewer-wc");
-      if (wcEl) wcEl.innerHTML = mktWordCount(r.content, mktViewerChannel);
-      // #21 Quality checks panel
-      const qualityEl = $("#mkt-viewer-quality");
-      const issues = mktQualityChecks(r.content);
-      if (qualityEl) {
-        if (issues.length) {
-          qualityEl.hidden = false;
-          qualityEl.innerHTML = `<div class="mkt-quality-header"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="var(--warn)" stroke-width="2" stroke-linecap="round"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><path d="M12 9v4M12 17h.01"/></svg> Quality issues</div>
-            <ul class="mkt-quality-list">${issues.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`;
-        } else {
-          qualityEl.hidden = false;
-          qualityEl.innerHTML = `<div class="mkt-quality-header mkt-quality-ok"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="var(--ok)" stroke-width="2" stroke-linecap="round"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg> Looks good</div>`;
-        }
-      }
-      // #22 Render draft with markdown formatting
-      content.innerHTML = `<div class="mkt-draft-text">${renderMktDraft(r.content)}</div>`;
-      // #23 Show published URL bar if posted
-      if (r.url) {
-        content.innerHTML += `<div class="mkt-published-bar"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="var(--ok)" stroke-width="2" stroke-linecap="round"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg> Published: <a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)}</a></div>`;
-      }
-    } else {
-      content.innerHTML = `<p class="muted">No content found. The agent may not have finished writing.</p>`;
-    }
-  } catch (err) {
-    content.innerHTML = `<p class="muted">Could not load post: ${esc(err.message)}</p>`;
-  }
-}
-
-// #24 Render marketing draft with basic formatting
-function cleanMktMeta(text) {
-  return text.replace(/\[[\d,]+\s*tokens?\]/gi, "").replace(/^---(?:POST|END)---\s*$/gm, "").replace(/^\s*\S+\.\w{2,}\s*$/gm, "").trim();
-}
-function renderMktDraft(text) {
-  return esc(text).split("\n").map((line) => {
-    if (/^#{1,3}\s/.test(line)) return `<strong>${line}</strong>`;
-    if (!line.trim()) return "<br>";
-    return line;
-  }).join("\n");
-}
-
-function stopMktPoll() {
-  clearTimeout(_mktPollTimer);
-  _mktPollTimer = null;
-}
-
-async function pollMktChat(chatId) {
-  stopMktPoll();
-  const viewer = $("#mkt-post-viewer");
-  const content = $("#mkt-viewer-content");
-  const title = viewer?.querySelector(".mkt-viewer-title");
-  const approveBtn = $("#mkt-approve-post");
-  if (!viewer || viewer.hidden || viewer.dataset.chatId !== chatId) return;
-  try {
-    const chat = await api(`/api/chat?project=__marketing__&chat=${encodeURIComponent(chatId)}`);
-    const msgs = chat.messages || [];
-    const agentMsgs = msgs.filter((m) => m.role === "agent");
-    const lastAgent = agentMsgs[agentMsgs.length - 1];
-    const isLive = lastAgent?.live || chat.status === "running";
-    let text = "";
-    let postBlock = "";
-    let fallback = "";
-    for (const m of msgs) {
-      const t = m.text || "";
-      if (t.includes("---POST---")) {
-        const start = t.indexOf("---POST---") + 10;
-        const end = t.includes("---END---") ? t.indexOf("---END---") : t.length;
-        const extracted = t.substring(start, end).trim();
-        if (extracted && extracted !== "(your content here)") postBlock = extracted;
-      } else if (m.role === "agent" && t.trim()) {
-        if (m.step !== "orchestrate") fallback = t.trim();
-        else if (t.trim().length > 100) fallback = t.trim();
-      }
-    }
-    text = cleanMktMeta(postBlock || fallback);
-    if (text) {
-      // #25 Show live word count during drafting
-      const wcEl = $("#mkt-viewer-wc");
-      if (wcEl) wcEl.innerHTML = mktWordCount(text, mktViewerChannel);
-      const rendered = isLive
-        ? `<div class="mkt-draft-text">${renderMktDraft(text)}</div><div class="working shimmer-wrap"><span class="typing-dots"><span></span><span></span><span></span></span>Writing...</div>`
-        : `<div class="mkt-draft-text">${renderMktDraft(text)}</div>`;
-      content.innerHTML = rendered;
-    }
-    if (isLive) {
-      if (title) title.textContent = "Hermes is writing...";
-      if (approveBtn) approveBtn.hidden = true;
-      _mktPollTimer = setTimeout(() => pollMktChat(chatId), 800);
-    } else {
-      if (title) title.textContent = "Draft ready";
-      if (approveBtn) { approveBtn.hidden = false; approveBtn.disabled = false; }
-      // #26 Show quality checks when draft is done
-      if (text) {
-        const qualityEl = $("#mkt-viewer-quality");
-        const issues = mktQualityChecks(text);
-        if (qualityEl) {
-          if (issues.length) {
-            qualityEl.hidden = false;
-            qualityEl.innerHTML = `<div class="mkt-quality-header"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="var(--warn)" stroke-width="2" stroke-linecap="round"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><path d="M12 9v4M12 17h.01"/></svg> Quality issues</div>
-              <ul class="mkt-quality-list">${issues.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`;
-          } else {
-            qualityEl.hidden = false;
-            qualityEl.innerHTML = `<div class="mkt-quality-header mkt-quality-ok"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="var(--ok)" stroke-width="2" stroke-linecap="round"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg> Looks good</div>`;
-          }
-        }
-      }
-      fetchMarketingStatus();
-    }
-  } catch {
-    _mktPollTimer = setTimeout(() => pollMktChat(chatId), 1500);
-  }
-}
-
-document.addEventListener("click", async (e) => {
-  const trigger = e.target.closest("[data-mkt-trigger]");
-  if (trigger) {
-    const channel = trigger.dataset.mktTrigger;
-    trigger.disabled = true;
-    trigger.textContent = "Starting...";
-    try {
-      const r = await api("/api/marketing/trigger", { channel });
-      if (r.chat_id) {
-        // #38 Pass channel to viewer
-        openMktViewer(r.chat_id, true, channel);
-      } else {
-        toast(`${channel} post triggered`);
-      }
-    } catch (err) { toast(err.message); }
-    setTimeout(fetchMarketingStatus, 2000);
-    return;
-  }
-  if (e.target.id === "mkt-toggle-btn") {
-    e.target.disabled = true;
-    try { const r = await api("/api/marketing/toggle", {}); marketingStatus.enabled = r.enabled; renderMarketingDashboard(); }
-    catch (err) { toast(err.message); }
-    return;
-  }
-  const viewPost = e.target.closest("[data-mkt-view]");
-  if (viewPost) {
-    const chatId = viewPost.dataset.mktView;
-    if (!chatId) { toast("No chat ID for this post"); return; }
-    // #39 Pass channel from data attribute
-    const channel = viewPost.dataset.mktChannel || "";
-    openMktViewer(chatId, false, channel);
-    return;
-  }
-  if (e.target.closest("#mkt-viewer-back")) {
-    stopMktPoll();
-    const viewer = $("#mkt-post-viewer");
-    if (viewer) viewer.hidden = true;
-    return;
-  }
-  if (e.target.closest("#mkt-copy-post")) {
-    const content = $("#mkt-viewer-content");
-    if (!content) return;
-    const text = content.textContent || "";
-    navigator.clipboard.writeText(text).then(() => toast("Copied to clipboard")).catch(() => toast("Copy failed"));
-    return;
-  }
-  if (e.target.closest("#mkt-approve-post")) {
-    const viewer = $("#mkt-post-viewer");
-    const chatId = viewer?.dataset.chatId;
-    if (!chatId) { toast("No post to approve"); return; }
-    const btn = e.target.closest("#mkt-approve-post");
-    // #27 Get edited content if in edit mode
-    const editArea = viewer.querySelector(".mkt-edit-area");
-    const editedContent = editArea ? editArea.value.trim() : "";
-    btn.disabled = true;
-    btn.textContent = "Publishing...";
-    try {
-      const payload = { chat_id: chatId };
-      if (editedContent) payload.edited_content = editedContent;
-      const r = await api("/api/marketing/approve", payload);
-      if (r.posted) {
-        btn.textContent = "Posted";
-        btn.classList.add("approved");
-        toast(`Posted to ${r.channel}!` + (r.url ? ` ${r.url}` : ""));
-      } else if (r.reason) {
-        btn.textContent = "Approved";
-        btn.classList.add("approved");
-        toast(r.reason);
-      } else {
-        btn.textContent = "Approved";
-        btn.classList.add("approved");
-        toast("Post approved");
-      }
-      setTimeout(() => { viewer.hidden = true; fetchMarketingStatus(); }, 2000);
-    } catch (err) {
-      toast(err.message);
-      btn.disabled = false;
-      btn.textContent = "Approve to post";
-    }
-    return;
-  }
-  // #28 Reject button
-  if (e.target.closest("#mkt-reject-post")) {
-    const viewer = $("#mkt-post-viewer");
-    const chatId = viewer?.dataset.chatId;
-    if (!chatId) return;
-    const btn = e.target.closest("#mkt-reject-post");
-    btn.disabled = true;
-    try {
-      await api("/api/marketing/reject", { chat_id: chatId });
-      toast("Draft rejected");
-      viewer.hidden = true;
-      fetchMarketingStatus();
-    } catch (err) { toast(err.message); btn.disabled = false; }
-    return;
-  }
-  // #29 Regenerate button
-  if (e.target.closest("#mkt-regen-post")) {
-    const viewer = $("#mkt-post-viewer");
-    const chatId = viewer?.dataset.chatId;
-    if (!chatId || !mktViewerChannel) { toast("No channel to regenerate for"); return; }
-    const btn = e.target.closest("#mkt-regen-post");
-    btn.disabled = true;
-    btn.textContent = "Regenerating...";
-    try {
-      const r = await api("/api/marketing/trigger", { channel: mktViewerChannel });
-      if (r.chat_id) {
-        openMktViewer(r.chat_id, true);
-      }
-    } catch (err) { toast(err.message); }
-    btn.disabled = false;
-    btn.textContent = "Regenerate";
-    return;
-  }
-  // #30 Edit draft toggle
-  if (e.target.closest("#mkt-edit-post")) {
-    const content = $("#mkt-viewer-content");
-    if (!content) return;
-    if (mktEditMode) {
-      mktEditMode = false;
-      const viewer = $("#mkt-post-viewer");
-      loadMktPost(viewer?.dataset.chatId);
-    } else {
-      mktEditMode = true;
-      const text = content.textContent || "";
-      content.innerHTML = `<textarea class="mkt-edit-area">${esc(text)}</textarea>`;
-      const area = content.querySelector(".mkt-edit-area");
-      if (area) { area.focus(); area.selectionStart = area.value.length; }
-    }
-    return;
-  }
-  // #31 Topic-specific post trigger
-  const topicBtn = e.target.closest("[data-mkt-topic]");
-  if (topicBtn) {
-    const channel = topicBtn.dataset.mktTopic;
-    const topic = prompt(`What topic for the ${CHANNEL_LABELS[channel] || channel} post?`);
-    if (!topic) return;
-    topicBtn.disabled = true;
-    try {
-      const r = await api("/api/marketing/trigger", { channel, topic });
-      if (r.chat_id) {
-        mktViewerChannel = channel;
-        openMktViewer(r.chat_id, true);
-      }
-    } catch (err) { toast(err.message); }
-    topicBtn.disabled = false;
-    return;
-  }
-  // #32 Channel filter tabs
-  const filterTab = e.target.closest("[data-mkt-filter]");
-  if (filterTab) {
-    mktChannelFilter = filterTab.dataset.mktFilter;
-    renderMarketingDashboard();
-    return;
-  }
-  // #33 Refresh button
-  if (e.target.closest("#mkt-refresh-btn")) {
-    marketingStatus = null;
-    fetchMarketingStatus();
-    return;
   }
 });
 
@@ -962,16 +1011,20 @@ document.addEventListener("click", async (e) => {
 
 function renderWelcome() {
   const p = currentProject();
-  if (!p) return `<div class="welcome"><h2>Add a project folder</h2><p>Use "Add project folder" in the sidebar, then start a chat.</p></div>`;
-  return `<div class="welcome">
-    <h2>What should we do in ${esc(p.name)}?</h2>
-    <p>Hermes reads your message. Questions it answers itself; changes it hands to ${esc(nameOf(defaultCoder(p)))}, then reports back.</p>
-    <div class="welcome-tips">
-      <button type="button" class="tip" data-tip="What does this project do, and where are the main entry points?">Explain this project</button>
-      <button type="button" class="tip" data-tip="Find any leftover debug logging and remove it">Remove leftover debug logging</button>
-      <button type="button" class="tip" data-tip="Review the uncommitted changes and list anything risky. Do not change files.">Review uncommitted changes</button>
-    </div></div>`;
+  return `<div class="welcome"><div class="hero-mark">${hermesLogo(46)}</div>
+    <h2>${p ? `What’s next for <em>${esc(p.name)}</em>?` : "Add your first project"}</h2>
+    <p id="welcome-note"></p>
+    ${p ? "" : `<button class="btn" data-add-folder="true">Add project folder</button>`}
+  </div>`;
 }
+
+$("#starters").innerHTML = [
+  ["book", "Explore project", "What does this project do, and where are the main entry points?"],
+  ["review", "Review changes", "Review the uncommitted changes and flag risks. Leave the files unchanged."],
+  ["plan", "Plan a feature", "Help me plan a feature. Ask me about the requirements before making changes."],
+].map(([icon, label, prompt]) =>
+  `<button type="button" class="tip" data-tip="${esc(prompt)}">${glyph(icon,16)}${label}</button>`
+).join("");
 
 function badge(agent) {
   const icon = BADGES[agent];
@@ -1226,19 +1279,20 @@ function renderPlan(messages) {
   const pct = total ? Math.round((done / total) * 100) : 0;
   const planOpen = !planCollapsed;
   const chevron = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="transition:transform .2s;transform:rotate(${planOpen ? 0 : -90}deg)"><path d="M6 9l6 6 6-6"/></svg>`;
-  const header = `<div class="plan-header" id="plan-header">
+  const header = `<button type="button" class="plan-header" id="plan-header" aria-expanded="${planOpen}">
     <span class="plan-header-left">${chevron}<strong>Plan</strong><span class="plan-progress-text">${done}/${total} done</span></span>
     <div class="plan-progress-bar"><div class="plan-progress-fill" style="width:${pct}%"></div></div>
-  </div>`;
+  </button>`;
   return `<div class="plan-card">${header}<div class="plan-body" style="${planOpen ? "" : "display:none"}" id="plan-body-wrap"><ul class="plan-list">${items}</ul></div></div>`;
 }
 
-let planCollapsed = false;
+let planCollapsed = true;
 
 // Plan interactivity (delegated click handler)
 document.addEventListener("click", (e) => {
   if (e.target.closest("#plan-header")) {
     planCollapsed = !planCollapsed;
+    $("#plan-header").setAttribute("aria-expanded", String(!planCollapsed));
     const body = document.getElementById("plan-body-wrap");
     if (body) body.style.display = planCollapsed ? "none" : "";
     const svg = e.target.closest("#plan-header")?.querySelector("svg");
@@ -1285,17 +1339,18 @@ function renderResult(m) {
   const statusText = ok
     ? `${files.length} file${files.length !== 1 ? "s" : ""} changed`
     : `Not finished: ${esc(m.reason || "see the log")}`;
+  const stages = [m.checked && ok && "Check passed", m.committed && "Pushed", m.deployed && "Deployed"].filter(Boolean);
+  const outcome = ok ? stages.join(" · ") || "Done" : m.committed ? "Pushed · Deployment failed" : "Failed";
   const strip = `<div class="status-strip">
     <span class="live-dot ${statusClass}"></span>
     <span>${statusText}</span>
-    <span class="status-right ${statusClass}">${ok ? (m.checked === false ? "Done" : "Done, check passed") : "Failed"}</span>
+    <span class="status-right ${statusClass}">${outcome}</span>
   </div>`;
   return `${filePills}${previews(files)}${check}${strip}
     ${files.length ? `<div class="result-actions"><button type="button" class="btn" data-panel="diff">View changes</button></div>` : ""}`;
 }
 
-function renderMessage(m) {
-  if (m.text) m = Object.assign({}, m, { text: stripHtmlTags(m.text) });
+function renderMessage(m, msgIdx) {
   if (m.role === "user") {
     const { pid, cid } = route();
     const files = (m.files || []).map((f) => {
@@ -1310,10 +1365,9 @@ function renderMessage(m) {
     const retryBtn = !isBusy(pid, cid) ? `<button type="button" class="msg-action retry-msg" data-retry="${esc(m.text)}" title="Resend">
       <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 105.64-12.6L1 10"/></svg></button>` : "";
     const linkedText = esc(m.text).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener" class="auto-link">$1</a>');
-    const msgIdx = chat ? chat.messages.indexOf(m) : -1;
     const editBtn = `<button type="button" class="msg-action edit-msg-btn" title="Edit">&#9998;</button>`;
-    const branchBtn = msgIdx >= 0 ? `<button type="button" class="msg-action branch-btn" data-branch-idx="${msgIdx}" title="Branch from here">&#9095;</button>` : "";
-    return `<div class="msg user msg-fadein"><div class="bubble">${linkedText}</div>${files ? `<div class="attachments">${files}</div>` : ""}${ts}${retryBtn}${editBtn}${branchBtn}</div>`;
+    const branchBtn = msgIdx >= 0 ? `<button type="button" class="msg-action branch-btn" data-branch-idx="${msgIdx}" title="Copy conversation to draft">&#9095;</button>` : "";
+    return `<div class="msg user msg-fadein"><div class="bubble">${linkedText}</div>${files ? `<div class="attachments">${files}</div>` : ""}<div class="user-actions">${retryBtn}${editBtn}${branchBtn}${ts}</div></div>`;
   }
   if (m.role === "note") {
     const shots = (m.screenshots || []).map((s) => {
@@ -1323,10 +1377,10 @@ function renderMessage(m) {
     return `<div class="note">${esc(m.text)}${shots ? `<div class="previews">${shots}</div>` : ""}</div>`;
   }
   if (m.role === "result") {
+    if (m.answer && !m.files?.length) return "";
     const agent = m.agent || "";
-    const key = String(agent).split("+")[0];
-    return `<div class="msg agent">${avatar(agent)}<div class="msg-body">
-      <div class="msg-name">${esc(nameOf(agent))}</div>
+    return `<div class="msg agent result">${agent ? avatar(agent) : ""}<div class="msg-body">
+      ${agent ? `<div class="msg-name">${esc(nameOf(agent))}</div>` : ""}
       <div class="body">${renderResult(m)}</div></div></div>`;
   }
   const agent = m.agent || "agent";
@@ -1347,7 +1401,7 @@ function renderMessage(m) {
   const labels = { orchestrate: "deciding", code: "coding", fix: "fixing the check", review: "reviewing", report: "update" };
   const doing = { orchestrate: "thinking", code: "working", fix: "fixing", review: "reviewing", report: "writing an update" }[m.step] || "working";
   const visibleText = hideCodexDiagnostics(m.text, agent);
-  const rendered = visibleText ? renderAgentText(visibleText) : (m.live ? "" : `<div class="empty-agent">No response recorded.</div>`);
+  const rendered = visibleText ? renderAgentText(visibleText, m.live) : (m.live ? "" : `<div class="empty-agent">No response recorded.</div>`);
   const wordCount = visibleText ? visibleText.split(/\s+/).filter(Boolean).length : 0;
   const wcTitle = wordCount > 0 ? ` title="${wordCount} words"` : "";
   const body = !m.live && visibleText && visibleText.length > 2000
@@ -1358,7 +1412,6 @@ function renderMessage(m) {
   const agentKey = String(agent).split("+")[0];
   const modelName = state.models?.[agentKey]?.selected;
   const modelBadge = modelName ? `<span class="model-badge">${esc(shortModel(modelName))}</span>` : "";
-  const msgIdx = chat ? chat.messages.indexOf(m) : -1;
   const agentTs = m.ts ? `<time class="msg-time" title="${esc(new Date(m.ts).toLocaleString())}" datetime="${esc(m.ts)}">${ago(m.ts)}</time>` : "";
   let respTime = "";
   if (m.ts && !m.live && chat && msgIdx > 0) {
@@ -1370,6 +1423,10 @@ function renderMessage(m) {
   }
   const copyMsg = visibleText && !m.live ? `<button type="button" class="msg-action copy-msg" title="Copy message">
     <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg></button>` : "";
+  const usage = [];
+  if (m.usage?.tokens != null) usage.push(m.usage.tokens.toLocaleString() + " tokens");
+  if (m.usage?.usd != null) usage.push("$" + Number(m.usage.usd).toFixed(4));
+  if (m.omitted) usage.push("Earlier output trimmed");
   const bmKey = chat ? `${route().pid}|${route().cid}|${msgIdx}` : "";
   const isBookmarked = bookmarks.has(bmKey);
   const bookmarkBtn = !m.live && msgIdx >= 0 ? `<button type="button" class="msg-action bookmark-btn${isBookmarked ? " active" : ""}" data-bookmark="${esc(bmKey)}" title="${isBookmarked ? "Remove bookmark" : "Bookmark"}">
@@ -1377,35 +1434,64 @@ function renderMessage(m) {
   return `<div class="msg agent${m.step === "report" ? " report" : ""} msg-fadein">${avatar(agent)}<div class="msg-body">
     <div class="msg-name">${esc(nameOf(agent))} ${modelBadge} ${label} ${agentTs} ${respTime}${wordCount > 200 ? `<span class="read-time">${Math.ceil(wordCount / 200)} min read</span>` : ""}${msgIdx >= 0 ? `<button type="button" class="msg-action anchor-btn" data-anchor="${msgIdx}" title="Copy link to message">#</button>` : ""}</div>
     <div class="body">${body}</div>${working}
+    ${usage.length ? '<div class="muted">' + esc(usage.join(" · ")) + '</div>' : ""}
     <div class="msg-actions">${bookmarkBtn}${copyMsg}${!m.live && visibleText ? `<button type="button" class="msg-action react-btn" data-react="${esc(bmKey)}" title="React"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 9V5a3 3 0 0 0-6 0v1.5"/><path d="M4 14h2a2 2 0 0 1 2 2v0a2 2 0 0 1-2 2H4a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1z"/><path d="M8 14v4l1.5 2h5a2 2 0 0 0 2-1.6l1-5A2 2 0 0 0 15.5 11H12"/></svg></button>` : ""}${!m.live && msgIdx >= 0 ? `<button type="button" class="msg-action pin-msg-btn${pinnedMsgs.has(bmKey) ? " active" : ""}" data-pinmsg="${esc(bmKey)}" title="${pinnedMsgs.has(bmKey) ? "Unpin" : "Pin to top"}"><svg viewBox="0 0 24 24" width="14" height="14" fill="${pinnedMsgs.has(bmKey) ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 17v5M9 11V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v7l3 3H6z"/></svg></button>` : ""}</div>
-    ${!m.live && msgIdx >= 0 ? `<div class="msg-reactions" data-rkey="${esc(bmKey)}">${(reactions[bmKey] || []).map((r) => `<span class="reaction">${r}</span>`).join("")}</div>` : ""}
+    ${!m.live && msgIdx >= 0 ? `<div class="msg-reactions" data-rkey="${esc(bmKey)}">${(reactions[bmKey] || []).map((r) => `<span class="reaction">${esc(r)}</span>`).join("")}</div>` : ""}
     </div></div>`;
 }
 
+const readingPositions = new Map();
 function renderMessages(force) {
   const box = $("#messages");
   const { pid, cid } = route();
-  const key = JSON.stringify([pid, cid, chat, chatStatus(pid, cid)]);
+  const key = JSON.stringify([pid, cid, currentProject()?.name, chat, chatStatus(pid, cid)]);
   if (!force && key === lastChatKey) return;
   lastChatKey = key;
+  const initial = !box.querySelector(".thread");
   const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 140;
+  $(".main").classList.toggle("is-new", !chat);
+  autosize();
+  $("#starters").hidden = Boolean(chat || !currentProject());
   if (!chat) box.innerHTML = renderWelcome();
   else {
-    const plan = renderPlan(chat.messages);
+    // Keep completed messages mounted while the live tail streams. An in-flight
+    // Run, a selection or an expanded snippet belongs to that specific reply.
+    if (initial) box.innerHTML = '<div class="thread"></div>';
+    const thread = box.querySelector(".thread");
+    box.querySelector(".plan-card")?.remove();
+    thread.insertAdjacentHTML("beforebegin", renderPlan(chat.messages));
+    thread.querySelector(".queued-hint")?.remove();
+    while (thread.childElementCount > chat.messages.length) thread.lastElementChild.remove();
     let lastDate = "";
-    const parts = chat.messages.map((m) => {
-      let sep = "";
-      if (m.ts) {
-        const d = new Date(m.ts).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
-        if (d !== lastDate) { lastDate = d; sep = `<div class="date-sep"><span>${esc(d)}</span></div>`; }
+    chat.messages.forEach((m, idx) => {
+      let entry = thread.children[idx];
+      if (!entry) {
+        entry = document.createElement("div");
+        entry.dataset.messageIndex = idx;
+        thread.append(entry);
       }
-      return sep + renderMessage(m);
+      const d = m.ts && new Date(m.ts).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+      const sep = d && d !== lastDate ? `<div class="date-sep"><span>${esc(d)}</span></div>` : "";
+      if (d) lastDate = d;
+      const signature = JSON.stringify([m, sep, m.role === "user" && isBusy(pid,cid)]);
+      if (entry.signature !== signature) {
+        entry.innerHTML = sep + renderMessage(m, idx);
+        entry.signature = signature;
+        setupCodeBlocks(entry);
+      }
     });
-    if (chatStatus(pid, cid) === "queued") parts.push(`<div class="working"><span class="spinner"></span>Queued behind other work in ${esc(project(pid)?.name || "")}.</div>`);
-    box.innerHTML = `${plan}<div class="thread">${parts.join("")}</div>`;
+    if (chatStatus(pid, cid) === "queued") thread.insertAdjacentHTML("beforeend",
+      `<div class="working queued-hint"><span class="spinner"></span>Queued behind other work in ${esc(project(pid)?.name || "")}.</div>`);
+    box.querySelector(".quick-replies")?.remove();
+    appendQuickReplies(box);
+    renderPinnedMessages();
   }
   ensureScrollFab();
-  if ((nearBottom && !userScrolledUp) || force) box.scrollTop = box.scrollHeight;
+  if (chat && initial && route().index != null) revealMessage(route().index);
+  else if (chat && initial && readingPositions.has(draftKey())) {
+    box.scrollTop = readingPositions.get(draftKey());
+    userScrolledUp = box.scrollHeight - box.scrollTop - box.clientHeight > 140;
+  } else if (initial || (nearBottom && !userScrolledUp)) box.scrollTop = box.scrollHeight;
   const fab = document.getElementById("scroll-fab");
   if (fab) fab.classList.toggle("visible", userScrolledUp);
   renderComposer();
@@ -1476,12 +1562,6 @@ function removeAttachment(id) {
   renderChips();
 }
 
-function clearAttachments() {
-  attachments.forEach((a) => a.url && URL.revokeObjectURL(a.url));
-  attachments = [];
-  renderChips();
-}
-
 // ---- composer ----
 
 function renderComposer() {
@@ -1494,47 +1574,63 @@ function renderComposer() {
   agentPick.hidden = false;
   const currentLabel = options.find(([v]) => v === pickedAgent)?.[1] || "Hermes";
   const currentColor = AGENT_COLORS[pickedAgent] || "#5b7fd6";
-  agentPick.innerHTML = `<button type="button" class="agent-dropdown-trigger" id="agent-dropdown-trigger">
-    <span class="seg-dot" style="background:${currentColor}"></span>${esc(currentLabel)}<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
+  const agentKey = JSON.stringify([options, pickedAgent]);
+  if (agentPick.dataset.key !== agentKey) {
+    agentPick.dataset.key = agentKey;
+    agentPick.innerHTML = `<button type="button" class="agent-dropdown-trigger" id="agent-dropdown-trigger" aria-controls="agent-dropdown-menu" aria-expanded="false">
+    ${!pickedAgent || pickedAgent === "hermes_only" ? hermesLogo(18) : `<span class="seg-dot" style="background:${currentColor}"></span>`}${esc(currentLabel)}<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
   </button>
   <div class="agent-dropdown-menu" id="agent-dropdown-menu" hidden>
     ${options.map(([value, label]) => {
-      const dot = `<span class="seg-dot" style="background:${AGENT_COLORS[value] || "var(--faint)"}"></span>`;
+      const dot = !value || value === "hermes_only" ? hermesLogo(20) : `<span class="seg-dot" style="background:${AGENT_COLORS[value] || "var(--faint)"}"></span>`;
       const desc = value === "auto" ? "Auto-routes to best coder" : value === "hermes_only" ? "Answers directly, no delegation" : value ? `Send straight to ${esc(label)}` : "Answers or delegates to a coder";
       return `<button type="button" class="agent-dropdown-item${value === pickedAgent ? " selected" : ""}" data-agent="${esc(value)}">${dot}<span class="agent-dropdown-label"><span class="agent-dropdown-name">${esc(label)}</span><span class="agent-dropdown-desc">${desc}</span></span></button>`;
     }).join("")}
   </div>`;
-  const projectPick = $("#project-pick");
-  projectPick.hidden = true;
-  if (!chat) {
-    projectPick.innerHTML = state.projects.filter((x) => x.id !== "__marketing__").map((x) => `<option value="${esc(x.id)}"${p && x.id === p.id ? " selected" : ""}>${esc(x.name)}</option>`).join("");
   }
+  const projectPick = $("#project-pick");
+  projectPick.hidden = Boolean(chat || !p || p.id === "__marketing__");
+  if (!projectPick.hidden) {
+    const choices = state.projects.filter(x => x.id !== "__marketing__");
+    const key = JSON.stringify(choices.map(x => [x.id, x.name]));
+    if (key !== projectPick.dataset.key) {
+      projectPick.replaceChildren(...choices.map(x => new Option(x.name, x.id)));
+      projectPick.dataset.key = key;
+    }
+    projectPick.value = p.id;
+  }
+  const note = $("#welcome-note");
+  if (note) note.textContent = !p ? "Choose a folder to start a conversation." :
+    pickedAgent === "hermes_only" ? "Ask Hermes directly, without delegating to a coder." :
+    pickedAgent === "auto" ? "Let the router pick a coder for your task." :
+    pickedAgent ? `Work directly with ${currentLabel} on this project.` :
+    "Hermes can answer questions or hand changes to a coding agent.";
   const input = $("#input");
   const busy = chat && isBusy(pid, cid);
-  input.disabled = !p;
-  input.placeholder = busy ? "Working..." : chat ? "Reply..." : "Ask anything or describe a change...";
-  $("#attach-btn").disabled = !p;
-  $("#composer-note").textContent = "";
-  const uploading = attachments.some((a) => a.uploading);
-  $("#send-btn").disabled = Boolean(busy) || !p || uploading;
-  if (uploading) $("#composer-note").textContent = "Uploading attachments...";
+  input.disabled = !p || (!!cid && !chat);
+  input.placeholder = busy ? "Draft a follow-up while the agent works…" : chat ? "Reply…" : "Ask a question or describe a change…";
+  $("#attach-btn").disabled = input.disabled;
+  $("#composer-note").textContent = attachments.some(a => a.uploading) ? "Uploading…" : "";
+  $("#stop-btn").hidden = !busy;
+  $("#send-btn").hidden = Boolean(busy);
+  updateSend();
   renderStatusbar();
 }
 
+function updateSend() {
+  const input = $("#input");
+  const {pid, cid} = route();
+  $("#send-btn").disabled = input.disabled || sending.has(draftKey()) || isBusy(pid, cid) ||
+    (!input.value.trim() && !attachments.length) || attachments.some(a => a.uploading || a.error);
+}
+
 function renderStatusbar() {
-  const bar = $("#statusbar");
-  if (!bar) return;
-  const { pid, cid } = route();
-  const p = chat ? project(pid) : currentProject();
-  const AGENT_COLORS = { "": "#5b7fd6", hermes_only: "#7b5ea7", auto: "#c96442", claude: "#d97757", chatgpt: "#10a37f" };
-  const agentName = pickedAgent ? nameOf(pickedAgent) : "Hermes";
-  const agentColor = AGENT_COLORS[pickedAgent] || "#5b7fd6";
-  const agentDot = `<span class="statusbar-agent"><span class="agent-dot" style="background:${agentColor}"></span>${esc(agentName)}</span>`;
-  const model = p ? `<span class="statusbar-model">sonnet</span>` : "";
-  const effort = `<span class="statusbar-effort">Normal</span>`;
-  const busy = chat && isBusy(pid, cid);
-  const mode = busy ? `<span class="statusbar-mode">Working</span>` : "";
-  bar.innerHTML = `${agentDot}${model}${effort}${mode}`;
+  const {pid, cid} = route();
+  const selected = state.models?.[pickedAgent && pickedAgent !== "hermes_only" ? pickedAgent : state.orchestrator]?.selected;
+  const busy = isBusy(pid, cid);
+  const label = busy ? (chatStatus(pid, cid) === "queued" ? "Queued" : "Agent working…") :
+    (selected ? esc(selected) : "");
+  $("#statusbar").innerHTML = `<span>${label}</span><span class="key-hint">Enter to send · Shift + Enter for a new line</span>`;
 }
 
 function renderEnvPanel() {
@@ -1543,50 +1639,58 @@ function renderEnvPanel() {
   const { pid, cid } = route();
   const p = chat ? project(pid) : currentProject();
   if (!p) { body.innerHTML = `<p class="muted" style="padding:12px">No project selected</p>`; return; }
-  const AGENT_COLORS = { claude: "#d97757", hermes: "#5b7fd6", chatgpt: "#10a37f" };
   const agentDots = state.agents.map((a) => {
-    const avail = !state.unavailable[a];
-    return `<div class="env-row"><span class="env-agent-dot" style="background:${AGENT_COLORS[a] || "var(--faint)"}"></span><span>${esc(nameOf(a))}</span><span class="status-dot ${avail ? "available" : "unavailable"}"></span></div>`;
+    const model = state.models?.[a]?.selected;
+    const role = a === state.orchestrator ? "Router" : state.coders.includes(a) ? "Coder" : "Helper";
+    return `<div class="env-row">${a === "hermes" ? hermesLogo(18) : badge(a)}
+      ${esc(nameOf(a))}<span class="env-detail">${state.unavailable[a] ? "Limited" : esc(model || role)}</span></div>`;
   }).join("");
-  const busy = chat && isBusy(pid, cid);
-  const contextPct = busy ? Math.min(95, 20 + Math.random() * 60) : 0;
+  const usage = Object.entries(chat?.usage || {}).map(([agent, data]) =>
+    `<div class="env-row">${esc(nameOf(agent))}<span class="env-detail">${Number(data.tokens || 0).toLocaleString()} tokens</span></div>`).join("");
+  const commit = state.auto_commit == null ? "Unknown" : state.auto_commit ? "On for Git projects" : "Off";
   body.innerHTML = `
-    <div class="env-section"><div class="env-label">Project</div><div class="env-value">${esc(p.path)}</div></div>
-    <div class="env-section"><div class="env-label">Default coder</div><div class="env-value">${esc(nameOf(defaultCoder(p)))}</div></div>
+    <div class="env-section"><div class="env-label">Project</div><strong>${esc(p.name)}</strong><div class="env-value">${esc(p.path)}</div>
+      <button data-settings="${esc(p.id)}" class="env-link">Project settings</button></div>
     <div class="env-section"><div class="env-label">Agents</div>${agentDots}</div>
-    <div class="env-section"><div class="env-row"><a href="#" data-panel="memory" class="env-link">Instructions / Memory</a></div></div>
-    <div class="env-section"><div class="env-label">Auto-commit</div><div class="env-row"><span class="env-toggle-label">Enabled</span></div></div>
-    ${busy ? `<div class="env-section"><div class="env-label">Context</div><div class="env-context-bar"><div class="env-context-fill" style="width:${contextPct.toFixed(0)}%"></div></div><div class="env-value">${contextPct.toFixed(0)}%</div></div>` : ""}
-    <div class="env-section"><div class="env-row"><a href="#" data-panel="diff" class="env-link">View changes</a></div></div>`;
+    <div class="env-section"><div class="env-label">Default coder</div>${esc(nameOf(defaultCoder(p)))}</div>
+    <div class="env-section"><div class="env-label">Auto-commit</div>${commit}</div>
+    ${usage ? `<div class="env-section"><div class="env-label">Reported usage</div>${usage}</div>` : ""}
+    <div class="env-section"><button data-panel="memory" class="env-link">Project memory</button>
+      <button data-panel="diff" class="env-link">View changes</button></div>`;
 }
 
 function autosize() {
   const input = $("#input");
+  updateSend();
   input.style.height = "auto";
   input.style.height = Math.min(input.scrollHeight, 240) + "px";
 }
 
 async function send() {
   const input = $("#input");
+  const key = draftKey();
+  if (key !== activeDraft || sending.has(key) || isBusy(route().pid, route().cid)) return;
+  if (route().pid && !project(route().pid)) return;
   if (attachments.some((a) => a.uploading)) { toast("Still uploading. Send again in a moment."); return; }
   const failed = attachments.filter((a) => a.error);
   if (failed.length) { toast(`Remove the attachment that failed: ${failed[0].name}`); return; }
   const files = attachments.map((a) => a.path);
   let text = input.value.trim();
   if (!text && files.length) text = files.length === 1 ? "Take a look at the attached file." : "Take a look at the attached files.";
-  if (!text || input.disabled) return;
+  if (!text || input.disabled || !$("#marketing-overlay").hidden) return;
   // Slash commands
   if (text.startsWith("/screenshot")) {
     const url = text.replace("/screenshot", "").trim() || $("#preview-url").value.trim();
-    if (!url) { toast("Usage: /screenshot <url>"); input.value = ""; autosize(); return; }
-    input.value = ""; autosize();
+    if (!url) { toast("Usage: /screenshot <url>"); input.value = ""; input.dispatchEvent(new Event("input")); return; }
+    input.value = ""; input.dispatchEvent(new Event("input"));
     toast("Taking screenshot...");
     try {
       const res = await api("/api/screenshot", { url });
       if (res.url) {
         const resp = await fetch(res.url);
         const blob = await resp.blob();
-        addFiles([new File([blob], `screenshot-${Date.now()}.png`, { type: "image/png" })]);
+        if (key !== activeDraft || key !== draftKey()) return;
+        attach(new File([blob], `screenshot-${Date.now()}.png`, { type: "image/png" }));
         toast("Screenshot attached. Send a message to include it.");
       }
     } catch (err) { toast("Screenshot failed: " + err.message); }
@@ -1595,14 +1699,14 @@ async function send() {
   if (text.startsWith("/preview")) {
     const url = text.replace("/preview", "").trim();
     if (url) $("#preview-url").value = url;
-    input.value = ""; autosize();
+    input.value = ""; input.dispatchEvent(new Event("input"));
     openPreview();
     return;
   }
   if (text.startsWith("/diff")) {
     const parts = text.replace("/diff", "").trim().split(/\s+/);
-    if (parts.length < 2) { toast("Usage: /diff <before-url> <after-url>"); input.value = ""; autosize(); return; }
-    input.value = ""; autosize();
+    if (parts.length < 2) { toast("Usage: /diff <before-url> <after-url>"); input.value = ""; input.dispatchEvent(new Event("input")); return; }
+    input.value = ""; input.dispatchEvent(new Event("input"));
     toast("Creating visual diff...");
     try {
       const res = await api("/api/visual-diff", { before: parts[0], after: parts[1] });
@@ -1614,32 +1718,57 @@ async function send() {
     return;
   }
   if (text.startsWith("/test-flow")) {
-    toast("Test flows coming soon. Define them in project settings.");
-    input.value = ""; autosize();
+    const [, url, raw] = text.match(/^\/test-flow\s+(\S+)\s+([\s\S]+)$/) || [];
+    if (!url) { toast('Use /test-flow URL [{"action":"click","selector":"button"}]'); return; }
+    try {
+      const steps = JSON.parse(raw);
+      toast("Running browser steps...");
+      const {results} = await api("/api/test-flow", {url, steps});
+      const last = results.at(-1);
+      const shot = results.filter(r => r.view_url).at(-1);
+      if (shot) { loadPreview(shot.view_url); openPreview(); }
+      if (!last?.ok) throw Error("Step " + (last.step + 1) + " failed. " + last.error);
+      input.value = ""; input.dispatchEvent(new Event("input"));
+      toast(results.length + " steps passed");
+    } catch (err) { toast(err.message); }
     return;
   }
   const { pid, cid } = route();
-  $("#send-btn").disabled = true;
+  const submitted = input.value;
+  const submittedFiles = [...attachments];
+  const target = currentProject().id;
+  sending.add(key);
+  updateSend();
   try {
-    if (chat) {
-      await api("/api/chats/send", { project: pid, chat: cid, text, agent: pickedAgent, files });
-    } else {
-      const target = $("#project-pick").value || currentProject()?.id;
-      const res = await api("/api/chats", { project: target, text, agent: pickedAgent, files });
-      go(target, res.chat);
-    }
+    const res = await api(cid ? "/api/chats/send" : "/api/chats",
+      { project: target, ...(cid ? {chat: cid} : {}), text, agent: pickedAgent, files });
     inputHistory.push(text);
     if (inputHistory.length > 50) inputHistory.shift();
-    historyIndex = -1;
-    historyDraft = "";
-    input.value = "";
-    clearAttachments();
-    autosize();
+    const same = activeDraft === key;
+    const unchanged = (same ? input.value : chatDrafts[key] || "") === submitted;
+    const remaining = (same ? attachments : draftFiles.get(key) || []).filter(a => !submittedFiles.includes(a));
+    submittedFiles.forEach(a => a.url && URL.revokeObjectURL(a.url));
+    if (unchanged) saveDraft(key, "");
+    if (same) {
+      historyIndex = -1;
+      historyDraft = "";
+      if (unchanged) {
+        input.value = "";
+        input.dispatchEvent(new Event("input"));
+      }
+      attachments = remaining;
+      renderChips();
+      if (!cid && key === draftKey() && unchanged && !remaining.length) go(target, res.chat);
+    } else {
+      draftFiles.set(key, remaining);
+    }
+    if (same) { userScrolledUp = false; msgBox.scrollTop = msgBox.scrollHeight; }
     requestNotifPermission();
     await refresh(true);
   } catch (e) {
     toast(e.message);
   } finally {
+    sending.delete(key);
     renderComposer();
   }
 }
@@ -1724,6 +1853,8 @@ async function setModel(agent, model) {
 }
 
 async function openPanel(kind, pid) {
+  $(".app").classList.remove("nav-open");
+  $("#env-panel").classList.remove("open");
   const p = project(pid) || (chat ? project(route().pid) : currentProject());
   const titles = { diff: `Changes${p ? " in " + p.name : ""}`, memory: `Memory${p ? " for " + p.name : ""}`, doctor: "Agents and projects", settings: `${p ? p.name : ""} settings`, models: "Agent models" };
   $("#panel-title").textContent = titles[kind];
@@ -1743,37 +1874,49 @@ async function openPanel(kind, pid) {
 
 // ---- data loop ----
 
+let refreshId = 0;
 async function refresh(force = false) {
+  const request = ++refreshId;
+  const hash = location.hash;
   try {
-    const next = await api("/api/state");
     const { pid, cid } = route();
-    let nextChat = null;
-    if (pid && cid) {
-      try { nextChat = await api(`/api/chat?project=${encodeURIComponent(pid)}&chat=${encodeURIComponent(cid)}`); }
-      catch { nextChat = null; }
-    }
+    const [next, nextChat] = await Promise.all([
+      api("/api/state"),
+      pid && cid ? api(`/api/chat?project=${encodeURIComponent(pid)}&chat=${encodeURIComponent(cid)}`)
+        .catch(error => {
+          if (error.status !== 400 && error.status !== 404) throw error;
+          return null;
+        }) : null,
+    ]);
+    if (request !== refreshId || hash !== location.hash) return;
     const key = JSON.stringify(next);
-    const prevModels = state.models;
     state = next;
-    if (!state.models) state.models = prevModels;
-    if (!state.models) {
-      try { state.models = await api("/api/models"); } catch {}
+    if ((pid && !project(pid)) || (cid && !nextChat)) {
+      toast("That conversation or project is unavailable.");
+      go(project(pid)?.id);
+      return;
     }
     chat = nextChat;
-    if (key !== lastStateKey || force) {
+    chat?.messages.forEach(m => { m.ts ??= m.time; });
+    switchDraft();
+    if (key !== lastStateKey || force || (chat && !$("#head-more"))) {
       lastStateKey = key;
       renderSidebar();
       renderHead();
       renderEnvPanel();
     }
+    if (force && cid) $("#projects .task.active")?.scrollIntoView({ block: "nearest" });
     renderMessages(force);
-    renderStatusbar();
+    renderComposer();
     checkNotifications();
     updateTitle();
     updateActiveBadge();
+    activity.updateIndicators();
+    activity.reload();
   } catch (e) {
     toast(e.message);
   }
+  if (request !== refreshId) return;
   clearTimeout(pollTimer);
   pollTimer = setTimeout(refresh, state.running.length ? 800 : 4000);
 }
@@ -1793,28 +1936,62 @@ async function deleteChat(pid, cid) {
 
 // ---- events ----
 
-// ---- copy & run button handlers ----
+// Snippet edits are local to the mounted block. The original response is immutable.
+function snippetSource(pre) {
+  return pre.closest(".code-block")?.querySelector(".snippet-editor")?.value ?? pre.querySelector("code").textContent;
+}
+
 document.addEventListener("click", async (e) => {
+  const edit = e.target.closest(".edit-code");
+  if (edit) {
+    const pre = document.getElementById(edit.dataset.editCode);
+    const block = edit.closest(".code-block");
+    const run = block.querySelector(".run-btn");
+    const existing = block.querySelector(".snippet-edit");
+    block.querySelector(".run-panel")?.remove();
+    pre.hidden = !existing;
+    run.disabled = false;
+    run.textContent = existing ? "Run" : "Run edit";
+    edit.textContent = existing ? "Edit" : "Discard";
+    if (existing) { existing.remove(); return; }
+    const wrap = document.createElement("label");
+    wrap.className = "snippet-edit";
+    wrap.textContent = `Temporary edit · Runs in ${currentProject().name}`;
+    const editor = document.createElement("textarea");
+    editor.className = "snippet-editor";
+    editor.spellcheck = false;
+    editor.value = pre.querySelector("code").textContent;
+    editor.rows = Math.min(16, Math.max(3, editor.value.split("\n").length + 1));
+    editor.oninput = () => {
+      block.querySelector(".run-panel")?.remove();
+      run.disabled = !editor.value.trim();
+      run.textContent = "Run edit";
+    };
+    wrap.append(editor);
+    pre.after(wrap);
+    editor.focus();
+    return;
+  }
   const copyBtn = e.target.closest(".copy-btn");
   if (copyBtn) {
     const pre = document.getElementById(copyBtn.dataset.copy);
     if (pre) {
-      navigator.clipboard.writeText(pre.textContent).then(() => {
+      navigator.clipboard.writeText(snippetSource(pre)).then(() => {
         copyBtn.textContent = "Copied";
         copyBtn.classList.add("copied");
         setTimeout(() => { copyBtn.textContent = "Copy"; copyBtn.classList.remove("copied"); }, 1500);
-      });
+      }).catch(() => toast("Copy failed."));
     }
     return;
   }
   const copyMsgBtn = e.target.closest(".copy-msg");
   if (copyMsgBtn) {
-    const body = copyMsgBtn.closest(".msg-body")?.querySelector(".body");
-    if (body) {
-      navigator.clipboard.writeText(body.innerText).then(() => {
+    const message = chat?.messages[copyMsgBtn.closest("[data-message-index]")?.dataset.messageIndex];
+    if (message) {
+      navigator.clipboard.writeText(hideCodexDiagnostics(message.text, message.agent)).then(() => {
         copyMsgBtn.classList.add("copied");
         setTimeout(() => copyMsgBtn.classList.remove("copied"), 1500);
-      });
+      }).catch(() => toast("Copy failed."));
     }
     return;
   }
@@ -1830,45 +2007,76 @@ document.addEventListener("click", async (e) => {
   const retryBtn = e.target.closest(".retry-msg");
   if (retryBtn) {
     const text = retryBtn.dataset.retry;
-    if (text) { $("#input").value = text; autosize(); $("#input").focus(); }
+    if (text) {
+      $("#input").value = text;
+      $("#input").dispatchEvent(new Event("input"));
+      $("#input").focus();
+    }
     return;
   }
   const runBtn = e.target.closest(".run-btn");
-  if (runBtn) {
-    const pre = document.getElementById(runBtn.dataset.run);
-    if (!pre) return;
-    const code = pre.textContent;
-    const lang = runBtn.dataset.lang || "";
-    const pid = currentProject()?.id;
-    runBtn.textContent = "Running...";
-    runBtn.disabled = true;
-    try {
-      const res = await api("/api/exec", { code, lang, project: pid });
-      const block = pre.closest(".code-block");
-      let output = block.querySelector(".run-output");
-      if (!output) { output = document.createElement("pre"); output.className = "run-output"; block.appendChild(output); }
-      const stdout = (res.stdout || "").trim();
-      const stderr = (res.stderr || "").trim();
-      const combined = [stdout, stderr].filter(Boolean).join("\n");
-      if (res.ok) {
-        output.textContent = combined || "(completed, no output)";
-      } else {
-        output.textContent = combined ? `${combined}\n\nexit code ${res.code}` : `exit code ${res.code}`;
-      }
-      output.classList.toggle("run-error", !res.ok);
-      output.classList.toggle("run-ok", res.ok && !!combined);
-      runBtn.textContent = res.ok ? "Done" : "Failed";
-    } catch (err) {
-      const block = pre.closest(".code-block");
-      let output = block.querySelector(".run-output");
-      if (!output) { output = document.createElement("pre"); output.className = "run-output"; block.appendChild(output); }
-      output.textContent = err.message || "Failed to run";
-      output.classList.add("run-error");
-      runBtn.textContent = "Error";
-    }
-    setTimeout(() => { runBtn.textContent = "Run"; runBtn.disabled = false; }, 3000);
-    return;
+  if (!runBtn || runBtn.disabled) return;
+  const pre = document.getElementById(runBtn.dataset.run);
+  const lang = runBtn.dataset.lang;
+  const pid = currentProject()?.id;
+  if (!pid || !pre || !runLanguages.has(lang)) return;
+  const code = snippetSource(pre);
+  const block = pre.closest(".code-block");
+  const editor = block.querySelector(".snippet-editor");
+  const editBtn = block.querySelector(".edit-code");
+  editBtn.disabled = true;
+  if (editor) editor.readOnly = true;
+  const panel = block.querySelector(".run-panel") || document.createElement("section");
+  panel.className = "run-panel";
+  panel.setAttribute("aria-live", "polite");
+  panel.textContent = `Running in ${project(pid).name}…`;
+  block.append(panel);
+  runBtn.disabled = true;
+  runBtn.textContent = "Running…";
+  const started = performance.now();
+  let result;
+  try {
+    result = await api("/api/exec", {code, lang, project: pid});
+  } catch (err) {
+    result = {ok:false, stderr:err.message};
+  } finally {
+    runBtn.disabled = false;
+    editBtn.disabled = false;
+    if (editor) editor.readOnly = false;
+    runBtn.textContent = editor ? "Run edit" : "Run again";
   }
+  if (!panel.isConnected) return;
+  const elapsed = ((performance.now() - started) / 1000).toFixed(1);
+  const status = result.code == null ? "Result unavailable" : `Exit ${result.code}`;
+  const output = [result.stdout, result.stderr].filter(Boolean).join("\n").trimEnd();
+  panel.innerHTML = `<div class="run-summary">
+      <strong class="${result.ok ? "run-success" : "run-failure"}">${esc(status)}</strong>
+      <span>${elapsed}s${result.truncated ? " · Output shortened" : ""}</span>
+      <button type="button" class="ghost run-clear" aria-label="Dismiss output">×</button>
+    </div>
+    <pre class="run-output ${result.ok ? "run-ok" : "run-error"}"></pre>
+    <div class="run-actions">
+      <button type="button" class="ghost run-copy">Copy output</button>
+      <button type="button" class="ghost run-ask" title="Add command and output to your draft for review">${result.ok ? "Ask about output" : "Ask about error"}</button>
+    </div>`;
+  panel.querySelector("pre").textContent = output || "(no output)";
+  panel.querySelector(".run-clear").onclick = () => { panel.remove(); runBtn.textContent = editor ? "Run edit" : "Run"; };
+  panel.querySelector(".run-copy").onclick = async () => {
+    try { await navigator.clipboard.writeText(output || status); toast("Output copied."); }
+    catch { toast("Copy failed."); }
+  };
+  panel.querySelector(".run-ask").onclick = () => {
+    const input = $("#input");
+    const label = result.ok ? "Explain this output." : "Diagnose this error and suggest a fix.";
+    const quote = text => text.split("\n").map(line => "> " + line).join("\n");
+    const prompt = [label + " Do not run the command.", `${lang} command\n${quote(code)}`,
+      `${status}${result.truncated ? " (shortened)" : ""}\n${quote(output || "(no output)")}`].join("\n\n");
+    if (input.hidden) { composerPreview = false; $("#composer-preview")?.remove(); input.hidden = false; }
+    input.value += (input.value ? "\n\n" : "") + prompt;
+    input.dispatchEvent(new Event("input"));
+    input.focus();
+    toast("Added to your draft. Check for private details before sending.");
+  };
 });
 
 // ---- scroll-to-bottom FAB ----
@@ -1890,7 +2098,7 @@ function ensureScrollFab() {
 
 msgBox.addEventListener("scroll", () => {
   const gap = msgBox.scrollHeight - msgBox.scrollTop - msgBox.clientHeight;
-  userScrolledUp = gap > 200;
+  userScrolledUp = gap > 140;
   const fab = document.getElementById("scroll-fab");
   if (fab) {
     fab.classList.toggle("visible", userScrolledUp);
@@ -1913,7 +2121,7 @@ function checkNotifications() {
     for (const p of state.projects) {
       for (const c of p.chats) {
         const key = `${p.id}/${c.id}`;
-        if (lastBusy[key] && c.status === "idle") {
+        if (lastBusy[key] && c.status === "idle" && !mutedChats.has(`${p.id}|${c.id}`)) {
           new Notification(`${c.title}`, { body: `${nameOf(c.last_agent || "Agent")} finished in ${p.name}`, tag: key });
         }
         lastBusy[key] = ["running", "queued"].includes(c.status);
@@ -1943,18 +2151,30 @@ document.addEventListener("click", async (e) => {
   const el = e.target.closest("button, .tip");
   if (!el || (el.type === "submit" && el.closest("form"))) return;
   if (el.id === "new-chat") {
-    const pid = appMode === "marketing" ? "__marketing__" : (currentProject()?.id || "");
+    const pid = currentProject()?.id || "";
     go(pid);
     $("#input").focus();
     return;
   }
-  if (el.id === "menu-btn") { $(".app").classList.add("nav-open"); return; }
+  if (el.id === "menu-btn") {
+    if (matchMedia("(max-width: 760px)").matches) $(".app").classList.toggle("nav-open");
+    else toggleFocusMode();
+    return;
+  }
+  if (el.id === "commands") { $(".app").classList.remove("nav-open"); showCommandPalette(); return; }
+  if (el.id === "shortcuts") { $(".app").classList.remove("nav-open"); toggleShortcutModal(); return; }
   if (el.id === "topbar-mkt-btn") { toggleMarketingOverlay(); return; }
   if (el.id === "marketing-close") { toggleMarketingOverlay(false); return; }
-  if (el.id === "env-toggle") { const ep = $("#env-panel"); ep.classList.toggle("open"); return; }
+  if (el.id === "env-toggle") { $("#panel").hidden = true; $("#env-panel").classList.toggle("open"); return; }
   if (el.id === "env-close") { $("#env-panel").classList.remove("open"); return; }
-  if (el.id === "nav-search") { $("#search").focus(); return; }
-  if (el.id === "head-more") { const m = $("#head-menu"); if (m) m.hidden = !m.hidden; return; }
+  if (el.id === "head-more") {
+    const m = $("#head-menu");
+    if (m) {
+      m.hidden = !m.hidden;
+      m.style.left = Math.max(6, Math.min(el.offsetLeft, $("#head").clientWidth - m.offsetWidth - 8)) + "px";
+    }
+    return;
+  }
   if (el.id === "panel-close") { $("#panel").hidden = true; return; }
   if (el.id === "term-toggle") { $("#term-drawer").hidden ? openTerminal() : closeTerminal(); return; }
   if (el.id === "term-close") { closeTerminal(); return; }
@@ -1967,7 +2187,7 @@ document.addEventListener("click", async (e) => {
     return;
   }
   if (el.id === "install" && installPrompt) { installPrompt.prompt(); installPrompt = null; el.hidden = true; return; }
-  if (el.id === "add-project") {
+  if (el.id === "add-project" || el.dataset.addFolder) {
     const path = prompt("Full path of the project folder (for example /Users/you/stockbot):");
     if (!path) return;
     try {
@@ -1987,7 +2207,20 @@ document.addEventListener("click", async (e) => {
       renderSidebar();
       return;
     }
-    const [p, c] = el.dataset.open.split("|"); searchResults = null; $("#search").value = ""; go(p, c); return;
+    const [p, c] = el.dataset.open.split("|");
+    searchResults = null;
+    $("#search").value = "";
+    if ((project(p)?.chats.filter(row => !row.pinned).findIndex(row => row.id === c) ?? -1) >= 12) expandedProjects.add(p);
+    renderSidebar();
+    go(p, c);
+    return;
+  }
+  if (el.dataset.expand) {
+    const id = el.dataset.expand;
+    if (expandedProjects.has(id)) expandedProjects.delete(id);
+    else expandedProjects.add(id);
+    renderSidebar();
+    return;
   }
   if (el.dataset.toggle) {
     collapsed[el.dataset.toggle] = !collapsed[el.dataset.toggle];
@@ -2004,16 +2237,24 @@ document.addEventListener("click", async (e) => {
   if (el.dataset.panel) { openPanel(el.dataset.panel); return; }
   if (el.id === "agent-dropdown-trigger" || el.closest("#agent-dropdown-trigger")) {
     const menu = $("#agent-dropdown-menu");
-    if (menu) { menu.hidden = !menu.hidden; }
+    if (menu) {
+      menu.hidden = !menu.hidden;
+      el.setAttribute("aria-expanded", String(!menu.hidden));
+    }
     return;
   }
   if (el.dataset.agent !== undefined && el.closest("#agent-pick")) {
     pickedAgent = el.dataset.agent;
-    const menu = $("#agent-dropdown-menu");
-    if (menu) menu.hidden = true;
+    closeAgentMenu();
     renderComposer(); $("#input").focus(); return;
   }
-  if (el.dataset.tip) { $("#input").value = el.dataset.tip; autosize(); $("#input").focus(); return; }
+  if (el.dataset.tip) {
+    const input = $("#input");
+    input.setRangeText(el.dataset.tip, input.selectionStart, input.selectionEnd, "end");
+    input.dispatchEvent(new Event("input"));
+    input.focus();
+    return;
+  }
   const action = el.dataset.action;
   const { pid, cid } = route();
   if (!action || !chat) return;
@@ -2025,8 +2266,10 @@ document.addEventListener("click", async (e) => {
     } else if (action === "pin") {
       await api("/api/chats/update", { project: pid, chat: cid, pinned: !chat.pinned });
     } else if (action === "archive") {
-      await api("/api/chats/update", { project: pid, chat: cid, archived: !chat.archived });
-      if (!chat.archived) go(pid);
+      const archived = !chat.archived;
+      await api("/api/chats/update", { project: pid, chat: cid, archived });
+      if (archived && route().pid === pid && route().cid === cid) go(pid);
+      toast(archived ? "Chat moved to Activity → Archived." : "Chat restored.");
     } else if (action === "delete") {
       return deleteChat(pid, cid);
     } else if (action === "rename") {
@@ -2078,13 +2321,23 @@ document.addEventListener("submit", async (e) => {
   } catch (err) { toast(err.message); }
 });
 
+function focusSearch() {
+  if (focusMode) toggleFocusMode();
+  if (matchMedia("(max-width: 760px)").matches) $(".app").classList.add("nav-open");
+  $("#search").focus();
+}
 let searchTimer;
 $("#search").addEventListener("input", (e) => {
   clearTimeout(searchTimer);
   const q = e.target.value.trim();
   searchTimer = setTimeout(async () => {
     if (!q) { searchResults = null; renderSidebar(); return; }
-    try { searchResults = (await api(`/api/search?q=${encodeURIComponent(q)}`)).results; renderSidebar(); }
+    try {
+      const data = await api(`/api/search?q=${encodeURIComponent(q)}`);
+      if ($("#search").value.trim() !== q) return;
+      searchResults = data.results;
+      renderSidebar();
+    }
     catch (err) { toast(err.message); }
   }, 200);
 });
@@ -2146,7 +2399,15 @@ $("#input").addEventListener("keydown", (e) => {
   }
 });
 document.addEventListener("keydown", (e) => {
+  if (!$("#marketing-overlay").hidden) return;
   if (e.key === "Escape") {
+    if ($("#agent-dropdown-menu")?.hidden === false) {
+      closeAgentMenu();
+      $("#agent-dropdown-trigger").focus();
+      return;
+    }
+    if ($("#head-menu")) $("#head-menu").hidden = true;
+    $("#env-panel").classList.remove("open");
     const modal = document.getElementById("shortcut-modal");
     if (modal) { modal.remove(); return; }
     const ctx = document.getElementById("ctx-menu");
@@ -2156,14 +2417,38 @@ document.addEventListener("keydown", (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key === "/") { e.preventDefault(); toggleShortcutModal(); }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "f" && chat) { e.preventDefault(); toggleChatSearch(); }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "e") { e.preventDefault(); showChatSwitcher(); }
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); $("#search").focus(); }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); focusSearch(); }
+  if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "a") { e.preventDefault(); activity.open(); }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "n") { e.preventDefault(); go(currentProject()?.id || ""); $("#input").focus(); }
   if (e.ctrlKey && e.key === "`") { e.preventDefault(); $("#term-drawer").hidden ? openTerminal() : closeTerminal(); }
   if ((e.metaKey || e.ctrlKey) && e.key === "\\") { e.preventDefault(); toggleFocusMode(); }
 });
 window.addEventListener("hashchange", () => {
+  const {pid,cid,index} = route();
+  if (chat && chat.project === pid && chat.id === cid) {
+    if (index != null) revealMessage(index);
+    else { msgBox.scrollTop = msgBox.scrollHeight; userScrolledUp = false; }
+    refresh();
+    return;
+  }
+  if ($("#activity").open) $("#activity").close();
+  if (chat && activeDraft) {
+    if (userScrolledUp) readingPositions.set(activeDraft, msgBox.scrollTop);
+    else readingPositions.delete(activeDraft);
+  }
+  if (chatSearchOpen) toggleChatSearch();
+  userScrolledUp = false;
   chat = null;
+  planExpanded = {};
+  planSubExpanded = {};
+  planCollapsed = true;
   lastChatKey = "";
+  switchDraft();
+  renderComposer();
+  $("#messages").replaceChildren();
+  $("#starters").hidden = true;
+  renderHead();
+  $("#env-panel").classList.remove("open");
   refresh(true);
   if (!$("#term-drawer").hidden) openTerminal();  // follow the project switch
 });
@@ -2249,6 +2534,7 @@ function closePreview() {
 
 function loadPreview(url) {
   if (!url) return;
+  if (url.startsWith("/api/screenshot/view?")) url = new URL(url, location.origin).href;
   if (!url.startsWith("http")) url = "http://" + url;
   $("#preview-url").value = url;
   $("#preview-frame").src = url;
@@ -2274,7 +2560,7 @@ async function takeScreenshot() {
       const resp = await fetch(res.url);
       const blob = await resp.blob();
       const file = new File([blob], name, { type: "image/png" });
-      addFiles([file]);
+      attach(file);
       toast("Screenshot attached. Send a message to include it.");
     }
   } catch (e) {
@@ -2300,7 +2586,8 @@ document.addEventListener("mousedown", (e) => { const m = $("#head-menu"); if (m
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) refresh();
   else {
-    clearTimeout(pollTimer);
+    if (request !== refreshId) return;
+  clearTimeout(pollTimer);
     pollTimer = setTimeout(refresh, 15000);
   }
 });
@@ -2337,6 +2624,7 @@ function toggleShortcutModal() {
     [mod + "+N", "New chat"],
     [mod + "+K", "Search chats"],
     [mod + "+E", "Switch chat"],
+    [mod + "+Shift+A", "Activity"],
     [mod + "+F", "Find in chat"],
     [mod + "+/", "Keyboard shortcuts"],
     ["Ctrl+`", "Toggle terminal"],
@@ -2413,7 +2701,7 @@ document.addEventListener("contextmenu", (e) => {
 
 // ---- auto-focus input on chat switch ----
 window.addEventListener("hashchange", () => {
-  requestAnimationFrame(() => { const inp = $("#input"); if (inp && !inp.disabled) inp.focus(); });
+  requestAnimationFrame(() => { const inp = $("#input"); if (route().index == null && inp && !inp.disabled) inp.focus(); });
 }, { capture: false });
 
 // ---- theme toggle (light/dark/system) ----
@@ -2463,7 +2751,7 @@ function toastUndo(message, undoFn) {
 function updateActiveBadge() {
   const count = state.running.length;
   let badge = document.getElementById("active-count");
-  const parent = $(".sidebar-top") || $(".brand");
+  const parent = $(".wordmark");
   if (!parent) return;
   if (count > 0) {
     if (!badge) {
@@ -2472,43 +2760,17 @@ function updateActiveBadge() {
       badge.className = "active-count";
       parent.appendChild(badge);
     }
-    badge.textContent = count;
+    badge.textContent = `${count} active`;
   } else if (badge) {
     badge.remove();
   }
-}
-
-// ---- drag-to-resize sidebar ----
-{
-  const sidebar = document.querySelector(".sidebar");
-  const handle = document.createElement("div");
-  handle.className = "resize-handle";
-  sidebar.appendChild(handle);
-  let startX, startW;
-  handle.addEventListener("mousedown", (e) => {
-    e.preventDefault();
-    startX = e.clientX;
-    startW = sidebar.offsetWidth;
-    const onMove = (ev) => {
-      const w = Math.max(180, Math.min(480, startW + ev.clientX - startX));
-      sidebar.style.width = w + "px";
-    };
-    const onUp = () => {
-      document.removeEventListener("mousemove", onMove);
-      document.removeEventListener("mouseup", onUp);
-      try { localStorage.setItem("sidebarWidth", sidebar.style.width); } catch {}
-    };
-    document.addEventListener("mousemove", onMove);
-    document.addEventListener("mouseup", onUp);
-  });
-  try { const saved = localStorage.getItem("sidebarWidth"); if (saved) sidebar.style.width = saved; } catch {}
 }
 
 // ---- character count in composer ----
 const charCount = document.createElement("span");
 charCount.className = "char-count";
 charCount.textContent = "";
-$("#composer-box").querySelector(".composer-row").appendChild(charCount);
+$("#send-btn").before(charCount);
 $("#input").addEventListener("input", () => {
   const len = $("#input").value.length;
   charCount.textContent = len > 100 ? `${len}` : "";
@@ -2553,29 +2815,6 @@ function elapsedTime(messages) {
   return `${Math.floor(ms / 60000)}m ${Math.round((ms % 60000) / 1000)}s`;
 }
 
-// ---- scroll position memory per chat ----
-const scrollPositions = {};
-{
-  const box = $("#messages");
-  let lastRouteKey = "";
-  box.addEventListener("scroll", () => {
-    const r = route();
-    const key = `${r.pid}/${r.cid}`;
-    if (key !== "/") scrollPositions[key] = box.scrollTop;
-  });
-  window.addEventListener("hashchange", () => {
-    const r = route();
-    const key = `${r.pid}/${r.cid}`;
-    if (key !== lastRouteKey && key !== "/") {
-      requestAnimationFrame(() => {
-        const saved = scrollPositions[key];
-        if (saved !== undefined) box.scrollTop = saved;
-      });
-    }
-    lastRouteKey = key;
-  });
-}
-
 // ---- notification sound toggle ----
 let notifSoundEnabled = false;
 try { notifSoundEnabled = localStorage.getItem("notifSound") === "1"; } catch {}
@@ -2604,9 +2843,9 @@ function toggleNotifSound() {
 {
   let prevRunning = new Set();
   setInterval(() => {
-    const nowRunning = new Set(state.running.map(r => `${r.project}/${r.chat}`));
+    const nowRunning = new Set(state.running.map(([pid,cid]) => `${pid}|${cid}`).filter(key => !mutedChats.has(key)));
     for (const key of prevRunning) {
-      if (!nowRunning.has(key)) playNotifSound();
+      if (!nowRunning.has(key) && !mutedChats.has(key)) playNotifSound();
     }
     prevRunning = nowRunning;
   }, 2000);
@@ -2683,7 +2922,11 @@ function toggleChatSearch() {
   });
   const scrollToMatch = () => {
     matches.forEach((m, i) => m.classList.toggle("chat-search-current", i === matchIdx));
-    if (matches[matchIdx]) matches[matchIdx].scrollIntoView({ block: "center", behavior: "smooth" });
+    if (matches[matchIdx]) {
+      const match = matches[matchIdx];
+      match.querySelector(".collapsible-msg.collapsed + .show-more-btn")?.click();
+      match.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
     countEl.textContent = matches.length ? `${matchIdx + 1}/${matches.length}` : "No matches";
   };
   document.getElementById("chat-search-next").addEventListener("click", () => {
@@ -2802,7 +3045,7 @@ $("#input").addEventListener("keydown", (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key === "Backspace") {
     e.preventDefault();
     $("#input").value = "";
-    $("#input").style.height = "auto";
+    $("#input").dispatchEvent(new Event("input"));
     const note = $("#composer-note");
     if (note) note.textContent = "";
   }
@@ -2810,12 +3053,12 @@ $("#input").addEventListener("keydown", (e) => {
 
 // ---- Cmd+Shift+C: copy last code block ----
 document.addEventListener("keydown", (e) => {
-  if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key === "C") {
+  if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "c") {
     e.preventDefault();
     const blocks = document.querySelectorAll("#messages pre code");
     if (!blocks.length) { toast("No code blocks to copy."); return; }
     const last = blocks[blocks.length - 1];
-    navigator.clipboard.writeText(last.innerText).then(() => toast("Last code block copied."));
+    navigator.clipboard.writeText(snippetSource(last.closest("pre"))).then(() => toast("Last code block copied.")).catch(() => toast("Copy failed."));
   }
 });
 
@@ -2856,7 +3099,10 @@ document.addEventListener("click", (e) => {
   if (bookmarks.has(key)) bookmarks.delete(key);
   else bookmarks.add(key);
   try { localStorage.setItem("bookmarks", JSON.stringify([...bookmarks])); } catch {}
-  renderMessages(true);
+  btn.classList.toggle("active", bookmarks.has(key));
+  btn.title = bookmarks.has(key) ? "Remove bookmark" : "Bookmark";
+  btn.querySelector("svg").setAttribute("fill", bookmarks.has(key) ? "currentColor" : "none");
+  if (bookmarks.has(key)) toast("Bookmarked in Activity → Saved.");
 });
 
 // ---- Cmd+Shift+T reopen last deleted chat ----
@@ -2893,7 +3139,7 @@ document.addEventListener("mouseover", (e) => {
     if (hoverTooltip) hoverTooltip.remove();
     hoverTooltip = document.createElement("div");
     hoverTooltip.className = "chat-tooltip";
-    const info = [c.title, `Status: ${c.status}`, c.msg_count ? `${c.msg_count} messages` : "", `Updated ${ago(c.updated)}`].filter(Boolean).join("\n");
+    const info = [c.title, `Status: ${c.status}`, c.messages ? `${c.messages} messages` : "", `Updated ${ago(c.updated)}`].filter(Boolean).join("\n");
     hoverTooltip.textContent = info;
     const rect = task.getBoundingClientRect();
     hoverTooltip.style.top = rect.top + "px";
@@ -2999,7 +3245,7 @@ $("#messages").addEventListener("scroll", () => {
     el.parentElement.insertBefore(bar, el);
   }
   bar.style.width = pct + "%";
-  bar.style.opacity = pct >= 100 ? "0" : "1";
+  bar.style.opacity = pct >= 100 || el.scrollHeight < el.clientHeight * 2 ? "0" : "1";
 });
 
 // ---- double-click agent message to copy text ----
@@ -3024,28 +3270,8 @@ $("#search").addEventListener("keydown", (e) => {
   tasks[next]?.scrollIntoView({ block: "nearest" });
 });
 
-// ---- unread message indicator ----
-let lastSeenCounts = {};
-try { lastSeenCounts = JSON.parse(localStorage.getItem("lastSeenCounts") || "{}"); } catch {}
-function checkUnread() {
-  for (const p of state.projects) {
-    for (const c of p.chats) {
-      const key = `${p.id}|${c.id}`;
-      const count = c.msg_count || 0;
-      const seen = lastSeenCounts[key] || 0;
-      const btn = document.querySelector(`.task[data-open="${CSS.escape(p.id)}|${CSS.escape(c.id)}"]`);
-      if (btn) btn.classList.toggle("unread", count > seen);
-    }
-  }
-}
-function markRead() {
-  const { pid, cid } = route();
-  if (!pid || !cid || !chat) return;
-  lastSeenCounts[`${pid}|${cid}`] = chat.messages?.length || 0;
-  try { localStorage.setItem("lastSeenCounts", JSON.stringify(lastSeenCounts)); } catch {}
-}
-window.addEventListener("hashchange", markRead);
-setInterval(() => { checkUnread(); markRead(); }, 2000);
+const activity = mountActivity();
+document.addEventListener("visibilitychange", activity.updateIndicators);
 
 // ---- Cmd+Shift+P command palette ----
 function showCommandPalette() {
@@ -3053,7 +3279,10 @@ function showCommandPalette() {
   if (overlay) { overlay.remove(); return; }
   const commands = [
     { label: "New chat", action: () => { go(currentProject()?.id || ""); $("#input").focus(); } },
-    { label: "Search chats", action: () => $("#search").focus() },
+    { label: "Activity", action: () => activity.open() },
+    { label: "Saved replies", action: () => activity.open("saved") },
+    { label: "Archived chats", action: () => activity.open("archived") },
+    { label: "Search chats", action: focusSearch },
     { label: "Switch chat", action: () => showChatSwitcher() },
     { label: "Find in chat", action: () => toggleChatSearch() },
     { label: "Export as Markdown", action: () => exportChat() },
@@ -3063,6 +3292,7 @@ function showCommandPalette() {
     { label: "Sound: toggle", action: () => toggleNotifSound() },
     { label: "Keyboard shortcuts", action: () => toggleShortcutModal() },
     { label: "Open terminal", action: () => openTerminal() },
+    { label: "Live preview", action: () => openPreview() },
     { label: "Agents panel", action: () => openPanel("doctor") },
     { label: "Models panel", action: () => openPanel("models") },
     { label: "Memory panel", action: () => openPanel("memory") },
@@ -3084,6 +3314,7 @@ function showCommandPalette() {
     if (btn) { overlay.remove(); commands[+btn.dataset.cmd].action(); }
   });
   const input = document.getElementById("cmd-input");
+  input.focus();
   input.addEventListener("input", () => {
     const q = input.value.toLowerCase();
     overlay.querySelectorAll(".cmd-item").forEach((el) => {
@@ -3132,7 +3363,8 @@ document.addEventListener("click", (e) => {
     else reactions[key].push(emoji);
     try { localStorage.setItem("reactions", JSON.stringify(reactions)); } catch {}
     picker.remove();
-    renderMessages(true);
+    const tray = btn.closest(".msg").querySelector(".msg-reactions");
+    tray.innerHTML = reactions[key].map(r => `<span class="reaction">${esc(r)}</span>`).join("");
   });
   setTimeout(() => {
     const dismiss = (ev) => { if (!picker.contains(ev.target)) { picker.remove(); document.removeEventListener("click", dismiss); } };
@@ -3148,20 +3380,6 @@ document.addEventListener("click", (e) => {
   if (!group) return;
   group.classList.toggle("tool-collapsed");
 });
-
-// ---- batch 12: input character counter ----
-(function() {
-  const input = document.getElementById("input");
-  if (!input) return;
-  const counter = document.createElement("span");
-  counter.className = "char-counter";
-  input.parentElement.appendChild(counter);
-  input.addEventListener("input", () => {
-    const len = input.value.length;
-    counter.textContent = len > 100 ? `${len}` : "";
-    counter.classList.toggle("warn", len > 4000);
-  });
-})();
 
 // ---- batch 12: J/K keyboard nav between messages ----
 document.addEventListener("keydown", (e) => {
@@ -3188,13 +3406,13 @@ document.addEventListener("click", (e) => {
   if (pinnedMsgs.has(key)) pinnedMsgs.delete(key);
   else pinnedMsgs.add(key);
   try { localStorage.setItem("pinnedMsgs", JSON.stringify([...pinnedMsgs])); } catch {}
-  renderMessages(true);
+  btn.classList.toggle("active", pinnedMsgs.has(key));
+  btn.title = pinnedMsgs.has(key) ? "Unpin" : "Pin to top";
+  renderPinnedMessages();
 });
 
 // ---- batch 13: pinned messages bar at top of chat ----
-const origRenderMessages = renderMessages;
-renderMessages = function(force) {
-  origRenderMessages(force);
+function renderPinnedMessages() {
   const box = document.getElementById("messages");
   if (!box || !chat) return;
   let bar = document.getElementById("pinned-msgs-bar");
@@ -3213,7 +3431,7 @@ renderMessages = function(force) {
     const m = chat.messages[idx];
     if (!m) return "";
     const preview = (m.text || "").slice(0, 80).replace(/\n/g, " ");
-    return `<div class="pinned-msg-item" data-scroll-to="${idx}"><span class="pin-icon">&#x1F4CC;</span> <strong>${esc(nameOf(m.agent || "user"))}</strong>: ${esc(preview)}</div>`;
+    return `<button type="button" class="pinned-msg-item" data-scroll-to="${idx}">${glyph("pin",14)} <strong>${esc(nameOf(m.agent || "user"))}</strong> ${esc(preview)}</button>`;
   }).join("");
 };
 
@@ -3221,8 +3439,7 @@ document.addEventListener("click", (e) => {
   const item = e.target.closest("[data-scroll-to]");
   if (!item) return;
   const idx = parseInt(item.dataset.scrollTo, 10);
-  const msgs = document.querySelectorAll(".msg");
-  if (msgs[idx]) msgs[idx].scrollIntoView({ block: "center", behavior: "smooth" });
+  revealMessage(idx);
 });
 
 // ---- batch 13: double-click chat title to rename inline ----
@@ -3271,7 +3488,12 @@ let newMsgsBanner = null;
   box.parentElement.appendChild(newMsgsBanner);
   let lastMsgCount = 0;
   setInterval(() => {
-    if (!chat) return;
+    if (!chat) { newMsgsBanner.hidden = true; return; }
+    if (newMsgsBanner.dataset.key !== draftKey()) {
+      newMsgsBanner.dataset.key = draftKey();
+      newMsgsBanner.hidden = true;
+      lastMsgCount = chat.messages.length;
+    }
     const count = chat.messages?.length || 0;
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 100;
     if (count > lastMsgCount && !atBottom) {
@@ -3297,35 +3519,17 @@ document.addEventListener("click", (e) => {
   const text = btn.dataset.reply;
   if (!text) return;
   const input = document.getElementById("input");
-  if (input) { input.value = text; input.focus(); input.dispatchEvent(new Event("input")); }
+  if (input) { input.setRangeText(text, input.selectionStart, input.selectionEnd, "end"); input.focus(); input.dispatchEvent(new Event("input")); }
 });
-const origRenderMessages2 = renderMessages;
-renderMessages = function(force) {
-  origRenderMessages2(force);
-  const box = document.getElementById("messages");
-  if (!box || !chat) return;
-  const msgs = chat.messages;
-  if (!msgs || msgs.length < 2) return;
-  const last = msgs[msgs.length - 1];
-  if (last.live || last.role === "user") return;
-  const { pid, cid } = route();
-  if (isBusy(pid, cid)) return;
-  const existing = box.querySelector(".quick-replies");
-  if (existing) existing.remove();
-  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
-  if (!atBottom) return;
-  const suggestions = ["Looks good, continue", "Can you explain that?", "Fix any issues", "Show me the diff"];
+function appendQuickReplies(box) {
+  const last = chat.messages.at(-1);
+  if (!last || last.live || last.role === "user" || isBusy(route().pid, route().cid)) return;
+  const suggestions = ["Explain that", "Show the diff", "Review the changes"];
   const bar = document.createElement("div");
   bar.className = "quick-replies";
-  bar.innerHTML = suggestions.map((s) => `<button type="button" class="quick-reply" data-reply="${esc(s)}">${esc(s)}</button>`).join("");
+  bar.innerHTML = suggestions.map(s => `<button type="button" class="quick-reply" data-reply="${esc(s)}">${esc(s)}</button>`).join("");
   box.appendChild(bar);
-};
-document.getElementById("messages")?.addEventListener("scroll", function() {
-  const qr = this.querySelector(".quick-replies");
-  if (!qr) return;
-  const atBottom = this.scrollHeight - this.scrollTop - this.clientHeight < 80;
-  if (!atBottom) qr.remove();
-});
+}
 
 // ---- batch 14: chat statistics in head menu ----
 document.addEventListener("click", (e) => {
@@ -3359,7 +3563,6 @@ document.addEventListener("click", (e) => {
     if (!dragging) return;
     const w = Math.max(180, Math.min(500, startW + (e.clientX - startX)));
     sidebar.style.width = w + "px";
-    sidebar.style.minWidth = w + "px";
   });
   document.addEventListener("mouseup", () => {
     if (!dragging) return;
@@ -3370,7 +3573,7 @@ document.addEventListener("click", (e) => {
   });
   try {
     const saved = localStorage.getItem("sidebarWidth");
-    if (saved) { sidebar.style.width = saved; sidebar.style.minWidth = saved; }
+    if (saved) sidebar.style.width = saved;
   } catch {}
 })();
 
@@ -3445,7 +3648,7 @@ document.addEventListener("click", (e) => {
     const use = ev.target.closest("[data-tidx]");
     if (use) {
       const t = chatTemplates[parseInt(use.dataset.tidx, 10)];
-      if (t) { document.getElementById("input").value = t.text; document.getElementById("input").focus(); }
+      if (t) { $("#input").value = t.text; $("#input").dispatchEvent(new Event("input")); $("#input").focus(); }
       overlay.remove();
       return;
     }
@@ -3498,56 +3701,45 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-// ---- batch 15: auto-save draft per chat ----
+// Keep text drafts across reloads. Uploads stay scoped to their chat in this tab.
 const chatDrafts = {};
+const draftFiles = new Map();
+const sending = new Set();
+let activeDraft = null;
 try { Object.assign(chatDrafts, JSON.parse(localStorage.getItem("chatDrafts") || "{}")); } catch {}
-(function() {
-  const input = document.getElementById("input");
-  if (!input) return;
-  let lastRoute = "";
-  input.addEventListener("input", () => {
-    const { pid, cid } = route();
-    const key = `${pid}|${cid}`;
-    if (input.value.trim()) chatDrafts[key] = input.value;
-    else delete chatDrafts[key];
-    try { localStorage.setItem("chatDrafts", JSON.stringify(chatDrafts)); } catch {}
-  });
-  setInterval(() => {
-    const { pid, cid } = route();
-    const key = `${pid}|${cid}`;
-    if (key !== lastRoute) {
-      lastRoute = key;
-      const saved = chatDrafts[key];
-      if (saved && !input.value.trim()) { input.value = saved; input.dispatchEvent(new Event("input")); }
-    }
-  }, 500);
-})();
 
-// ---- batch 15: minimap scrollbar ----
-(function() {
-  const box = document.getElementById("messages");
-  if (!box) return;
-  const minimap = document.createElement("div");
-  minimap.className = "minimap";
-  box.parentElement.appendChild(minimap);
-  const thumb = document.createElement("div");
-  thumb.className = "minimap-thumb";
-  minimap.appendChild(thumb);
-  function updateMinimap() {
-    if (!box.scrollHeight || box.scrollHeight <= box.clientHeight) { minimap.hidden = true; return; }
-    minimap.hidden = false;
-    const ratio = box.clientHeight / box.scrollHeight;
-    const thumbH = Math.max(20, ratio * minimap.clientHeight);
-    thumb.style.height = thumbH + "px";
-    thumb.style.top = (box.scrollTop / box.scrollHeight) * minimap.clientHeight + "px";
+function draftKey() {
+  return `${route().pid || currentProject()?.id || ""}|${route().cid}`;
+}
+function saveDraft(key, text) {
+  if (text.trim()) chatDrafts[key] = text;
+  else delete chatDrafts[key];
+  try { localStorage.setItem("chatDrafts", JSON.stringify(chatDrafts)); } catch {}
+}
+$("#input").addEventListener("input", () => {
+  if (activeDraft) saveDraft(activeDraft, $("#input").value);
+});
+function switchDraft() {
+  const key = draftKey();
+  if (activeDraft === key) return;
+  closeAgentMenu();
+  const input = $("#input");
+  if (activeDraft) {
+    saveDraft(activeDraft, input.value);
+    if (attachments.length) draftFiles.set(activeDraft, attachments);
   }
-  box.addEventListener("scroll", updateMinimap);
-  setInterval(updateMinimap, 2000);
-  minimap.addEventListener("click", (e) => {
-    const pct = e.offsetY / minimap.clientHeight;
-    box.scrollTo({ top: pct * box.scrollHeight, behavior: "smooth" });
-  });
-})();
+  activeDraft = key;
+  attachments = draftFiles.get(key) || [];
+  draftFiles.delete(key);
+  historyIndex = -1;
+  historyDraft = "";
+  composerPreview = false;
+  $("#composer-preview")?.remove();
+  input.hidden = false;
+  input.value = chatDrafts[key] || "";
+  input.dispatchEvent(new Event("input"));
+  renderChips();
+}
 
 // ---- batch 16: mute chat notifications ----
 let mutedChats = new Set();
@@ -3575,8 +3767,9 @@ document.addEventListener("click", (e) => {
   const input = document.getElementById("input");
   if (input) {
     input.value = text;
+    input.dispatchEvent(new Event("input"));
     input.focus();
-    toast("Messages copied to input. Send to start a new chat branch.");
+    toast("Copied the conversation up to this message into your draft.");
   }
 });
 
@@ -3672,8 +3865,8 @@ document.addEventListener("click", (e) => {
   if (!btn) return;
   const { pid, cid } = route();
   const idx = btn.dataset.anchor;
-  const link = `${location.origin}/#/${pid}/${cid}?msg=${idx}`;
-  navigator.clipboard.writeText(link).then(() => toast("Message link copied."));
+  const link = new URL(messageHash(pid, cid, idx), location.href);
+  navigator.clipboard.writeText(link.href).then(() => toast("Message link copied.")).catch(() => toast("Copy failed."));
 });
 
 // ---- batch 17: scroll to top button ----
@@ -3713,10 +3906,8 @@ document.addEventListener("click", (e) => {
   block.classList.toggle("code-collapsed");
   btn.textContent = block.classList.contains("code-collapsed") ? "Expand" : "Collapse";
 });
-const origRenderMessages3 = renderMessages;
-renderMessages = function(force) {
-  origRenderMessages3(force);
-  document.querySelectorAll(".code-block pre code").forEach((code) => {
+function setupCodeBlocks(entry) {
+  entry.querySelectorAll(".code-block pre code").forEach((code) => {
     const block = code.closest(".code-block");
     if (!block || block.dataset.collapsified) return;
     block.dataset.collapsified = "1";
@@ -3731,19 +3922,6 @@ renderMessages = function(force) {
     }
   });
 };
-
-// ---- batch 17: session duration timer ----
-const sessionStartTime = Date.now();
-(function() {
-  const timer = document.createElement("span");
-  timer.className = "session-timer";
-  timer.title = "Session duration";
-  document.querySelector(".side-foot")?.prepend(timer);
-  setInterval(() => {
-    const mins = Math.floor((Date.now() - sessionStartTime) / 60000);
-    timer.textContent = mins < 60 ? `${mins}m` : `${Math.floor(mins / 60)}h ${mins % 60}m`;
-  }, 30000);
-})();
 
 // ---- batch 18: markdown preview in composer ----
 let composerPreview = false;
@@ -3787,23 +3965,6 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "_" || e.key === "-") { e.preventDefault(); msgFontSize = Math.max(10, msgFontSize - 1); applyFontSize(); toast(`Font size: ${msgFontSize}px`); }
 });
 
-// ---- batch 18: chat activity heatmap on sidebar ----
-const origRenderSidebar = renderSidebar;
-renderSidebar = function() {
-  origRenderSidebar();
-  document.querySelectorAll(".task[data-open]").forEach((task) => {
-    const [pid, cid] = task.dataset.open.split("|");
-    const p = project(pid);
-    const c = p?.chats.find((ch) => ch.id === cid);
-    if (!c || !c.updated) return;
-    const age = (Date.now() - new Date(c.updated).getTime()) / 3600000;
-    let heat = "cold";
-    if (age < 1) heat = "hot";
-    else if (age < 24) heat = "warm";
-    task.classList.add(`heat-${heat}`);
-  });
-};
-
 // ---- batch 18: chat grouping by status in sidebar ----
 document.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-action='group-status']");
@@ -3813,56 +3974,27 @@ document.addEventListener("click", (e) => {
   toast(grouped ? "Grouped by status" : "Default order");
 });
 
-// ---- batch 18: quick action toolbar on message hover ----
-let activeToolbar = null;
-document.addEventListener("mouseover", (e) => {
-  const msg = e.target.closest(".msg.agent");
-  if (!msg || msg.querySelector(".hover-toolbar")) return;
-  if (activeToolbar) { activeToolbar.remove(); activeToolbar = null; }
-  const bar = document.createElement("div");
-  bar.className = "hover-toolbar";
-  bar.innerHTML = `<button type="button" class="ht-btn copy-msg" title="Copy"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg></button><button type="button" class="ht-btn" data-tip="Summarize this response" title="Summarize"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h10M4 18h14"/></svg></button>`;
-  msg.appendChild(bar);
-  activeToolbar = bar;
-  bar.querySelector("[data-tip]")?.addEventListener("click", () => {
-    const input = document.getElementById("input");
-    if (input) { input.value = bar.querySelector("[data-tip]").dataset.tip; input.focus(); }
-    bar.remove(); activeToolbar = null;
-  });
-});
-document.addEventListener("mouseout", (e) => {
-  if (!activeToolbar) return;
-  const msg = e.target.closest(".msg.agent");
-  if (msg && !msg.contains(e.relatedTarget)) { activeToolbar.remove(); activeToolbar = null; }
-});
-
-// ---- batch 18: simple sentiment dot on agent messages ----
-const origRenderMessages4 = renderMessages;
-renderMessages = function(force) {
-  origRenderMessages4(force);
-  document.querySelectorAll(".msg.agent .body").forEach((body) => {
-    if (body.dataset.sentiment) return;
-    body.dataset.sentiment = "1";
-    const text = body.textContent.toLowerCase();
-    const pos = (text.match(/success|done|fixed|resolved|completed|great|works|passed/g) || []).length;
-    const neg = (text.match(/error|fail|bug|issue|problem|broken|crash|wrong/g) || []).length;
-    let cls = "neutral";
-    if (pos > neg && pos > 1) cls = "positive";
-    else if (neg > pos && neg > 1) cls = "negative";
-    const dot = document.createElement("span");
-    dot.className = `sentiment-dot sentiment-${cls}`;
-    dot.title = cls;
-    const name = body.closest(".msg-body")?.querySelector(".msg-name");
-    if (name) name.appendChild(dot);
-  });
-};
-
 // close agent dropdown on click outside
 document.addEventListener("mousedown", (e) => {
   const menu = document.getElementById("agent-dropdown-menu");
   if (menu && !menu.hidden && !e.target.closest("#agent-pick")) {
-    menu.hidden = true;
+    closeAgentMenu();
   }
+});
+function closeAgentMenu() {
+  const menu = $("#agent-dropdown-menu");
+  if (!menu) return;
+  menu.hidden = true;
+  $("#agent-dropdown-trigger").setAttribute("aria-expanded", "false");
+}
+$("#agent-pick").addEventListener("keydown", e => {
+  if (!["ArrowDown", "ArrowUp"].includes(e.key)) return;
+  e.preventDefault();
+  const menu = $("#agent-dropdown-menu");
+  if (menu.hidden) $("#agent-dropdown-trigger").click();
+  const items = [...menu.querySelectorAll("button")];
+  const idx = items.indexOf(document.activeElement);
+  items[idx < 0 ? 0 : (idx + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus();
 });
 
 refresh(true);

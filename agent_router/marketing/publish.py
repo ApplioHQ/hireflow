@@ -44,6 +44,9 @@ def clean_metadata(content):
     """Remove agent metadata that should never appear in published posts."""
     content = re.sub(r"\[[\d,]+\s*tokens?\]", "", content, flags=re.I)
     content = re.sub(r"^---(?:POST|END)---\s*$", "", content, flags=re.M)
+    content = re.sub(r"^HTTP\s+\d{3}:.*$", "", content, flags=re.M)
+    content = re.sub(r"^\s*\{[^}]*\"(?:status|code|error|message)\"[^}]*\}\s*$", "", content, flags=re.M)
+    content = re.sub(r"^appliohq\.com\s*$", "", content, flags=re.M)
     return content.rstrip()
 
 
@@ -63,7 +66,7 @@ def extract_hashtags(content):
     return content, ""
 
 
-def publish(channel, content):
+def publish(channel, content, *, attachment=""):
     """Post content to the given channel. Returns {"ok": bool, ...}."""
     if not content or not content.strip():
         return {"ok": False, "error": "No content to post"}
@@ -83,6 +86,8 @@ def publish(channel, content):
             if not title:
                 title = body[:80].split("\n")[0]
             body, tags = extract_hashtags(body)
+            if attachment:
+                body = attachment + "\n\n" + body
             from .posters.devto import post
             return post(title, body, tags=tags)
 
@@ -106,3 +111,47 @@ def publish(channel, content):
     except Exception as e:
         log.exception("Failed to publish to %s", channel)
         return {"ok": False, "error": str(e)}
+
+
+def extract_post(chat, strict=False):
+    """Only consider the final agent answer to the most recent request."""
+    for msg in reversed(chat.get("messages", [])):
+        role = msg.get("role")
+        if role == "user" or (role == "result" and not msg.get("ok")):
+            return ""
+        if role != "agent":
+            continue
+        if msg.get("live") or msg.get("omitted"):
+            return ""
+        text = (msg.get("text") or "").strip()
+        if re.search(r"(?im)^(?:Error:|Traceback \(|\[stopped by user\]|\[oversized event omitted\])", text):
+            return ""
+        if "---POST---" in text:
+            text = text.rsplit("---POST---", 1)[1]
+            if "---END---" not in text:
+                return ""
+            text = text.split("---END---", 1)[0]
+        elif strict or "---END---" in text or msg.get("step") not in (None, "answer", "report"):
+            return ""
+        text = clean_metadata(text)
+        text = re.sub(r"^\[cost \$[\d.]+\]\s*$", "", text, flags=re.M).strip()
+        if not text or "(your content here)" in text.lower() or not any(c.isalnum() for c in text):
+            return ""
+        return text
+    return ""
+
+
+def describe(content):
+    lines = [line.strip().lstrip("# ") for line in content.splitlines() if line.strip()]
+    hook = lines[0] if lines else ""
+    if "?" in hook:
+        style = "question"
+    elif re.search(r"\d", hook):
+        style = "number"
+    elif re.match(r"(I|My|We)\b", hook, re.I):
+        style = "personal story"
+    elif re.match(r"(Try|Use|Stop|Start|Don't|Avoid|Replace)\b", hook, re.I):
+        style = "advice"
+    else:
+        style = "statement"
+    return {"summary": " ".join(lines)[:200], "hook": hook[:160], "hook_type": style}

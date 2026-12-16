@@ -24,7 +24,7 @@
    ================================================================ */
 .ab{font-family:Geist,ui-sans-serif,system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;color:#fff;width:100%;max-width:1360px;margin:0 auto;padding:20px 24px 96px}
 .ab *{box-sizing:border-box}
-.ab{--acc:#6d4dfc;--acc2:#8a73f8;--t1:#fff;--t2:rgba(255,255,255,.56);--t3:rgba(255,255,255,.38);--hair:rgba(255,255,255,.14);--ease:cubic-bezier(.32,.72,0,1);
+.ab{--acc:#6d4dfc;--acc2:#8a73f8;--t1:#fff;--t2:rgba(255,255,255,.78);--t3:rgba(255,255,255,.66);--hair:rgba(255,255,255,.14);--ease:cubic-bezier(.32,.72,0,1);
     --c-users:#A9B2FF;--c-active:#FFB37A;--c-export:#FFFFFF;--c-success:#22c55e;--c-danger:#ef4444}
 
 /* ---- top bar ---- */
@@ -235,6 +235,38 @@
 
 /* ---- Geist font import ---- */
 @font-face{font-family:'Geist';src:url('https://fonts.googleapis.com/css2?family=Geist:wght@200;300;400;500;600;700;800&display=swap');font-display:swap}
+
+.ab .nwd{color:#c4b5fd}
+.ab #period{scroll-margin-top:80px}
+.ab #bento-grid[hidden]{display:none}
+.ab #bento-grid[aria-busy=true] .card{opacity:.45;transform:none}
+.ab :focus-visible{outline:2px solid #c4b5fd!important;outline-offset:2px}
+.ab .band,.ab :is(input,button,select){scroll-margin-top:76px}
+.ab .band:focus{outline-offset:-2px}
+.ab .table-scroll{scroll-margin-top:76px;overflow:auto;max-height:60vh;padding:0}
+.ab .table-scroll:focus-visible{outline-offset:-3px}
+.ab .user-table th{position:sticky;top:0;z-index:1;background:#15152b;white-space:nowrap}
+.ab .sort-btn{font:inherit;text-transform:inherit;letter-spacing:inherit;color:inherit;background:none;border:none;padding:6px 0;cursor:pointer}
+.ab .sort-btn::after{content:' ↕'}
+.ab th[aria-sort] button{color:#c4b5fd}
+.ab th[aria-sort=ascending] button::after{content:' ↑'}
+.ab th[aria-sort=descending] button::after{content:' ↓'}
+.ab .directory-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px;max-width:100%}
+.ab .directory-tools select{color-scheme:dark}
+.ab #user-search{min-width:0;max-width:100%;flex:1 1 190px}
+.ab #refresh-error{margin:0 0 14px;padding:12px 16px;border:1px solid #ffb37a66;background:#ffb37a10;color:#ffd5b4;font-size:13px;border-radius:14px}
+.ab #refresh-error:empty{display:none}
+.ab .empty-data{padding:24px;color:var(--t2);font-size:14px}
+.ab #user-dir-more button:disabled{opacity:.5;cursor:default}
+@media(max-width:767px){
+  .ab .admin-nav{margin-inline:-14px;padding-inline:14px}
+  .ab .admin-nav a,.ab .directory-tools :is(input,select),.ab .seg button,.ab #user-dir-more button{min-height:40px}
+  .ab .directory-tools{width:100%}
+  .ab #user-search{order:-1;flex-basis:100%}
+  .ab .section-hd{padding:16px}
+  .ab .band-hd,.ab .role-banner,.ab .ctrl-row{flex-wrap:wrap}
+  .ab #banner-msg{margin-left:0!important}
+}
 </style>
 <link rel="manifest" href="/manifest.json">
 <link rel="canonical" href="https://appliohq.com/admin">
@@ -262,19 +294,21 @@
   </div>
 
   <div class="top">
-    <h1 id="admin-title">Company Overview<span id="asof"></span></h1>
+    <h1 id="admin-title">Company Overview<span id="asof" role="status">Loading…</span></h1>
     <div class="ctrls">
-      <div class="seg" id="period" role="group" aria-label="Period"></div>
+      <div class="seg" id="period" tabindex="-1" role="group" aria-label="Growth, traffic and daily breakdown period"></div>
       <button class="btn btn-ghost btn-sm" id="refresh-btn" onclick="refresh()" style="color:#fff;border:1px solid var(--hair);border-radius:11px;padding:6px 14px;font-size:12.5px;font-weight:600;">
         <span class="refresh-ico" aria-hidden="true">&#8635;</span> <span class="refresh-label">Refresh</span>
       </button>
     </div>
   </div>
 
-  <!-- Sticky section nav -->
-  <nav class="admin-nav" id="admin-nav">
+  <div id="refresh-error" role="alert"></div>
+  <nav class="admin-nav" id="admin-nav" aria-label="Admin sections">
     <a href="#overview" class="active">Overview</a>
     <a href="#acquisition">Acquisition</a>
+    <a href="#profile-onboarding">Profile</a>
+    <a href="#daily">Daily</a>
     <a href="#engagement">Engagement</a>
     <a href="#outcomes">Outcomes</a>
     <a href="#content">Content</a>
@@ -287,7 +321,7 @@
   <section class="band" id="overview">
     <div class="band-hd"><h2>Overview</h2><span class="band-note">Top-line product health</span></div>
 
-    <div class="grid" id="bento-grid">
+    <div class="grid" id="bento-grid" aria-busy="true">
       <!-- User growth stream -->
       <section class="card h1" id="nw" aria-label="User growth"></section>
       <!-- Activation gauge -->
@@ -368,8 +402,8 @@
   <section class="band" id="daily">
     <div class="band-hd"><h2>Daily Breakdown</h2><span class="band-note">Day-by-day: signups, visitors, AI uses &amp; exports</span></div>
     <div class="section-card">
-      <div class="section-hd"><div><h2>Last 30 days</h2><span class="section-sub" id="daily-sub">Newest first</span></div></div>
-      <div class="section-bd" style="max-height:60vh;overflow-y:auto;">
+      <div class="section-hd"><div><h2 id="daily-title">Last 30 days</h2><span class="section-sub" id="daily-sub">Loading…</span></div><a href="#period" style="color:#c4b5fd;font-size:13px">Change period</a></div>
+      <div class="section-bd table-scroll" tabindex="0" role="region" aria-label="Daily metrics">
         <table class="user-table" id="daily-table">
           <thead><tr><th>Date</th><th style="text-align:right;">New users</th><th style="text-align:right;">Visitors</th><th style="text-align:right;">AI uses</th><th style="text-align:right;">Exports</th></tr></thead>
           <tbody id="daily-tbody"><tr><td colspan="5" style="color:var(--t3);">Loading...</td></tr></tbody>
@@ -460,30 +494,33 @@
     </div>
     <div class="section-card">
       <div class="section-hd">
-        <div><h2>User Directory</h2><div class="sub" id="user-dir-count">Loading...</div></div>
-        <div style="display:flex;gap:8px;align-items:center">
+        <div><h2>User Directory</h2><div class="sub" id="user-dir-count" role="status">Loading...</div></div>
+        <div class="directory-tools">
           <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--t2);cursor:pointer;white-space:nowrap"><input type="checkbox" id="user-hide-emails" onchange="renderUserDir()" style="accent-color:#6d4dfc;cursor:pointer"> Hide emails</label>
-          <input type="text" id="user-search" placeholder="Search email, name, country..." oninput="filterUsers()" style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:7px 12px;font-size:12.5px;color:#fff;width:220px;outline:none;">
-          <select id="user-sort" onchange="filterUsers()" style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:7px 10px;font-size:12px;color:#fff;outline:none;cursor:pointer;">
+          <input type="text" id="user-search" aria-label="Search users" placeholder="Search email, name, country..." oninput="filterUsers()" style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:7px 12px;font-size:12.5px;color:#fff;width:220px;outline:none;">
+          <select id="user-sort" aria-label="Sort users" onchange="filterUsers()" style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:7px 10px;font-size:12px;color:#fff;outline:none;cursor:pointer;">
             <option value="newest">Newest first</option>
             <option value="oldest">Oldest first</option>
             <option value="recent">Recently active</option>
             <option value="downloads">Most downloads</option>
+            <option value="inactive">Least recently active</option>
+            <option value="fewest">Fewest downloads</option>
           </select>
         </div>
       </div>
-      <div class="section-bd" style="overflow-x:auto;padding:0;">
+      <div class="section-bd table-scroll" tabindex="0" role="region" aria-label="User directory">
         <table class="user-table" id="user-dir-table">
           <thead><tr>
-            <th>Email</th><th>Name</th><th>Joined</th><th>Last seen</th><th>Source</th><th>Country</th><th>Downloads</th><th>Category</th><th></th>
+            <th>Email</th><th>Name</th><th>Joined</th><th>Last seen</th><th>Source</th><th>Country</th><th>Downloads</th><th>Category</th><th>Actions</th>
           </tr></thead>
           <tbody id="user-dir-body"></tbody>
         </table>
-        <div id="user-dir-more" style="text-align:center;padding:14px 0;display:flex;justify-content:center;gap:8px;">
-          <button class="btn btn-ghost btn-sm" id="user-less-btn" onclick="showLessUsers()" style="font-size:12px;padding:6px 16px;border:1px solid var(--hair);border-radius:10px;color:var(--t2);display:none">Show less</button>
-          <button class="btn btn-ghost btn-sm" id="user-more-btn" onclick="showMoreUsers()" style="font-size:12px;padding:6px 16px;border:1px solid var(--hair);border-radius:10px;color:var(--t2)">Show more</button>
-        </div>
       </div>
+        <div id="user-dir-more" style="text-align:center;padding:14px 0;display:flex;justify-content:center;gap:8px;">
+          <button class="btn btn-ghost btn-sm" id="user-less-btn" onclick="changeUserPage(-1)" style="font-size:12px;padding:6px 16px;border:1px solid var(--hair);border-radius:10px;color:var(--t2);display:none">Previous</button>
+          <span class="section-sub" id="user-page"></span>
+          <button class="btn btn-ghost btn-sm" id="user-more-btn" onclick="changeUserPage(1)" style="font-size:12px;padding:6px 16px;border:1px solid var(--hair);border-radius:10px;color:var(--t2)">Next</button>
+        </div>
     </div>
     <div class="section-card">
       <div class="section-hd">
@@ -640,7 +677,13 @@ var GR={
 function sbg(o,dim){return'';}
 
 /* ---- State ---- */
-var S={period:'30d'};
+function preference(key,fallback){
+  try{return sessionStorage.getItem('admin.'+key)||fallback;}catch(e){return fallback;}
+}
+function remember(key,value){
+  try{sessionStorage.setItem('admin.'+key,value);}catch(e){}
+}
+var S={period:preference('period','30d')==='7d'?'7d':'30d'};
 var LAST_ANALYTICS=null,LAST_STATUS=null;
 
 /* ================================================================
@@ -654,8 +697,8 @@ function renderUserGrowth(d){
   var nw=document.getElementById('nw');
   if(!nw)return;
   var bd=d.dailyBreakdown||[];
-  if(!bd.length)return;
-  var slice=S.period==='7d'?bd.slice(-7):S.period==='30d'?bd:bd;
+  if(!bd.length){nw.innerHTML='<div class="empty-data">No growth data available</div>';return;}
+  var slice=periodRows(bd);
 
   var modes=[['signups','Signups',COL.users],['aiUses','AI Uses',COL.active],['visitors','Visitors','#fff']];
 
@@ -671,10 +714,11 @@ function renderUserGrowth(d){
   var pitch=innerWidth<520?5.4:7;
   nwNum=DotNumber(nw.querySelector('.nwn'),pitch);
   nwNum.count(d.total||0);
+  nw.querySelector('.nwn').setAttribute('role','img');
+  nw.querySelector('.nwn').setAttribute('aria-label',(d.total||0).toLocaleString()+' total users');
 
-  var trend=d.signupTrend||0;
-  nw.querySelector('.nwd').textContent=(trend>=0?'+ ':'- ')+Math.abs(trend)+'%';
-  nw.querySelector('.nwc').textContent=(trend>=0?'+':'')+d.last7Signups+' signups this week vs '+d.prev7Signups+' prior';
+  nw.querySelector('.nwd').textContent='Total users';
+  nw.querySelector('.nwc').textContent=signupSummary(bd);
 
   // Toggle buttons
   nw.querySelectorAll('[data-nw]').forEach(function(btn){
@@ -696,7 +740,7 @@ function drawNwChart(nw,slice,modes){
   var mx=Math.max.apply(null,vals)||1;
 
   var L=pa,R=W-pa;
-  var X=function(i){return L+i/(n-1)*(R-L);};
+  var X=function(i){return L+i/Math.max(1,n-1)*(R-L);};
   var Y=function(v){return pt+(1-v/mx)*(Hh-pt-pb);};
 
   var html='<defs><linearGradient id="nwfill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="'+color+'" stop-opacity=".35"/><stop offset="1" stop-color="'+color+'" stop-opacity=".02"/></linearGradient></defs>';
@@ -707,7 +751,7 @@ function drawNwChart(nw,slice,modes){
     html+='<text x="'+(L-6)+'" y="'+(gy+4)+'" text-anchor="end" font-size="10" fill="rgba(255,255,255,.4)" font-family="Geist Mono">'+gv+'</text>';}
 
   // X labels
-  var step=Math.max(1,Math.floor(n/6));
+  var step=Math.max(1,Math.ceil(n/(W<410?4:6)));
   for(var i=0;i<n;i+=step){
     html+='<text x="'+X(i)+'" y="'+(Hh-8)+'" text-anchor="middle" font-size="10" fill="rgba(255,255,255,.5)" font-family="Geist Mono">'+slice[i].day.slice(5)+'</text>';}
 
@@ -771,7 +815,7 @@ function renderMomentum(d){
   if(!ret)return;
   var trend=d.signupTrend||0;
   ret.innerHTML=bg(GR.lime)+'<div class="in-c"><div class="row" style="justify-content:space-between"><div class="cap">Signup Momentum</div><span class="chip">+'+(d.last7Signups||0)+' this week</span></div>'
-    +'<div style="position:absolute;left:22px;bottom:32px;display:flex;align-items:center;gap:8px"><svg width="30" height="36" viewBox="0 0 34 40" aria-hidden="true"><path d="M17 37V5M5 17L17 5l12 12" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    +'<div style="position:absolute;left:22px;bottom:32px;display:flex;align-items:center;gap:8px"><svg aria-hidden="true" style="transform:rotate('+(trend<0?180:trend===0?90:0)+'deg)" width="30" height="36" viewBox="0 0 34 40"><path d="M17 37V5M5 17L17 5l12 12" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
     +'<span class="big rtv" style="font-size:52px">'+trend+'%</span></div>'
     +'<div class="muted" style="position:absolute;left:24px;bottom:14px;font-size:11.5px">Week over week</div></div><div class="rim"></div>';
 }
@@ -833,8 +877,8 @@ function renderTraffic(d){
   var el=document.getElementById('flow');
   if(!el)return;
   var bd=d.dailyBreakdown||[];
-  var slice=S.period==='7d'?bd.slice(-7):bd;
-  if(!slice.length)return;
+  var slice=periodRows(bd);
+  if(!slice.length){el.innerHTML='<div class="empty-data">No traffic data available</div>';return;}
 
   var visitors=slice.map(function(r){return r.visitors||0;});
   var aiUses=slice.map(function(r){return r.aiUses||0;});
@@ -847,10 +891,11 @@ function renderTraffic(d){
     +'<svg class="fls" style="position:absolute;left:0;bottom:12px" aria-hidden="true"></svg></div><div class="rim"></div>';
 
   requestAnimationFrame(function(){
+    if(!el.querySelector('.fls'))return;
     var svg=el.querySelector('.fls'),W=el.clientWidth,Hh=246,pt=24,pb=28,pa=44,R=W-24;
     svg.setAttribute('width',W);svg.setAttribute('height',Hh);svg.setAttribute('viewBox','0 0 '+W+' '+Hh);
     var n2=slice.length;
-    var X2=function(i){return pa+i/(n2-1)*(R-pa);};
+    var X2=function(i){return pa+i/Math.max(1,n2-1)*(R-pa);};
     var Y=function(v){return pt+(1-v/maxV)*(Hh-pt-pb);};
 
     var s='<defs><linearGradient id="flv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>'
@@ -862,7 +907,7 @@ function renderTraffic(d){
       s+='<text x="'+(pa-6)+'" y="'+(gy+4)+'" text-anchor="end" font-size="9.5" fill="rgba(255,255,255,.4)" font-family="Geist Mono">'+gv+'</text>';}
 
     // X labels
-    var step=Math.max(1,Math.floor(n2/6));
+    var step=Math.max(1,Math.ceil(n2/(W<410?4:6)));
     for(var i=0;i<n2;i+=step){
       s+='<text x="'+X2(i)+'" y="'+(Hh-6)+'" text-anchor="middle" font-size="10" fill="rgba(255,255,255,.5)" font-family="Geist Mono">'+labels[i]+'</text>';}
 
@@ -1231,10 +1276,72 @@ function renderTemplateBars(picks){
   _renderHBars('template-bars-inner',picks,'#8a73f8');
 }
 
+function periodRows(rows){return rows.slice(S.period==='7d'?-7:-30);}
+function signupSummary(rows){
+  function total(days){return days.reduce(function(sum,r){return sum+(r.signups||0);},0);}
+  var current=periodRows(rows);
+  var summary=total(current).toLocaleString()+' signups in '+current.length+' days';
+  if(S.period==='7d' && rows.length>=14)summary+=' · '+total(rows.slice(-14,-7)).toLocaleString()+' prior week';
+  return summary;
+}
+
+var dailyKey='day',dailyAscending=false;
+function sortHeader(th,action){
+  th.scope='col';
+  var button=document.createElement('button');
+  button.type='button';
+  button.className='sort-btn';
+  button.textContent=th.textContent;
+  button.onclick=action;
+  th.replaceChildren(button);
+}
+function markSort(table,index,ascending){
+  var cells=document.getElementById(table).rows[0].cells;
+  for(var i=0;i<cells.length;i++){
+    if(i===index)cells[i].setAttribute('aria-sort',ascending?'ascending':'descending');
+    else cells[i].removeAttribute('aria-sort');
+  }
+}
+var dailyKeys=['day','signups','visitors','aiUses','exports'];
+var userOrders={2:['newest','oldest'],3:['recent','inactive'],6:['downloads','fewest']};
+function setupTables(){
+  document.getElementById('user-dir-body').addEventListener('click',function(event){
+    var button=event.target.closest('button[data-delete-index]');
+    if(!button)return;
+    var user=_filteredUsers[Number(button.dataset.deleteIndex)];
+    if(user)deleteUserPrompt(user.email);
+  });
+  var sort=document.getElementById('user-sort');
+  sort.value=preference('sort','newest');
+  if(!sort.value)sort.value='newest';
+  var mask=document.getElementById('user-hide-emails');
+  mask.checked=preference('mask','false')==='true';
+  mask.addEventListener('change',function(){remember('mask',mask.checked);});
+  Object.keys(userOrders).forEach(function(index){
+    var orders=userOrders[index];
+    sortHeader(document.getElementById('user-dir-table').rows[0].cells[index],function(){
+      sort.value=sort.value===orders[0]?orders[1]:orders[0];
+      filterUsers();
+    });
+  });
+  dailyKeys.forEach(function(key,index){
+    sortHeader(document.getElementById('daily-table').rows[0].cells[index],function(){
+      dailyAscending=dailyKey===key&&!dailyAscending;
+      dailyKey=key;
+      if(LAST_ANALYTICS)renderDailyBreakdown(LAST_ANALYTICS.dailyBreakdown||[]);
+    });
+  });
+}
 function renderDailyBreakdown(bd){
+  document.getElementById('daily-title').textContent=S.period==='7d'?'Last 7 days':'Last 30 days';
+  document.getElementById('daily-sub').textContent=bd.length?signupSummary(bd):'No daily records';
+  markSort('daily-table',dailyKeys.indexOf(dailyKey),dailyAscending);
   var tbody=document.getElementById('daily-tbody');if(!tbody)return;
   if(!bd||!bd.length){tbody.innerHTML='<tr><td colspan="5" style="color:var(--t3);">No data</td></tr>';return;}
-  var rev=bd.slice().reverse();
+  var rev=periodRows(bd).sort(function(a,b){
+    var diff=dailyKey==='day'?a.day.localeCompare(b.day):(a[dailyKey]||0)-(b[dailyKey]||0);
+    return dailyAscending?diff:-diff;
+  });
   var maxS=Math.max.apply(null,rev.map(function(r){return r.signups||0;}))||1;
   var maxV=Math.max.apply(null,rev.map(function(r){return r.visitors||0;}))||1;
   tbody.innerHTML=rev.map(function(r){
@@ -1258,7 +1365,6 @@ function renderUsers(){
     var today=d.signupsToday||0,wk=d.last7Signups||0,mo=d.last30Signups||0,act=d.activationRate||0;
     row.innerHTML=[['Today',today,'#6d4dfc'],['This week',wk,'#8a73f8'],['This month',mo,'#A9B2FF'],['Activation',act+'%','#10b981']].map(function(r){
       return'<div style="display:flex;align-items:center;gap:8px;padding:8px 0"><i style="width:4px;height:24px;border-radius:2px;background:'+r[2]+';flex:0 0 4px"></i><div><div style="font-size:10px;color:var(--t3);font-weight:700;text-transform:uppercase;letter-spacing:.06em">'+r[0]+'</div><div class="mono" style="font-size:16px;font-weight:700;margin-top:2px">'+r[1]+'</div></div></div>';}).join('');}
-  filterUsers();
 }
 
 var USER_PAGE_SIZE=50,_userPage=1,_filteredUsers=[];
@@ -1274,10 +1380,12 @@ function filterUsers(){
       ||countryName(u.geo&&u.geo.country||'').toLowerCase().indexOf(q)!==-1
       ||(u.geo&&u.geo.city||'').toLowerCase().indexOf(q)!==-1;
   });
-  if(sort==='oldest')_filteredUsers.sort(function(a,b){return(a.createdAt||0)-(b.createdAt||0);});
-  else if(sort==='recent')_filteredUsers.sort(function(a,b){return(b.lastSeen||0)-(a.lastSeen||0);});
-  else if(sort==='downloads')_filteredUsers.sort(function(a,b){return(b.downloadsUsed||0)-(a.downloadsUsed||0);});
-  else _filteredUsers.sort(function(a,b){return(b.createdAt||0)-(a.createdAt||0);});
+  remember('sort',sort);
+  var column=Object.keys(userOrders).find(function(i){return userOrders[i].includes(sort);});
+  var ascending=userOrders[column][1]===sort;
+  var key={2:'createdAt',3:'lastSeen',6:'downloadsUsed'}[column];
+  markSort('user-dir-table',Number(column),ascending);
+  _filteredUsers.sort(function(a,b){return ((a[key]||0)-(b[key]||0))*(ascending?1:-1);});
   _userPage=1;
   renderUserDir();
 }
@@ -1295,9 +1403,11 @@ function renderUserDir(){
   var lessBtn=document.getElementById('user-less-btn');
   var moreWrap=document.getElementById('user-dir-more');
   var hideEmails=document.getElementById('user-hide-emails')&&document.getElementById('user-hide-emails').checked;
-  var slice=_filteredUsers.slice(0,_userPage*USER_PAGE_SIZE);
-  if(countEl)countEl.textContent=_filteredUsers.length+' users'+(document.getElementById('user-search').value?' (filtered)':'');
-  tbody.innerHTML=slice.map(function(u){
+  var start=(_userPage-1)*USER_PAGE_SIZE;
+  var slice=_filteredUsers.slice(start,start+USER_PAGE_SIZE);
+  if(countEl)countEl.textContent=slice.length?(start+1)+'–'+(start+slice.length)+' of '+_filteredUsers.length+' users':'0 users';
+  tbody.closest('.table-scroll').scrollTop=0;
+  tbody.innerHTML=slice.map(function(u,index){
     var source=u.oauth?'Google':'Email';
     var countryCode=(u.geo&&u.geo.country)||'--';
     var country=countryName(countryCode);
@@ -1314,17 +1424,24 @@ function renderUserDir(){
       +'<td style="color:var(--t2);white-space:nowrap" title="'+esc(loc)+'">'+esc(loc)+'</td>'
       +'<td class="mono" style="text-align:right">'+(u.downloadsUsed||0)+'</td>'
       +'<td style="color:var(--t3);font-size:12px">'+esc(u.category||'--')+'</td>'
-      +'<td><button class="btn btn-ghost btn-sm" onclick="deleteUserPrompt(\''+esc(u.email).replace(/'/g,"\\'")+'\')" style="font-size:11px;padding:3px 8px;color:var(--t3);border:1px solid rgba(255,255,255,.08);border-radius:8px" title="Delete user">Delete</button></td>'
+      +'<td><button class="btn btn-ghost btn-sm" data-delete-index="'+(start+index)+'" aria-label="Delete account for '+esc(displayEmail)+'" style="font-size:11px;padding:3px 8px;color:var(--t3);border:1px solid rgba(255,255,255,.08);border-radius:8px" title="Delete user">Delete</button></td>'
       +'</tr>';
   }).join('');
-  var hasMore=slice.length<_filteredUsers.length;
-  var canLess=_userPage>1;
-  if(moreBtn)moreBtn.style.display=hasMore?'':'none';
-  if(lessBtn)lessBtn.style.display=canLess?'':'none';
-  if(moreWrap)moreWrap.style.display=(hasMore||canLess)?'flex':'none';
+  if(!slice.length)tbody.innerHTML='<tr><td colspan="9">'+(ALL_USERS.length?'No matches. Try a different search.':'No users yet.')+'</td></tr>';
+  var pages=Math.ceil(_filteredUsers.length/USER_PAGE_SIZE);
+  moreBtn.disabled=_userPage>=pages;
+  lessBtn.disabled=_userPage<=1;
+  lessBtn.style.display='';
+  moreWrap.style.display=pages>1?'flex':'none';
+  document.getElementById('user-page').textContent='Page '+_userPage+' of '+pages;
 }
-function showMoreUsers(){_userPage++;renderUserDir();}
-function showLessUsers(){_userPage=1;renderUserDir();document.getElementById('user-dir-table').scrollIntoView({behavior:'smooth',block:'start'});}
+function changeUserPage(delta){
+  _userPage+=delta;
+  renderUserDir();
+  var table=document.getElementById('user-dir-table').parentElement;
+  table.focus({preventScroll:true});
+  table.scrollIntoView({block:'nearest'});
+}
 function timeAgo(ts){
   if(!ts)return'Never';
   var s=Math.floor((Date.now()-ts)/1000);
@@ -1355,7 +1472,7 @@ async function renderTestimonials(){
   var cnt=document.getElementById('tst-count');
   if(!body)return;
   var data;
-  try{data=await apiGet('/admin/testimonials');}catch(e){body.innerHTML='<div style="padding:16px 20px;color:var(--c-danger);font-size:13px;">Could not load testimonials: '+esc(e.message)+'</div>';return;}
+  try{data=await apiGet('/admin/testimonials');}catch(e){body.innerHTML='<div style="padding:16px 20px;color:var(--c-danger);font-size:13px;">Could not load testimonials: '+esc(e.message)+'</div>';throw e;}
   var list=(data.testimonials||[]).filter(function(t){return t.quote&&String(t.quote).trim();});
   var publishable=list.filter(function(t){return t.publishable;}).length;
   if(cnt)cnt.textContent=list.length+' with a quote, '+publishable+' approved to publish';
@@ -1403,7 +1520,7 @@ async function sendTestNudge(){
   catch(e){toast('Failed: '+e.message,{type:'error'});}
 }
 async function loadExcludedIps(){
-  try{var res=await apiGet('/admin/excluded-ips');document.getElementById('excluded-ips').value=res.ips||'';document.getElementById('your-ip').textContent=res.yourIp||'unknown';}catch(e){}
+  var res=await apiGet('/admin/excluded-ips');document.getElementById('excluded-ips').value=res.ips||'';document.getElementById('your-ip').textContent=res.yourIp||'unknown';
 }
 async function saveExcludedIps(){
   var ips=document.getElementById('excluded-ips').value;
@@ -1421,10 +1538,10 @@ var ALL_FEEDBACK=[];var FB_FILTER='all';
 var _RATING={up:{icon:'👍',color:'#22c55e'},down:{icon:'👎',color:'#ef4444'},none:{icon:'💬',color:'#64748b'}};
 function _rk(f){return f.rating==='up'?'up':f.rating==='down'?'down':'none';}
 function _fbDate(ts){if(!ts)return'';var d=new Date(ts);return d.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})+' '+d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});}
-function setFbFilter(f){FB_FILTER=f;document.querySelectorAll('#fb-filters [data-f]').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.f===f);});renderFeedback();}
+function setFbFilter(f){remember('feedback',f);FB_FILTER=f;document.querySelectorAll('#fb-filters [data-f]').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.f===f);});renderFeedback();}
 async function loadFeedback(){
-  try{var data=await apiGet('/feedback/list');ALL_FEEDBACK=Array.isArray(data.feedback)?data.feedback:[];renderFeedback();}
-  catch(e){document.getElementById('fb-count').textContent='';document.getElementById('fb-body').innerHTML='<div style="color:var(--c-danger);font-size:13px;">Could not load feedback: '+esc(e.message)+'</div>';}
+  try{var data=await apiGet('/feedback/list');ALL_FEEDBACK=Array.isArray(data.feedback)?data.feedback:[];setFbFilter(preference('feedback','all'));}
+  catch(e){document.getElementById('fb-count').textContent='';document.getElementById('fb-body').innerHTML='<div style="color:var(--c-danger);font-size:13px;">Could not load feedback: '+esc(e.message)+'</div>';throw e;}
 }
 function renderFeedback(){
   var body=document.getElementById('fb-body');
@@ -1452,9 +1569,21 @@ function renderFeedback(){
 function setupPeriod(){
   var host=document.getElementById('period');
   if(!host)return;
-  var items=['7d','30d','All'];
+  var items=['7d','30d'];
   host.innerHTML=items.map(function(k){return'<button type="button" aria-pressed="'+(S.period===k)+'">'+k+'</button>';}).join('');
-  host.querySelectorAll('button').forEach(function(b){b.onclick=function(){S.period=b.textContent;host.querySelectorAll('button').forEach(function(x){x.setAttribute('aria-pressed',x===b);});if(LAST_ANALYTICS)renderBento(LAST_ANALYTICS);};});
+  var buttons=host.querySelectorAll('button');
+  buttons.forEach(function(button){
+    button.onclick=function(){
+      if(S.period===button.textContent)return;
+      S.period=button.textContent;
+      remember('period',S.period);
+      buttons.forEach(function(item){item.setAttribute('aria-pressed',item===button);});
+      if(!LAST_ANALYTICS)return;
+      renderUserGrowth(LAST_ANALYTICS);
+      renderTraffic(LAST_ANALYTICS);
+      renderDailyBreakdown(LAST_ANALYTICS.dailyBreakdown||[]);
+    };
+  });
 }
 
 function renderBento(d){
@@ -1473,7 +1602,7 @@ function renderBento(d){
 
 async function loadAnalytics(){
   var d=await apiGet('/admin/analytics');
-  LAST_ANALYTICS=d;
+  document.getElementById('bento-grid').hidden=false;
   renderBento(d);
   renderGeoMap(d.geoCountry);
   renderOnboarding(d.onboarding);
@@ -1488,15 +1617,13 @@ async function loadAnalytics(){
   _renderHBars('channel-bars',d.channels||{},'#6d9dfc');
   _renderHBars('attribution-bars',d.attribution||{},'#8a73f8');
 
+  LAST_ANALYTICS=d;
   // Populate acquisition hero chips
   var chCh=document.getElementById('acq-channel-chip');
   if(chCh){var chTotal=Object.values(d.channels||{}).reduce(function(s,v){return s+v;},0);chCh.textContent=chTotal.toLocaleString()+' total';}
   var srcCh=document.getElementById('acq-source-chip');
   if(srcCh){var srcTotal=Object.values(d.attribution||{}).reduce(function(s,v){return s+v;},0);srcCh.textContent=srcTotal.toLocaleString()+' responses';}
-  // Daily breakdown hero
-  var dsub=document.getElementById('daily-sub');
-  if(dsub&&d.dailyBreakdown&&d.dailyBreakdown.length){var bd=d.dailyBreakdown;var totalS=bd.reduce(function(s,r){return s+(r.signups||0);},0);
-    dsub.innerHTML='<span style="font-size:11px">'+bd.length+' days</span> <span class="chip" style="background:rgba(109,77,252,.2);font-size:10px;margin-left:6px">'+totalS.toLocaleString()+' signups total</span>';}
+
 }
 
 /* ================================================================
@@ -1505,15 +1632,27 @@ async function loadAnalytics(){
 function setupNav(){
   var nav=document.getElementById('admin-nav');if(!nav)return;
   var links=Array.prototype.slice.call(nav.querySelectorAll('a'));
-  links.forEach(function(a){a.addEventListener('click',function(e){var target=document.querySelector(a.getAttribute('href'));if(!target)return;e.preventDefault();window.scrollTo({top:target.getBoundingClientRect().top+window.pageYOffset-70,behavior:'smooth'});history.replaceState(null,'',a.getAttribute('href'));});});
-  var bands=links.map(function(a){return document.querySelector(a.getAttribute('href'));}).filter(Boolean);
-  if(!('IntersectionObserver' in window)||!bands.length)return;
-  var visible={};
-  var io=new IntersectionObserver(function(entries){entries.forEach(function(en){visible[en.target.id]=en.isIntersecting?en.intersectionRatio:0;});
-    var bestId=null,best=-1;bands.forEach(function(b){var v=visible[b.id]||0;if(v>best){best=v;bestId=b.id;}});
-    if(bestId)links.forEach(function(a){a.classList.toggle('active',a.getAttribute('href')==='#'+bestId);});
-  },{rootMargin:'-80px 0px -55% 0px',threshold:[0,.15,.4,.75,1]});
-  bands.forEach(function(b){io.observe(b);});
+  var bands=links.map(function(link){return document.querySelector(link.hash);});
+  var current=-1;
+  function update(){
+    var index=0;
+    bands.forEach(function(band,i){if(band.getBoundingClientRect().top<=90)index=i;});
+    if(window.scrollY+innerHeight>=document.documentElement.scrollHeight-2)index=bands.length-1;
+    if(index===current)return;
+    current=index;
+    links.forEach(function(link,i){
+      link.classList.toggle('active',i===index);
+      if(i===index)link.setAttribute('aria-current','location');
+      else link.removeAttribute('aria-current');
+    });
+    var active=links[index];
+    var left=active.getBoundingClientRect().left-nav.getBoundingClientRect().left;
+    if(left<0||left+active.offsetWidth>nav.clientWidth)nav.scrollLeft+=left-20;
+  }
+  bands.forEach(function(band){band.tabIndex=-1;});
+  window.addEventListener('scroll',update,{passive:true});
+  window.addEventListener('resize',update);
+  update();
 }
 
 /* ================================================================
@@ -1584,12 +1723,10 @@ function renderSentryIncidents(incidents){
 }
 
 async function loadSentry(){
-  try{
-    var data=await apiGet('/admin/sentry');
-    renderSentryOverall(data.report);
-    renderSentryGrid(data.report);
-    renderSentryIncidents(data.incidents);
-  }catch(e){}
+  var data=await apiGet('/admin/sentry');
+  renderSentryOverall(data.report);
+  renderSentryGrid(data.report);
+  renderSentryIncidents(data.incidents);
 }
 
 async function runSentryNow(){
@@ -1611,15 +1748,49 @@ async function refresh(){
   var btn=document.getElementById('refresh-btn');var label=btn?btn.querySelector('.refresh-label'):null;var ico=btn?btn.querySelector('.refresh-ico'):null;var prev=label?label.textContent:null;
   if(btn){btn.disabled=true;btn.classList.add('is-refreshing');}if(label)label.textContent='Refreshing...';if(ico)ico.classList.add('spin');
 
-  var usersAndStatus=Promise.all([apiGet('/admin/users'),apiGet('/status')]).then(function(r){
-    ALL_USERS=r[0].users||[];renderUsers();renderStatus(r[1]);LAST_STATUS=r[1];
-  });
-  await Promise.allSettled([usersAndStatus,loadAnalytics(),loadFeedback(),loadExcludedIps(),renderTestimonials(),loadSentry()]);
-
   var upd=document.getElementById('asof');
-  if(upd)upd.textContent='Updated '+new Date().toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
-  if(btn){btn.disabled=false;btn.classList.remove('is-refreshing');}if(label)label.textContent=prev||'Refresh';if(ico)ico.classList.remove('spin');
-  _refreshing=false;
+  var error=document.getElementById('refresh-error');
+  error.textContent='';
+  upd.textContent='Refreshing…';
+  try{
+    var jobs={
+      users:apiGet('/admin/users').then(function(data){
+        ALL_USERS=data.users||[];
+        filterUsers();
+      }),
+      status:apiGet('/status').then(function(data){renderStatus(data);LAST_STATUS=data;}),
+      analytics:loadAnalytics(),
+      feedback:loadFeedback(),
+      'IP exclusions':loadExcludedIps(),
+      testimonials:renderTestimonials(),
+      Sentry:loadSentry()
+    };
+    var results=await Promise.allSettled(Object.values(jobs));
+    var failed=Object.keys(jobs).filter(function(key,i){return results[i].status==='rejected';});
+    if(failed.includes('users')){
+      document.getElementById('user-summary').textContent='Directory unavailable';
+      document.getElementById('user-dir-count').textContent='Could not refresh users';
+    }else renderUsers();
+    if(failed.includes('status'))document.getElementById('status-readout').textContent='Status unavailable';
+    if(failed.includes('analytics')&&!LAST_ANALYTICS){
+      document.getElementById('bento-grid').hidden=true;
+      document.getElementById('daily-sub').textContent='Analytics unavailable';
+      document.getElementById('daily-tbody').innerHTML='<tr><td colspan="5">Refresh to retry</td></tr>';
+    }
+    if(failed.length){
+      upd.textContent='Refresh incomplete';
+      error.textContent='Could not update '+failed.join(', ')+'. Some data may be out of date. ';
+      var retry=document.createElement('button');
+      retry.className='btn btn-ghost btn-sm';
+      retry.textContent='Retry';
+      retry.onclick=refresh;
+      error.appendChild(retry);
+    }else upd.textContent='Updated '+new Date().toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+  }finally{
+    document.getElementById('bento-grid').setAttribute('aria-busy','false');
+    if(btn){btn.disabled=false;btn.classList.remove('is-refreshing');}if(label)label.textContent=prev||'Refresh';if(ico)ico.classList.remove('spin');
+    _refreshing=false;
+  }
 }
 
 async function init(){
@@ -1636,6 +1807,19 @@ async function init(){
   setupPeriod();
   setupNav();
   initSectionBento();
+  setupTables();
+  var chartWidth=document.getElementById('nw').clientWidth;
+  var resizeTimer;
+  window.addEventListener('resize',function(){
+    clearTimeout(resizeTimer);
+    resizeTimer=setTimeout(function(){
+      var width=document.getElementById('nw').clientWidth;
+      if(!LAST_ANALYTICS||width===chartWidth)return;
+      chartWidth=width;
+      renderUserGrowth(LAST_ANALYTICS);
+      renderTraffic(LAST_ANALYTICS);
+    },150);
+  });
   // Entrance observer for section cards
   var sio=new IntersectionObserver(function(entries){entries.forEach(function(e){if(e.isIntersecting){e.target.classList.add('vis');sio.unobserve(e.target);}});},{threshold:0.08});
   document.querySelectorAll('.section-card').forEach(function(el){sio.observe(el);});

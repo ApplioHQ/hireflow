@@ -151,10 +151,10 @@ ${ld.map(o=>`<script type="application/ld+json">\n${JSON.stringify(o,null,2)}\n<
 <style>
   .tp-wrap { max-width: 1000px; margin: 0 auto; padding: 28px 20px 80px; }
   .tp-crumb { font-size: 12.5px; color: var(--muted); margin-bottom: 18px; }
-  .tp-crumb a { color: var(--muted); } .tp-crumb a:hover { color: var(--accent); }
+  .tp-crumb a { color: var(--muted); } .tp-crumb a:hover { color: var(--accent-text); }
   .tp-hero { display: grid; grid-template-columns: 1.05fr 1fr; gap: 32px; align-items: center; }
   @media (max-width: 800px) { .tp-hero { grid-template-columns: 1fr; } }
-  .tp-cat { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); margin-bottom: 10px; }
+  .tp-cat { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--accent-text); margin-bottom: 10px; }
   .tp-hero h1 { font-size: clamp(28px, 5vw, 40px); font-weight: 800; letter-spacing: -1px; line-height: 1.1; }
   .tp-lede { color: var(--muted); font-size: 16px; line-height: 1.6; margin: 14px 0 22px; }
   .tp-cta { display: flex; gap: 12px; flex-wrap: wrap; }

@@ -298,14 +298,14 @@ ${BLOG_CSS}
 const BLOG_CSS = `<style>
   .blog-wrap { max-width: 720px; margin: 0 auto; padding: 28px 20px 80px; }
   .blog-crumb { font-size: 12.5px; color: var(--muted); margin-bottom: 18px; }
-  .blog-crumb a { color: var(--muted); } .blog-crumb a:hover { color: var(--accent); }
-  .blog-tag { display:inline-block; font-size: 11.5px; font-weight: 700; letter-spacing:.06em; text-transform:uppercase; color: var(--accent); margin-bottom: 12px; }
+  .blog-crumb a { color: var(--muted); } .blog-crumb a:hover { color: var(--accent-text); }
+  .blog-tag { display:inline-block; font-size: 11.5px; font-weight: 700; letter-spacing:.06em; text-transform:uppercase; color: var(--accent-text); margin-bottom: 12px; }
   .blog-wrap h1 { font-size: clamp(28px,5vw,40px); font-weight: 800; letter-spacing:-.7px; line-height:1.14; }
   .blog-dek { font-size: 18px; color: var(--muted); line-height:1.5; margin-top: 12px; }
   .blog-meta { color: var(--muted); font-size: 13px; margin-top: 14px; padding-bottom: 20px; border-bottom: 1px solid var(--border); }
   .blog-body { margin-top: 8px; }
   .blog-body p { color: var(--text); line-height: 1.8; font-size: 16.5px; margin-top: 18px; }
-  .blog-body a { color: var(--accent); } .blog-body a:hover { text-decoration: underline; }
+  .blog-body a { color: var(--accent-text); } .blog-body a:hover { text-decoration: underline; }
   .blog-section { margin-top: 30px; }
   .blog-section h2 { font-size: 23px; font-weight: 800; letter-spacing:-.3px; margin-bottom: 4px; line-height:1.25; }
   .blog-quote { margin: 18px 0 !important; padding: 14px 18px; border-left: 3px solid var(--accent); background: var(--bg-1); border-radius: var(--r-md); font-size: 16px !important; }
@@ -323,11 +323,11 @@ const BLOG_CSS = `<style>
   .bh-head p { color: var(--muted); font-size: 17px; max-width: 580px; margin: 12px auto 0; line-height:1.6; }
   .bh-list a { display:block; padding: 22px 24px; border:1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-1); margin-bottom: 14px; box-shadow: var(--sh-1), var(--hi); transition: transform var(--dur) var(--ease), border-color var(--dur) var(--ease); }
   .bh-list a:hover { transform: translateY(-2px); border-color: var(--accent); }
-  .bh-tag { font-size: 11.5px; font-weight: 700; letter-spacing:.05em; text-transform:uppercase; color: var(--accent); }
+  .bh-tag { font-size: 11.5px; font-weight: 700; letter-spacing:.05em; text-transform:uppercase; color: var(--accent-text); }
   .bh-t { font-size: 20px; font-weight: 800; letter-spacing:-.3px; margin-top: 7px; line-height:1.25; }
   .bh-d { color: var(--muted); font-size: 15px; margin-top: 6px; line-height:1.55; }
   .bh-sub { text-align:center; margin-top: 30px; color: var(--muted); font-size: 14.5px; }
-  .bh-sub a { color: var(--accent); }
+  .bh-sub a { color: var(--accent-text); }
 </style>`;
 
 // ---- write files ----

@@ -25,7 +25,7 @@
   .pw-card h2 { font-size: 17px; font-weight: 800; margin: 0 0 4px; }
   .pw-card .pw-desc { color: var(--muted); font-size: 13.5px; margin: 0 0 18px; }
   .pw-field { margin-bottom: 16px; }
-  .pw-field label { display:block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+  .pw-field label, .pw-field .field-caption { display:block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
   .pw-slug-row { display:flex; align-items:center; border:1px solid var(--border); border-radius: var(--r-md); overflow:hidden; background: var(--bg-0); }
   .pw-slug-row .pw-prefix { padding: 10px 4px 10px 12px; color: var(--muted); font-size: 14px; white-space:nowrap; }
   .pw-slug-row input { flex:1; border:0; background:transparent; padding: 10px 12px 10px 2px; color: var(--text); font-size: 14px; outline:none; }
@@ -95,8 +95,8 @@
     </div>
 
     <div class="pw-field">
-      <label>Show on your site</label>
-      <div class="pw-toggles">
+      <div class="field-caption" id="show-on-your-site-caption">Show on your site</div>
+      <div role="group" aria-labelledby="show-on-your-site-caption" class="pw-toggles">
         <label class="pw-toggle"><input type="checkbox" id="pw-email"> Email address</label>
         <label class="pw-toggle"><input type="checkbox" id="pw-phone"> Phone number</label>
         <label class="pw-toggle"><input type="checkbox" id="pw-linkedin" checked> LinkedIn link</label>
@@ -104,8 +104,8 @@
     </div>
 
     <div class="pw-field">
-      <label>Accent color</label>
-      <div class="pw-themes" id="pw-themes">
+      <div class="field-caption" id="accent-color-caption">Accent color</div>
+      <div role="group" aria-labelledby="accent-color-caption" class="pw-themes" id="pw-themes">
         <div class="pw-theme active" data-theme="indigo" style="background:#6d4dfc;" title="Indigo"></div>
         <div class="pw-theme" data-theme="slate" style="background:#0ea5e9;" title="Blue"></div>
         <div class="pw-theme" data-theme="emerald" style="background:#10b981;" title="Emerald"></div>

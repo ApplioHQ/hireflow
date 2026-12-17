@@ -112,7 +112,7 @@ function makePage(role, city) {
 <style>
   .sw-wrap { max-width: 720px; margin: 0 auto; padding: 28px 20px 80px; }
   .sw-crumb { font-size: 12.5px; color: var(--muted); margin-bottom: 16px; }
-  .sw-crumb a { color: var(--muted); } .sw-crumb a:hover { color: var(--accent); }
+  .sw-crumb a { color: var(--muted); } .sw-crumb a:hover { color: var(--accent-text); }
   .sw-wrap h1 { font-size: clamp(26px,5vw,36px); font-weight: 800; letter-spacing:-.6px; line-height:1.15; }
   .sw-meta { color: var(--muted); font-size: 13px; margin-top: 8px; margin-bottom: 28px; }
   .sw-card { border: 1px solid var(--border); border-radius: 14px; background: var(--bg-1); box-shadow: var(--sh-1); padding: 28px 24px; margin-bottom: 24px; }
@@ -123,7 +123,7 @@ function makePage(role, city) {
   .sw-num { text-align: center; padding: 16px 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-0); }
   .sw-num-label { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
   .sw-num-val { font-size: 28px; font-weight: 800; letter-spacing: -.5px; }
-  .sw-num-val.median { color: var(--accent); }
+  .sw-num-val.median { color: var(--accent-text); }
   .sw-range-bar { height: 8px; border-radius: 999px; background: var(--border); position: relative; margin: 8px 0; }
   .sw-range-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), #818cf8); }
   .sw-range-labels { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 4px; }
@@ -137,7 +137,7 @@ function makePage(role, city) {
   .sw-section ul { padding-left: 20px; } .sw-section li { margin-bottom: 8px; }
   .sw-other-cities { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px,1fr)); gap: 8px; margin-top: 12px; }
   .sw-other-cities a { display: block; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-1); font-size: 13px; font-weight: 600; text-decoration: none; color: var(--text); transition: border-color .15s; }
-  .sw-other-cities a:hover { border-color: var(--accent); color: var(--accent); }
+  .sw-other-cities a:hover { border-color: var(--accent); color: var(--accent-text); }
   .sw-cta { margin-top: 44px; text-align: center; padding: 32px 20px; border: 1px solid var(--border); border-radius: 14px; background: linear-gradient(180deg, rgba(99,102,241,.08), var(--bg-1)); }
   .sw-cta h2 { font-size: 20px; font-weight: 800; } .sw-cta p { color: var(--muted); margin: 8px 0 16px; font-size: 14px; }
 </style>
@@ -308,7 +308,7 @@ function makeHubPage() {
   .sh-card h2 { font-size: 15px; font-weight: 700; margin-bottom: 10px; }
   .sh-card a { display: block; font-size: 13px; color: var(--muted); text-decoration: none; padding: 4px 0; border-bottom: 1px solid var(--border-soft, var(--border)); }
   .sh-card a:last-child { border-bottom: none; }
-  .sh-card a:hover { color: var(--accent); }
+  .sh-card a:hover { color: var(--accent-text); }
   .sh-cta { margin-top: 48px; text-align: center; padding: 32px; border: 1px solid var(--border); border-radius: 14px; background: linear-gradient(180deg, rgba(99,102,241,.08), var(--bg-1)); }
   .sh-cta h2 { font-size: 20px; font-weight: 800; } .sh-cta p { color: var(--muted); margin: 8px 0 16px; }
 </style>
@@ -328,7 +328,7 @@ function makeHubPage() {
 ${ROLES.map(role => `    <div class="sh-card">
       <h2>${esc(role.title)}</h2>
 ${CITIES.slice(0,6).map(c => `      <a href="/salary/${role.slug}/${c.slug}">${esc(c.display)}</a>`).join('\n')}
-      <a href="/salary/${role.slug}" style="font-weight:600;color:var(--accent);">All cities →</a>
+      <a href="/salary/${role.slug}" style="font-weight:600;color:var(--accent-text);">All cities →</a>
     </div>`).join('\n')}
   </div>
   <div class="sh-cta">
@@ -361,7 +361,7 @@ function makeRoleHubPage(role) {
   .sr-sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
   .sr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px,1fr)); gap: 10px; }
   .sr-grid a { display: block; padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-1); font-size: 14px; font-weight: 600; text-decoration: none; color: var(--text); transition: border-color .15s; }
-  .sr-grid a:hover { border-color: var(--accent); color: var(--accent); }
+  .sr-grid a:hover { border-color: var(--accent); color: var(--accent-text); }
 </style>
 </head>
 <body class="app-body-scroll">

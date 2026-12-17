@@ -3,6 +3,7 @@
 <head>
 <meta name="robots" content="noindex, nofollow">
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Alex Carter, All Templates</title>
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -24,6 +25,18 @@
   #counter { font-size: 13px; color: #94a3b8; min-width: 80px; text-align: center; }
   #caption { font-size: 14px; font-weight: 600; color: #e2e8f0; flex: 1; }
   #hint { font-size: 11px; color: #475569; }
+
+  @media (max-width: 960px) {
+    #hint { display: none; }
+    #caption { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #ui button, #counter { flex-shrink: 0; white-space: nowrap; }
+  }
+  @media (max-width: 540px) {
+    #ui { gap: 6px; padding: 10px 6px; justify-content: space-between; }
+    #ui button { padding: 8px; }
+    #counter { min-width: 0; }
+    #caption { display: none; }
+  }
 
   #stage {
     position: fixed; inset: 0;
@@ -50,6 +63,7 @@
 <meta name="apple-mobile-web-app-title" content="Applio">
 </head>
 <body>
+<h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0">Resume template gallery</h1>
 
 <div id="ui">
   <button onclick="go(-1)">← Prev</button>

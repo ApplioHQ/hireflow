@@ -385,7 +385,7 @@ ${ld.map(o => `<script type="application/ld+json">\n${JSON.stringify(o, null, 2)
 <style>
   .gd-wrap { max-width: 760px; margin: 0 auto; padding: 28px 20px 80px; }
   .gd-crumb { font-size: 12.5px; color: var(--muted); margin-bottom: 16px; }
-  .gd-crumb a { color: var(--muted); } .gd-crumb a:hover { color: var(--accent); }
+  .gd-crumb a { color: var(--muted); } .gd-crumb a:hover { color: var(--accent-text); }
   .gd-wrap h1 { font-size: clamp(28px,5vw,38px); font-weight: 800; letter-spacing:-.6px; line-height:1.15; }
   .gd-meta { color: var(--muted); font-size: 13px; margin-top: 10px; }
   .gd-answer { margin: 22px 0 8px; padding: 18px 20px; border:1px solid var(--border); border-left: 3px solid var(--accent); border-radius: var(--r-md); background: var(--bg-1); box-shadow: var(--sh-1); font-size: 16px; line-height: 1.65; }
@@ -393,7 +393,7 @@ ${ld.map(o => `<script type="application/ld+json">\n${JSON.stringify(o, null, 2)
   .gd-section h2 { font-size: 22px; font-weight: 800; letter-spacing:-.3px; margin-bottom: 12px; }
   .gd-section p, .gd-section li { color: var(--text); line-height: 1.75; font-size: 15.5px; }
   .gd-section ul, .gd-section ol { padding-left: 20px; } .gd-section li { margin-bottom: 8px; }
-  .gd-section a { color: var(--accent); } .gd-section a:hover { text-decoration: underline; }
+  .gd-section a { color: var(--accent-text); } .gd-section a:hover { text-decoration: underline; }
   .gd-example { border:1px solid var(--border); border-radius: var(--r-md); background: var(--bg-1); padding:16px 18px; box-shadow: var(--sh-1); font-size:15px; line-height:1.7; color:var(--text); }
   .gd-note { font-size:12.5px; color:var(--muted); margin-top:6px; }
   .gd-chips { display:flex; flex-wrap:wrap; gap:8px; }

@@ -400,6 +400,8 @@
   function renderEmailPref() {
     var t = document.getElementById('win-email-toggle');
     if (t) t.classList.toggle('on', PROFILE.emailWeeklyWin === true);
+    var control = document.getElementById('win-emailpref');
+    if (control) control.setAttribute('aria-checked', String(PROFILE.emailWeeklyWin === true));
   }
   function wireEmailPref() {
     var el = document.getElementById('win-emailpref');

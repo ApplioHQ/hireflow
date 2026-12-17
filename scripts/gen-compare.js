@@ -245,7 +245,7 @@ ${ld.map(o=>`<script type="application/ld+json">\n${JSON.stringify(o,null,2)}\n<
 <style>
   .cmp-wrap { max-width: 820px; margin: 0 auto; padding: 28px 20px 80px; }
   .cmp-crumb { font-size: 12.5px; color: var(--muted); margin-bottom: 16px; }
-  .cmp-crumb a { color: var(--muted); } .cmp-crumb a:hover { color: var(--accent); }
+  .cmp-crumb a { color: var(--muted); } .cmp-crumb a:hover { color: var(--accent-text); }
   .cmp-wrap h1 { font-size: clamp(26px,5vw,36px); font-weight: 800; letter-spacing:-.5px; line-height:1.15; }
   .cmp-meta { color: var(--muted); font-size: 13px; margin-top: 10px; }
   .cmp-answer { margin: 20px 0 8px; padding: 18px 20px; border:1px solid var(--border); border-left: 3px solid var(--accent); border-radius: var(--r-md); background: var(--bg-1); font-size: 16px; line-height: 1.65; }
@@ -256,8 +256,8 @@ ${ld.map(o=>`<script type="application/ld+json">\n${JSON.stringify(o,null,2)}\n<
   table.cmp { width:100%; border-collapse: collapse; font-size: 14px; margin-top: 8px; min-width: 480px; }
   table.cmp th, table.cmp td { text-align:left; padding: 11px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
   table.cmp thead th { font-size: 12px; text-transform: uppercase; letter-spacing:.05em; color: var(--muted); background: var(--bg-2); }
-  table.cmp td.cmp-us { color: var(--accent); font-weight: 650; }
-  table.cmp th.cmp-us { color: var(--accent); }
+  table.cmp td.cmp-us { color: var(--accent-text); font-weight: 650; }
+  table.cmp th.cmp-us { color: var(--accent-text); }
   .cmp-note { font-size: 11.5px; color: var(--muted); margin-top: 10px; line-height:1.5; }
   .cmp-faq { margin-top: 40px; } .cmp-faq h2 { font-size: 22px; font-weight: 800; margin-bottom: 12px; }
   .cmp-faq details { border:1px solid var(--border); border-radius: var(--r-md); background: var(--bg-1); margin-bottom: 10px; }

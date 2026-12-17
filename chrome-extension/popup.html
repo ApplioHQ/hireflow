@@ -3,19 +3,21 @@
 <head>
 <meta name="robots" content="noindex, nofollow">
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Save this job to Applio</title>
 <style>
   :root {
     --bg: #ffffff; --card: #f8f9fc; --text: #1a1d2e; --muted: #6b7189;
-    --accent: #6d4dfc; --accent-d: #5a3ce8; --border: #e6e8f0; --green: #16a34a;
+    --accent: #6d4dfc; --accent-d: #5a3ce8; --border: #e6e8f0; --green: #14783a; --error: #ba2626; --link: #5a3ce8;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #12141f; --card: #1a1d2e; --text: #eef0f8; --muted: #9aa0b8; --border: #2a2e42; }
+    :root { --bg: #12141f; --card: #1a1d2e; --text: #eef0f8; --muted: #9aa0b8; --border: #2a2e42; --green: #4ade80; --error: #ff8585; --link: #b8aaff; }
   }
   * { box-sizing: border-box; }
   body { width: 340px; margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); }
   .head { display: flex; align-items: center; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
   .head img { width: 22px; height: 22px; border-radius: 5px; }
-  .head b { font-size: 15px; }
+  .head h1 { margin: 0; font-size: 15px; }
   .body { padding: 16px; }
   .field { margin-bottom: 12px; }
   .field label { display: block; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); margin-bottom: 4px; }
@@ -25,15 +27,15 @@
   .btn { width: 100%; padding: 10px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
   .btn:hover { background: var(--accent-d); }
   .btn:disabled { opacity: .6; cursor: default; }
-  .btn-ghost { background: transparent; color: var(--accent); border: 1px solid var(--border); margin-top: 8px; }
+  .btn-ghost { background: transparent; color: var(--link); border: 1px solid var(--border); margin-top: 8px; }
   .btn-ghost:hover { background: var(--card); }
   .msg { font-size: 12.5px; margin-top: 10px; min-height: 16px; text-align: center; }
-  .msg.err { color: #ef4444; } .msg.ok { color: var(--green); }
+  .msg.err { color: var(--error); } .msg.ok { color: var(--green); }
   .signin { text-align: center; padding: 24px 16px; }
   .signin p { color: var(--muted); font-size: 13.5px; line-height: 1.5; margin: 0 0 14px; }
   .hidden { display: none; }
   .foot { padding: 10px 16px; border-top: 1px solid var(--border); text-align: center; }
-  .foot a { color: var(--accent); font-size: 12.5px; text-decoration: none; }
+  .foot a { color: var(--link); font-size: 12.5px; text-decoration: none; }
 </style>
 <link rel="manifest" href="/manifest.json">
 <meta name="theme-color" content="#111113">
@@ -45,8 +47,8 @@
 </head>
 <body>
   <div class="head">
-    <img src="icons/icon48.png" alt="Applio">
-    <b>Save to Applio</b>
+    <img width="48" height="48" src="icons/icon48.png" alt="Applio">
+    <h1>Save to Applio</h1>
   </div>
 
   <div id="signin" class="signin hidden">
@@ -56,23 +58,23 @@
 
   <div id="form" class="body hidden">
     <div class="field">
-      <label>Job title</label>
+      <label for="f-title">Job title</label>
       <input id="f-title" placeholder="e.g. Software Engineer">
     </div>
     <div class="row">
       <div class="field">
-        <label>Company</label>
+        <label for="f-company">Company</label>
         <input id="f-company" placeholder="Company">
       </div>
       <div class="field">
-        <label>Status</label>
+        <label for="f-status">Status</label>
         <select id="f-status">
           <option>Saved</option><option>Applied</option><option>Interviewing</option><option>Offer</option><option>Rejected</option>
         </select>
       </div>
     </div>
     <div class="field">
-      <label>Location</label>
+      <label for="f-location">Location</label>
       <input id="f-location" placeholder="Location">
     </div>
     <button class="btn" id="save">Save to my tracker</button>

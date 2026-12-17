@@ -619,7 +619,7 @@ function renderTemplateSection() {
   return `
     <div class="section-card">
       <div class="section-head">
-        <h3>${ICON('doc')} Templates</h3>
+        <h2>${ICON('doc')} Templates</h2>
         <span class="pill">${TEMPLATE_DEFS.length} templates</span>
       </div>
       <p class="muted-text" style="font-size:13px; margin-bottom:18px;">Choose a style, grouped by what you're applying for. Colors and fonts are in Customize.</p>
@@ -1198,23 +1198,23 @@ function renderPersonal() {
   return `
     <div class="section-card">
       <div class="section-head">
-        <h3>${ICON('user')} Personal Info</h3>
+        <h2>${ICON('user')} Personal Info</h2>
         <button class="ai-btn" onclick="aiImprove('summary')">${ICON('sparkle','ico ico-sm')} AI Improve</button>
       </div>
-      <div class="form-field"><label>Full Name</label><input data-bind="personal.fullName" value="${esc(p.fullName)}"></div>
-      <div class="form-field"><label>Email</label><input data-bind="personal.email" value="${esc(p.email)}" type="email"></div>
+      <div class="form-field"><label for="field-personal.fullName">Full Name</label><input id="field-personal.fullName" data-bind="personal.fullName" value="${esc(p.fullName)}"></div>
+      <div class="form-field"><label for="field-personal.email">Email</label><input id="field-personal.email" data-bind="personal.email" value="${esc(p.email)}" type="email"></div>
       <div class="grid-2">
-        <div class="form-field"><label>Phone</label><input data-bind="personal.phone" value="${esc(p.phone)}"></div>
-        <div class="form-field"><label>Location</label><input data-bind="personal.location" value="${esc(p.location)}"></div>
+        <div class="form-field"><label for="field-personal.phone">Phone</label><input id="field-personal.phone" data-bind="personal.phone" value="${esc(p.phone)}"></div>
+        <div class="form-field"><label for="field-personal.location">Location</label><input id="field-personal.location" data-bind="personal.location" value="${esc(p.location)}"></div>
       </div>
       <div class="grid-2">
-        <div class="form-field"><label>LinkedIn URL</label><input data-bind="personal.linkedin" value="${esc(p.linkedin)}"></div>
-        <div class="form-field"><label>GitHub URL</label><input data-bind="personal.github" value="${esc(p.github)}"></div>
+        <div class="form-field"><label for="field-personal.linkedin">LinkedIn URL</label><input id="field-personal.linkedin" data-bind="personal.linkedin" value="${esc(p.linkedin)}"></div>
+        <div class="form-field"><label for="field-personal.github">GitHub URL</label><input id="field-personal.github" data-bind="personal.github" value="${esc(p.github)}"></div>
       </div>
-      <div class="form-field"><label>Personal Website</label><input data-bind="personal.website" value="${esc(p.website)}"></div>
+      <div class="form-field"><label for="field-personal.website">Personal Website</label><input id="field-personal.website" data-bind="personal.website" value="${esc(p.website)}"></div>
       <div class="form-field">
-        <label>Professional Summary</label>
-        <textarea data-bind="personal.summary" rows="4" placeholder="A short summary highlighting your strengths…">${esc(p.summary)}</textarea>
+        <label for="field-personal.summary">Professional Summary</label>
+        <textarea id="field-personal.summary" data-bind="personal.summary" rows="4" placeholder="A short summary highlighting your strengths…">${esc(p.summary)}</textarea>
       </div>
       ${navRow('template','experience')}
     </div>`;
@@ -1317,9 +1317,9 @@ function renderCustomSection(key) {
   return `
     <div class="section-card">
       <div class="section-head">
-        <h3>${ICON('doc')} <input id="custom-title-input" value="${esc(title)}" placeholder="Section title"
+        <h2>${ICON('doc')} <input id="custom-title-input" value="${esc(title)}" placeholder="Section title"
           oninput="renameCustomSection('${key}', this.value)"
-          class="custom-title-input"></h3>
+          class="custom-title-input"></h2>
         <button class="ai-btn" onclick="aiImprove('${key}')">${ICON('sparkle','ico ico-sm')} AI Improve</button>
       </div>
       <p class="muted-text" style="font-size:12.5px;margin:-4px 0 14px;">A section you control, add anything: languages, patents, interests, references, and more.</p>
@@ -1338,7 +1338,7 @@ function renderExperience() {
   return `
     <div class="section-card">
       <div class="section-head">
-        <h3>${ICON('briefcase')} Experience</h3>
+        <h2>${ICON('briefcase')} Experience</h2>
         <button class="ai-btn" onclick="aiImprove('experience')">${ICON('sparkle','ico ico-sm')} AI Improve</button>
       </div>
       ${resume.experience.length === 0 ? `<div class="empty-state">Add your first role to begin.</div>`
@@ -1355,7 +1355,7 @@ function renderExperience() {
 function renderEducation() {
   return `
     <div class="section-card">
-      <div class="section-head"><h3>${ICON('grad')} Education</h3></div>
+      <div class="section-head"><h2>${ICON('grad')} Education</h2></div>
       ${resume.education.length === 0 ? `<div class="empty-state">Add your education.</div>`
         : `<div class="drag-list">${resume.education.map((e,i) => itemCard('education', i, [
             ['School','school',e.school], ['Degree','degree',e.degree],
@@ -1376,7 +1376,7 @@ function renderSkills() {
   return `
     <div class="section-card">
       <div class="section-head">
-        <h3>${ICON('bolt')} Skills</h3>
+        <h2>${ICON('bolt')} Skills</h2>
         <button class="ai-btn" onclick="aiSuggestSkills()">${ICON('sparkle','ico ico-sm')} Suggest from Experience</button>
       </div>
       <div class="tag-input-wrap" id="tag-input-wrap" onclick="_focusSkillInput()">
@@ -1483,7 +1483,7 @@ function sectionList(key, icon, title, list, fields, longField, prev, next) {
   return `
     <div class="section-card">
       <div class="section-head">
-        <h3>${ICON(icon)} ${title}</h3>
+        <h2>${ICON(icon)} ${title}</h2>
       </div>
       ${list.length===0 ? `<div class="empty-state">No ${key} added yet.</div>` :
         `<div class="drag-list">${list.map((it,i)=> itemCard(key, i, fields.map(f=>[f[0],f[1],it[f[1]]]), longField, longField?it[longField]:null)).join('')}</div>`}
@@ -1517,23 +1517,23 @@ function itemCard(key, idx, fields, longField, longValue) {
               <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
           </button>
         </div>
-        <div class="form-field"><label>${firstField[0]}</label><input data-bind="${key}.${idx}.${firstField[1]}" value="${esc(firstField[2]||'')}"></div>
+        <div class="form-field"><label for="field-${key}.${idx}.${firstField[1]}">${firstField[0]}</label><input id="field-${key}.${idx}.${firstField[1]}" data-bind="${key}.${idx}.${firstField[1]}" value="${esc(firstField[2]||'')}"></div>
         ${restFields.length ? `
         <div class="grid-2">
           ${restFields.map(f => `
-            <div class="form-field"><label>${f[0]}</label><input data-bind="${key}.${idx}.${f[1]}" value="${esc(f[2]||'')}"></div>
+            <div class="form-field"><label for="field-${key}.${idx}.${f[1]}">${f[0]}</label><input id="field-${key}.${idx}.${f[1]}" data-bind="${key}.${idx}.${f[1]}" value="${esc(f[2]||'')}"></div>
           `).join('')}
         </div>` : ''}
         ${longField ? `
         <div class="form-field">
-          <label style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
-            <span>${longField === 'description' ? 'Description / Bullets' : _titleCase(longField)}</span>
+          <div class="field-caption" style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+            <label for="field-${key}.${idx}.${longField}">${longField === 'description' ? 'Description / Bullets' : _titleCase(longField)}</label>
             <span style="display:flex;align-items:center;gap:10px;">
               ${longField === 'description' ? '<span id="bm_' + key + '_' + idx + '" style="font-size:11px;"></span>' : ''}
               <button type="button" class="ai-btn ai-btn-sm" onclick="aiImprove('${key}',${idx})" title="Rewrite these bullets with AI">${ICON('sparkle','ico ico-sm')} AI Improve</button>
             </span>
-          </label>
-          <textarea data-bind="${key}.${idx}.${longField}" rows="4"
+          </div>
+          <textarea id="field-${key}.${idx}.${longField}" data-bind="${key}.${idx}.${longField}" rows="4"
             placeholder="• Use bullets to describe achievements…"
             data-bmid="bm_${key}_${idx}"
             oninput="_liveBM(this,'bm_${key}_${idx}')"
@@ -1881,7 +1881,7 @@ function renderQuickFix() {
   return `
     <div class="section-card">
       <div class="section-head">
-        <h3>${ICON('check')} Quick Fixes</h3>
+        <h2>${ICON('check')} Quick Fixes</h2>
         <span class="qf-free-badge">Free for everyone</span>
       </div>
       <p style="color:var(--muted); font-size:13px; margin-bottom:18px;">
@@ -3033,77 +3033,77 @@ function renderCustomize() {
   const c = resume.customize;
   return `
     <div class="section-card">
-      <div class="section-head"><h3>${ICON('settings')} Customize Template</h3></div>
+      <div class="section-head"><h2>${ICON('settings')} Customize Template</h2></div>
       <div style="margin-bottom:18px;">
-        <label style="font-size:13px; color:var(--muted);">Accent color</label>
-        <div class="swatch-grid" style="margin-top:8px;">
+        <div class="field-caption" id="accent-color-caption" style="font-size:13px; color:var(--muted);">Accent color</div>
+        <div role="group" aria-labelledby="accent-color-caption" class="swatch-grid" style="margin-top:8px;">
           ${SWATCHES.map((s,i)=>`<div class="swatch ${(c.accent||'').toLowerCase()===s?'selected':''}" style="background:${s};" role="button" tabindex="0" aria-label="Accent color ${i+1}${(c.accent||'').toLowerCase()===s?', selected':''}" onclick="setCustom('accent','${s}')"></div>`).join('')}
           <label class="swatch swatch-custom" title="Pick any color" style="background:${SWATCHES.includes((c.accent||'').toLowerCase())?'conic-gradient(from 0deg,#ef4444,#eab308,#22c55e,#3b82f6,#a855f7,#ef4444)':c.accent};">
-            <input type="color" value="${/^#[0-9a-fA-F]{6}$/.test(c.accent||'')?c.accent:'#6d4dfc'}" oninput="setCustom('accent', this.value)" style="opacity:0;width:100%;height:100%;cursor:pointer;">
+            <input aria-label="Custom accent color" type="color" value="${/^#[0-9a-fA-F]{6}$/.test(c.accent||'')?c.accent:'#6d4dfc'}" oninput="setCustom('accent', this.value)" style="opacity:0;width:100%;height:100%;cursor:pointer;">
           </label>
         </div>
       </div>
       <div class="pf-grid2" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
         <div class="form-field">
-          <label>Font</label>
-          <select data-bind="customize.font">${FONT_OPTGROUPS.map(([g,list])=>`<optgroup label="${g}">${list.map(f=>`<option ${c.font===f?'selected':''}>${f}</option>`).join('')}</optgroup>`).join('')}</select>
+          <label for="field-customize.font">Font</label>
+          <select id="field-customize.font" data-bind="customize.font">${FONT_OPTGROUPS.map(([g,list])=>`<optgroup label="${g}">${list.map(f=>`<option ${c.font===f?'selected':''}>${f}</option>`).join('')}</optgroup>`).join('')}</select>
         </div>
         <div class="form-field">
-          <label>Text size</label>
-          <select data-bind="customize.textSize">${TEXT_SIZES.map(([v,l])=>`<option value="${v}" ${(c.textSize||'m')===v?'selected':''}>${l}</option>`).join('')}</select>
+          <label for="field-customize.textSize">Text size</label>
+          <select id="field-customize.textSize" data-bind="customize.textSize">${TEXT_SIZES.map(([v,l])=>`<option value="${v}" ${(c.textSize||'m')===v?'selected':''}>${l}</option>`).join('')}</select>
         </div>
       </div>
       <div class="pf-grid2" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
         <div class="form-field">
-          <label>Section spacing</label>
-          <select data-bind="customize.spacing">
+          <label for="field-customize.spacing">Section spacing</label>
+          <select id="field-customize.spacing" data-bind="customize.spacing">
             <option value="compact" ${c.spacing==='compact'?'selected':''}>Compact</option>
             <option value="medium" ${c.spacing==='medium'?'selected':''}>Medium</option>
             <option value="relaxed" ${c.spacing==='relaxed'?'selected':''}>Relaxed</option>
           </select>
         </div>
         <div class="form-field">
-          <label>Line height</label>
-          <select data-bind="customize.lineHeight">${LINE_OPTS.map(([v,l])=>`<option value="${v}" ${(c.lineHeight||'normal')===v?'selected':''}>${l}</option>`).join('')}</select>
+          <label for="field-customize.lineHeight">Line height</label>
+          <select id="field-customize.lineHeight" data-bind="customize.lineHeight">${LINE_OPTS.map(([v,l])=>`<option value="${v}" ${(c.lineHeight||'normal')===v?'selected':''}>${l}</option>`).join('')}</select>
         </div>
       </div>
       <div class="pf-grid2" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
         <div class="form-field">
-          <label>Margins</label>
-          <select data-bind="customize.margins">${MARGIN_OPTS.map(m=>`<option value="${m}" ${(c.margins||'Normal')===m?'selected':''}>${m}</option>`).join('')}</select>
+          <label for="field-customize.margins">Margins</label>
+          <select id="field-customize.margins" data-bind="customize.margins">${MARGIN_OPTS.map(m=>`<option value="${m}" ${(c.margins||'Normal')===m?'selected':''}>${m}</option>`).join('')}</select>
         </div>
         <div class="form-field">
-          <label>Bullet style</label>
-          <select data-bind="customize.bullet">${BULLET_OPTS.map(([v,l])=>`<option value="${v}" ${(c.bullet||'dot')===v?'selected':''}>${l}</option>`).join('')}</select>
+          <label for="field-customize.bullet">Bullet style</label>
+          <select id="field-customize.bullet" data-bind="customize.bullet">${BULLET_OPTS.map(([v,l])=>`<option value="${v}" ${(c.bullet||'dot')===v?'selected':''}>${l}</option>`).join('')}</select>
         </div>
       </div>
       <div class="form-field" style="margin-top:12px;">
-        <label>Paper size</label>
-        <div style="display:flex;gap:8px;margin-top:6px;">
+        <div class="field-caption" id="paper-size-caption">Paper size</div>
+        <div role="group" aria-labelledby="paper-size-caption" style="display:flex;gap:8px;margin-top:6px;">
           <button type="button" onclick="setCustom('paperSize','Letter')" style="flex:1;padding:9px;border-radius:8px;cursor:pointer;font-size:13px;border:1px solid ${(c.paperSize||'Letter')==='Letter'?'transparent':'var(--border)'};background:${(c.paperSize||'Letter')==='Letter'?'var(--accent,#6d4dfc)':'transparent'};color:${(c.paperSize||'Letter')==='Letter'?'#fff':'var(--text)'};font-weight:600;">US Letter <span style="opacity:.7;font-weight:400;font-size:11px;">8.5×11″</span></button>
           <button type="button" onclick="setCustom('paperSize','A4')" style="flex:1;padding:9px;border-radius:8px;cursor:pointer;font-size:13px;border:1px solid ${c.paperSize==='A4'?'transparent':'var(--border)'};background:${c.paperSize==='A4'?'var(--accent,#6d4dfc)':'transparent'};color:${c.paperSize==='A4'?'#fff':'var(--text)'};font-weight:600;">A4 <span style="opacity:.7;font-weight:400;font-size:11px;">210×297mm</span></button>
         </div>
       </div>
       <div class="form-field" style="margin-top:12px;">
-        <label>Heading capitalization</label>
-        <div style="display:flex;gap:8px;margin-top:6px;">
+        <div class="field-caption" id="heading-capitalization-caption">Heading capitalization</div>
+        <div role="group" aria-labelledby="heading-capitalization-caption" style="display:flex;gap:8px;margin-top:6px;">
           <button type="button" onclick="setCustom('headingCase','uppercase')" style="flex:1;padding:9px;border-radius:8px;cursor:pointer;font-size:12px;letter-spacing:.06em;text-transform:uppercase;border:1px solid ${(c.headingCase||'uppercase')==='uppercase'?'transparent':'var(--border)'};background:${(c.headingCase||'uppercase')==='uppercase'?'var(--accent,#6d4dfc)':'transparent'};color:${(c.headingCase||'uppercase')==='uppercase'?'#fff':'var(--text)'};font-weight:600;">Uppercase</button>
           <button type="button" onclick="setCustom('headingCase','normal')" style="flex:1;padding:9px;border-radius:8px;cursor:pointer;font-size:13px;border:1px solid ${c.headingCase==='normal'?'transparent':'var(--border)'};background:${c.headingCase==='normal'?'var(--accent,#6d4dfc)':'transparent'};color:${c.headingCase==='normal'?'#fff':'var(--text)'};font-weight:600;">Normal case</button>
         </div>
       </div>
       <div class="pf-grid2" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px;">
         <div class="form-field">
-          <label>Heading style</label>
-          <select data-bind="customize.headingStyle">${HEADING_STYLE_OPTS.map(([v,l])=>`<option value="${v}" ${(c.headingStyle||'underline')===v?'selected':''}>${l}</option>`).join('')}</select>
+          <label for="field-customize.headingStyle">Heading style</label>
+          <select id="field-customize.headingStyle" data-bind="customize.headingStyle">${HEADING_STYLE_OPTS.map(([v,l])=>`<option value="${v}" ${(c.headingStyle||'underline')===v?'selected':''}>${l}</option>`).join('')}</select>
         </div>
         <div class="form-field">
-          <label>Date format</label>
-          <select data-bind="customize.dateFormat">${DATE_FORMAT_OPTS.map(([v,l])=>`<option value="${v}" ${(c.dateFormat||'short')===v?'selected':''}>${l}</option>`).join('')}</select>
+          <label for="field-customize.dateFormat">Date format</label>
+          <select id="field-customize.dateFormat" data-bind="customize.dateFormat">${DATE_FORMAT_OPTS.map(([v,l])=>`<option value="${v}" ${(c.dateFormat||'short')===v?'selected':''}>${l}</option>`).join('')}</select>
         </div>
       </div>
       <div class="form-field" style="margin-top:12px;">
-        <label>Skills layout</label>
-        <select data-bind="customize.skillsLayout">${SKILLS_LAYOUT_OPTS.map(([v,l])=>`<option value="${v}" ${(c.skillsLayout||'pills')===v?'selected':''}>${l}</option>`).join('')}</select>
+        <label for="field-customize.skillsLayout">Skills layout</label>
+        <select id="field-customize.skillsLayout" data-bind="customize.skillsLayout">${SKILLS_LAYOUT_OPTS.map(([v,l])=>`<option value="${v}" ${(c.skillsLayout||'pills')===v?'selected':''}>${l}</option>`).join('')}</select>
       </div>
       <div style="margin-top:18px;">
         <strong>Resume Sections</strong>
@@ -4934,9 +4934,9 @@ function _trackerDialog(title, company, jd) {
       '<button id="trk-x" style="position:absolute;top:12px;right:14px;background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer;line-height:1;">×</button>' +
       '<h3 style="margin:0 0 4px;">' + ICON('briefcase','ico ico-sm') + ' Save to Job Tracker</h3>' +
       '<p style="font-size:12px;color:var(--muted);margin:0 0 14px;">Added as <b>Applied</b>. Confirm the details, edit anytime in the tracker.</p>' +
-      '<label style="font-size:12px;color:var(--muted);">Job title</label>' +
+      '<label for="trk-title" style="font-size:12px;color:var(--muted);">Job title</label>' +
       '<input id="trk-title" style="' + f + 'margin:4px 0 12px;">' +
-      '<label style="font-size:12px;color:var(--muted);">Company</label>' +
+      '<label for="trk-company" style="font-size:12px;color:var(--muted);">Company</label>' +
       '<input id="trk-company" style="' + f + 'margin:4px 0 4px;">' +
       '<div style="display:flex;gap:8px;margin-top:16px;">' +
         '<button class="btn btn-secondary" id="trk-cancel" style="flex:1;">Cancel</button>' +
@@ -5697,15 +5697,15 @@ function renderLinkedIn() {
       ${_aiHead('sky', 'user', 'LinkedIn Optimizer', 'AI-powered headline and About section, grounded in your resume', 'aiLinkedInGen()', 'Optimize', 'btn-primary')}
       <div class="ai-card-body">
         <div class="form-field">
-          <label>Target role</label>
+          <label for="li-role">Target role</label>
           <input id="li-role" placeholder="e.g. Senior Product Manager" value="${esc((resume.personal && resume.personal.summary || '').split(/[,.\n]/)[0].trim().slice(0, 80))}">
         </div>
         <div class="form-field" style="margin-top:10px;">
-          <label>Current LinkedIn headline <span style="color:var(--muted);font-weight:400;">(optional)</span></label>
+          <label for="li-headline">Current LinkedIn headline <span style="color:var(--muted);font-weight:400;">(optional)</span></label>
           <input id="li-headline" placeholder="Paste your current headline so we can improve it">
         </div>
         <div class="form-field" style="margin-top:10px;">
-          <label>Current LinkedIn About <span style="color:var(--muted);font-weight:400;">(optional)</span></label>
+          <label for="li-about">Current LinkedIn About <span style="color:var(--muted);font-weight:400;">(optional)</span></label>
           <textarea id="li-about" rows="5" placeholder="Paste your current About section, or leave blank and we'll write one from scratch."></textarea>
         </div>
         <div id="li-result" style="margin-top:18px;"></div>
@@ -5765,11 +5765,11 @@ function renderInterview() {
       ${_aiHead('amber', 'chat', 'Interview Prep', 'Practice questions tailored to your resume and target role', 'aiInterviewPrep()', 'Generate Questions', 'btn-primary')}
       <div class="ai-card-body">
         <div class="form-field">
-          <label>Role you're interviewing for</label>
+          <label for="iv-role">Role you're interviewing for</label>
           <input id="iv-role" placeholder="e.g. Backend Engineer at Stripe">
         </div>
         <div class="form-field" style="margin-top:10px;">
-          <label>Job description <span style="color:var(--muted);font-weight:400;">(optional, improves relevance)</span></label>
+          <label for="iv-jd">Job description <span style="color:var(--muted);font-weight:400;">(optional, improves relevance)</span></label>
           <textarea id="iv-jd" rows="5" placeholder="Paste the job description for more targeted questions."></textarea>
         </div>
         <div id="iv-result" style="margin-top:18px;"></div>

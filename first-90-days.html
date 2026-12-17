@@ -67,8 +67,8 @@
   .n90-grid > .n90-phase:nth-child(2) { --pc: #f59e0b; }
   .n90-grid > .n90-phase:nth-child(3) { --pc: #22c55e; }
   .n90-phase.active { border-color: var(--pc); box-shadow: 0 0 0 1px var(--pc), var(--sh-1); }
-  .n90-phase h3 { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 9px; }
-  .n90-grid .n90-phase h3::before { counter-increment: phase; content: counter(phase); width: 25px; height: 25px; border-radius: 50%; background: color-mix(in srgb, var(--pc) 18%, transparent); color: var(--pc); font-size: 13px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .n90-phase h2 { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 9px; }
+  .n90-grid .n90-phase h2::before { counter-increment: phase; content: counter(phase); width: 25px; height: 25px; border-radius: 50%; background: color-mix(in srgb, var(--pc) 18%, transparent); color: var(--pc); font-size: 13px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
   .n90-phase .ph-sub { font-size: 12px; color: var(--muted); margin: 3px 0 4px 34px; }
   .n90-phase .ph-count { font-size: 11px; font-weight: 700; color: var(--pc, var(--accent)); margin: 0 0 12px 34px; letter-spacing: .02em; }
   .n90-tasks { list-style: none; padding: 0; margin: 0 0 10px; }
@@ -87,7 +87,7 @@
   .n90-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
   @media (max-width: 720px) { .n90-cols { grid-template-columns: 1fr; } }
   .n90-card { border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-2); box-shadow: var(--sh-1); padding: 16px; }
-  .n90-card h3 { font-size: 15px; font-weight: 700; margin-bottom: 4px; }
+  .n90-card h2 { font-size: 15px; font-weight: 700; margin-bottom: 4px; }
   .n90-card .c-sub { font-size: 12px; color: var(--muted); margin-bottom: 12px; }
   .n90-people { list-style: none; padding: 0; margin: 0; }
   .n90-q { list-style: none; padding: 0; margin: 0; }
@@ -134,12 +134,12 @@
 
   <div class="n90-cols">
     <div class="n90-card">
-      <h3>People to meet</h3>
+      <h2>People to meet</h2>
       <div class="c-sub">Relationships are the hidden half of onboarding. Check each off once you've connected.</div>
       <ul class="n90-people" id="n90-people"></ul>
     </div>
     <div class="n90-card">
-      <h3>Questions for your manager</h3>
+      <h2>Questions for your manager</h2>
       <div class="c-sub">Bring these to an early 1:1, clarity now prevents months of guessing.</div>
       <ul class="n90-q" id="n90-questions"></ul>
     </div>

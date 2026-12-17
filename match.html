@@ -187,13 +187,13 @@
     <div class="bm-form-grid">
       <div class="bm-form-col">
         <div class="bm-field">
-          <label>Job Description</label>
+          <label for="bm-jd">Job Description</label>
           <textarea id="bm-jd" class="bm-ta" rows="5" placeholder="Paste the full job posting here..."></textarea>
         </div>
       </div>
       <div class="bm-form-col">
-        <label style="display:block; font-size:12px; font-weight:600; color:var(--muted); margin-bottom:6px;">Resumes to compare</label>
-        <div id="bm-candidates"></div>
+        <div class="field-caption" id="resumes-to-compare-caption" style="display:block; font-size:12px; font-weight:600; color:var(--muted); margin-bottom:6px;">Resumes to compare</div>
+        <div role="group" aria-labelledby="resumes-to-compare-caption" id="bm-candidates"></div>
         <div class="bm-cand-actions">
           <button class="btn btn-ghost btn-sm" id="bm-add"></button>
           <button class="btn btn-ghost btn-sm" id="bm-use-saved"></button>

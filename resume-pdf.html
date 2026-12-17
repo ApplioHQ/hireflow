@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=816">
 <meta name="robots" content="noindex, nofollow">
 <title>Resume PDF</title>
 <script src="js/config.js"></script>
@@ -26,13 +27,14 @@
 <link rel="canonical" href="https://appliohq.com/resume-pdf">
 </head>
 <body>
+<h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0">Resume</h1>
 <main id="resume-root"></main>
 <script>
   (function () {
     var payload = window.__APPLIO_RENDER_SOURCE__;
     var root = document.getElementById('resume-root');
     if (!payload || !payload.resume || !root) {
-      document.body.textContent = 'Resume render source unavailable.';
+      document.body.append('Resume render source unavailable.');
       return;
     }
     var resume = payload.resume;

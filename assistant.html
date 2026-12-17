@@ -61,7 +61,7 @@
 
   /* ===== Header ===== */
   .ca-head { display: flex; align-items: center; gap: 11px; margin-bottom: 4px; }
-  .ca-head h2 { font-size: 20px; margin: 0; display: flex; align-items: center; gap: 9px; }
+  .ca-head h1 { font-size: 20px; margin: 0; display: flex; align-items: center; gap: 9px; }
   .ca-live { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; color: #10b981; background: rgba(16,185,129,.12); border: 1px solid rgba(16,185,129,.32); padding: 3px 10px; border-radius: 999px; letter-spacing: .03em; }
   .ca-live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #10b981; animation: caPulseDot 2s infinite; }
   @keyframes caPulseDot { 0% { box-shadow: 0 0 0 0 rgba(16,185,129,.55); } 70% { box-shadow: 0 0 0 6px rgba(16,185,129,0); } 100% { box-shadow: 0 0 0 0 rgba(16,185,129,0); } }
@@ -167,9 +167,9 @@
   @keyframes caSpin { to { transform: rotate(360deg); } }
   @keyframes caPulse { 0%,100% { opacity: .7; transform: scale(1); } 50% { opacity: 1; transform: scale(1.1); } }
   .ca-hero-logo { position: relative; z-index: 2; width: 100%; height: 100%; object-fit: cover; display: block; border-radius: inherit; }
-  .ca-empty h1 { font-size: 32px; font-weight: 800; letter-spacing: -.02em; margin: 0; }
-  .ca-empty h1.ca-title-brand .brand-applio { color: #fff; -webkit-text-fill-color: #fff; }
-  .ca-empty h1.ca-title-brand .brand-ai { background: linear-gradient(135deg, #6d4dfc 0%, #8a73f8 50%, #a78bfa 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+  .ca-empty h2 { font-size: 32px; font-weight: 800; letter-spacing: -.02em; margin: 0; }
+  .ca-empty h2.ca-title-brand .brand-applio { color: #fff; -webkit-text-fill-color: #fff; }
+  .ca-empty h2.ca-title-brand .brand-ai { background: linear-gradient(135deg, #6d4dfc 0%, #8a73f8 50%, #a78bfa 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
   .ca-empty .ca-hero-sub { font-size: 14.5px; margin-top: 10px; }
 
   /* ===== Sleek scrollbars ===== */
@@ -211,7 +211,7 @@
 
 <div class="ca-wrap">
   <div class="ca-head">
-    <h2 id="ca-title"></h2>
+    <h1 id="ca-title"></h1>
     <span class="ca-live" id="ca-live">Online</span>
     <button class="ca-clear" id="ca-clear" onclick="clearChat()" style="display:none;">Clear</button>
   </div>
@@ -270,7 +270,7 @@ document.getElementById('cc-top').innerHTML =
   '<textarea class="cc-field" id="cc-field" rows="1" maxlength="600" placeholder="Ask your career coach anything…" spellcheck="false" oninput="autosize(this);refreshSend()" onkeydown="onKey(event)"></textarea>';
 (function(){ let h=''; for(let i=0;i<28;i++) h+='<span style="animation-delay:'+(i*0.045).toFixed(2)+'s"></span>'; document.getElementById('cc-wave').innerHTML=h; })();
 
-const HERO = '<div class="ca-empty"><div class="ca-hero-orb"><canvas id="hero-orb"></canvas></div><h1 class="ca-title-brand large"><span class="brand-applio">Applio</span><span class="brand-ai"> AI</span></h1><div class="ca-hero-sub">Your personal career coach. It knows your resume. Ask it anything.</div></div>';
+const HERO = '<div class="ca-empty"><div class="ca-hero-orb"><canvas id="hero-orb"></canvas></div><h2 class="ca-title-brand large"><span class="brand-applio">Applio</span><span class="brand-ai"> AI</span></h2><div class="ca-hero-sub">Your personal career coach. It knows your resume. Ask it anything.</div></div>';
 
 // The empty-state hero shows the orb at rest (ambient), not the logo badge.
 let heroOrb = null;

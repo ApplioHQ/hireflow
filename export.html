@@ -58,9 +58,9 @@
 
   <aside class="export-side">
     <div class="section-card">
-      <h3 style="margin-bottom:14px;" id="es-title"></h3>
+      <h1 style="font-size:1.17em;margin-bottom:14px;" id="es-title"></h1>
       <div class="form-field">
-        <label>File Format</label>
+        <div class="field-caption">File Format</div>
         <div class="fmt-seg" id="fmt-seg" role="radiogroup" aria-label="File format">
           <button type="button" class="fmt-opt active" data-fmt="pdf" role="radio" aria-checked="true" onclick="selectFormat('pdf')">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>
@@ -78,14 +78,14 @@
         <div class="fmt-hint" id="fmt-hint">Pixel-perfect and ready to send to recruiters.</div>
       </div>
       <div class="form-field">
-        <label>Page Size</label>
+        <label for="page-size">Page Size</label>
         <select id="page-size" onchange="updatePageSize()">
           <option value="letter">US Letter (8.5×11)</option>
           <option value="a4">A4</option>
         </select>
       </div>
       <div class="form-field">
-        <label>Margins</label>
+        <label for="margins">Margins</label>
         <select id="margins" onchange="render()">
           <option>Normal</option><option>Narrow</option><option>Wide</option>
         </select>

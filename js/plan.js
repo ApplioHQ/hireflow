@@ -398,14 +398,14 @@ function openFeedbackModal(opts = {}) {
       <h3 class="app-dialog-title" style="margin-bottom:6px;">Send Feedback</h3>
       <p style="font-size:13px;color:var(--muted);margin:0 0 16px;">Tell us how Applio is working for you, every bit helps.</p>
 
-      <label style="display:block;font-size:12px;color:var(--muted);margin-bottom:6px;">Overall experience</label>
-      <div style="display:flex;gap:8px;margin-bottom:16px;">
+      <div class="field-caption" id="overall-experience-caption" style="display:block;font-size:12px;color:var(--muted);margin-bottom:6px;">Overall experience</div>
+      <div role="group" aria-labelledby="overall-experience-caption" style="display:flex;gap:8px;margin-bottom:16px;">
         <button type="button" class="fb-rate" data-rating="up"   style="${rateBtn}">👍</button>
         <button type="button" class="fb-rate" data-rating="null" style="${rateBtn}">😐</button>
         <button type="button" class="fb-rate" data-rating="down" style="${rateBtn}">👎</button>
       </div>
 
-      <label style="display:block;font-size:12px;color:var(--muted);margin-bottom:6px;">Topic</label>
+      <label for="fb-category" style="display:block;font-size:12px;color:var(--muted);margin-bottom:6px;">Topic</label>
       <select id="fb-category" style="${f} cursor:pointer; margin-bottom:16px;">
         <option value="general">General feedback</option>
         <option value="bug">Bug / something broke</option>
@@ -414,7 +414,7 @@ function openFeedbackModal(opts = {}) {
         <option value="other">Other</option>
       </select>
 
-      <label style="display:block;font-size:12px;color:var(--muted);margin-bottom:6px;">Your message</label>
+      <label for="fb-message" style="display:block;font-size:12px;color:var(--muted);margin-bottom:6px;">Your message</label>
       <textarea id="fb-message" rows="4" placeholder="What's working, what's missing, or what went wrong…" style="${f} resize:vertical;"></textarea>
 
       <div id="fb-state" style="font-size:13px;min-height:18px;margin:10px 0 0;text-align:center;color:var(--muted);"></div>

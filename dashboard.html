@@ -97,7 +97,7 @@
   .act-desc { color: var(--muted); font-size: 12px; margin-top: 1px; }
 
   .dash-panel { padding: 20px; border-radius: var(--r-md); background: var(--bg-2); border: 1px solid var(--border); }
-  .dash-panel h3 { font-size: 15px; font-weight: 800; margin-bottom: 4px; }
+  .dash-panel h2 { font-size: 15px; font-weight: 800; margin-bottom: 4px; }
   .dash-panel .sub { color: var(--muted); font-size: 12.5px; margin-bottom: 14px; }
 
   .pf-field { margin-bottom: 12px; }
@@ -111,7 +111,7 @@
   .pf-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
   .win-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-  .win-brag { font-size: 12.5px; font-weight: 600; color: var(--accent); white-space: nowrap; }
+  .win-brag { font-size: 12.5px; font-weight: 600; color: var(--accent-text); white-space: nowrap; }
   .win-brag:hover { text-decoration: underline; }
   .win-ritual { margin: 4px 0 14px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-2); }
   .win-ritual.done { border-color: rgba(34,197,94,.4); background: rgba(34,197,94,.06); }
@@ -130,7 +130,7 @@
   .win-item .win-txt { flex: 1; }
   .win-date { color: var(--muted); font-size: 11px; margin-top: 2px; }
   .win-polish { background: none; border: 1px solid var(--border); color: var(--muted); cursor: pointer; font-size: 11px; font-weight: 600; line-height: 1; padding: 4px 9px; border-radius: 999px; flex-shrink: 0; transition: border-color .12s, color .12s; }
-  .win-polish:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  .win-polish:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-text); }
   .win-polish:disabled { opacity: .6; cursor: default; }
   .win-sug { margin-top: 8px; padding: 10px 11px; border: 1px solid var(--accent); border-radius: 8px; background: rgba(109,77,252,.06); }
   .win-sug .ws-text { font-size: 13px; line-height: 1.5; color: var(--text); }
@@ -140,7 +140,7 @@
   .win-del { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 16px; line-height: 1; padding: 0 2px; flex-shrink: 0; }
   .win-del:hover { color: #ef4444; }
   .win-empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
-  .win-emailpref { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding-top: 13px; border-top: 1px solid var(--border); cursor: pointer; user-select: none; }
+  .win-emailpref { background:none; border:0; padding:0; text-align:left; width:100%; font:inherit; display: flex; align-items: center; gap: 10px; margin-top: 14px; padding-top: 13px; border-top: 1px solid var(--border); cursor: pointer; user-select: none; }
   .win-emailpref-txt { font-size: 12.5px; color: var(--text); line-height: 1.35; }
   .win-emailpref-sub { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; }
 </style>
@@ -198,7 +198,7 @@
 
     <aside class="dash-secondary">
     <section class="dash-panel" id="dash-profile">
-      <h3>Career profile</h3>
+      <h2>Career profile</h2>
       <div class="sub">Applio uses this to tailor its coaching to you.</div>
       <div class="pf-field">
         <label for="pf-role">Target role</label>
@@ -237,7 +237,7 @@
     </section>
 
     <section class="dash-panel" id="dash-wins">
-      <div class="win-head"><h3>Win journal</h3><a class="win-brag" href="brag-doc">Build a brag doc →</a></div>
+      <div class="win-head"><h2>Win journal</h2><a class="win-brag" href="brag-doc">Build a brag doc →</a></div>
       <div class="sub">Log accomplishments as they happen, ready to drop into your resume and reviews.</div>
       <div class="win-ritual" id="win-ritual"></div>
       <div class="win-row">
@@ -245,10 +245,10 @@
         <button class="btn btn-primary btn-sm" id="win-add" style="white-space:nowrap;">Log</button>
       </div>
       <ul class="win-list" id="win-list"></ul>
-      <label class="win-emailpref" id="win-emailpref" title="We only email you if you turn this on.">
+      <button type="button" role="switch" aria-checked="false" class="win-emailpref" id="win-emailpref" title="We only email you if you turn this on.">
         <span class="toggle" id="win-email-toggle"></span>
         <span class="win-emailpref-txt">Email me a weekly reminder to log a win<span class="win-emailpref-sub">Off by default · one short email a week · unsubscribe anytime</span></span>
-      </label>
+      </button>
     </section>
     </aside>
   </div>

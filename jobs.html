@@ -76,7 +76,7 @@
 <main style="padding:32px 20px; max-width:1280px; margin:0 auto;">
   <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
     <div>
-      <h2 style="font-size:22px; display:flex; align-items:center; gap:10px;" id="jt-title"></h2>
+      <h1 style="font-size:22px; display:flex; align-items:center; gap:10px;" id="jt-title"></h1>
       <p style="color:var(--muted); font-size:13px;" id="job-count">0 jobs tracked</p>
     </div>
     <button class="btn btn-primary" onclick="toggleForm()" id="add-btn"></button>
@@ -87,21 +87,21 @@
 
   <div id="add-form" style="display:none; margin-bottom:20px;">
     <div class="section-card">
-      <h3 style="margin-bottom:14px;" id="form-title">Add New Job</h3>
+      <h2 style="font-size:1.17em;margin-bottom:14px;" id="form-title">Add New Job</h2>
       <div class="grid-2">
-        <div class="form-field"><label>Job Title</label><input id="j-title"></div>
-        <div class="form-field"><label>Company</label><input id="j-company"></div>
+        <div class="form-field"><label for="j-title">Job Title</label><input id="j-title"></div>
+        <div class="form-field"><label for="j-company">Company</label><input id="j-company"></div>
       </div>
       <div class="grid-2">
-        <div class="form-field"><label>Location</label><input id="j-location"></div>
-        <div class="form-field"><label>Status</label>
+        <div class="form-field"><label for="j-location">Location</label><input id="j-location"></div>
+        <div class="form-field"><label for="j-status">Status</label>
           <select id="j-status">
             <option>Saved</option><option>Applied</option><option>Interviewing</option><option>Offer</option><option>Rejected</option>
           </select>
         </div>
       </div>
-      <div class="form-field"><label>Notes / Link</label><input id="j-notes"></div>
-      <div class="form-field"><label>Job description <span style="color:var(--muted); font-weight:400; font-size:12px;">optional, powers the Skill Gap check &amp; tailoring</span></label>
+      <div class="form-field"><label for="j-notes">Notes / Link</label><input id="j-notes"></div>
+      <div class="form-field"><label for="j-jd">Job description <span style="color:var(--muted); font-weight:400; font-size:12px;">optional, powers the Skill Gap check &amp; tailoring</span></label>
         <textarea id="j-jd" rows="4" placeholder="Paste the posting here…" style="width:100%; box-sizing:border-box; padding:10px 12px; background:var(--bg-2); border:1px solid var(--border); border-radius:8px; color:var(--text); font-size:13px; line-height:1.5; resize:vertical; font-family:inherit;"></textarea></div>
       <div style="display:flex; gap:10px;">
         <button class="btn btn-secondary" onclick="toggleForm()">Cancel</button>
@@ -128,7 +128,7 @@
 
   <div id="empty" class="section-card" style="text-align:center; padding:60px 20px;">
     <div id="empty-icon" style="display:flex; justify-content:center; margin-bottom:12px; color:var(--muted);"></div>
-    <h3>No jobs tracked yet</h3>
+    <h2 style="font-size:1.17em;">No jobs tracked yet</h2>
     <p style="color:var(--muted); font-size:13px; margin:8px 0 16px;">Start tracking your job applications to stay organized.</p>
     <button class="btn btn-primary" onclick="toggleForm()" id="empty-btn"></button>
   </div>
@@ -281,7 +281,7 @@ function render(){
       <div style="display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap;">
         <div style="min-width:0;">
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px;">
-            <h4 style="margin:0;">${esc(j.title)} <span style="color:var(--muted); font-weight:normal;">at</span> ${esc(j.company)}</h4>
+            <h2 style="font-size:1em;margin:0;">${esc(j.title)} <span style="color:var(--muted); font-weight:normal;">at</span> ${esc(j.company)}</h2>
             ${_statusBadge(j.status)}
             <select onchange="updateStatus(${j.id}, this.value)" style="padding:4px 8px; background:var(--bg-2); border:1px solid var(--border); border-radius:6px; color:var(--text); font-size:11px;">
               ${STATUSES.map(s=>`<option ${j.status===s?'selected':''}>${s}</option>`).join('')}
@@ -328,11 +328,11 @@ function _openEmailDialog(subject, body){
   bd.innerHTML =
     '<div class="section-card" style="max-width:560px;width:100%;position:relative;">' +
       '<button id="md-x" style="position:absolute;top:12px;right:14px;background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer;line-height:1;">×</button>' +
-      '<h3 style="margin:0 0 4px;">✉ Follow-up email</h3>' +
+      '<h2 style="font-size:1.17em;margin:0 0 4px;">✉ Follow-up email</h2>' +
       '<p style="font-size:12px;color:var(--muted);margin:0 0 14px;">Fill in the [bracketed] bits, then copy or open in your mail app.</p>' +
-      '<label style="font-size:12px;color:var(--muted);">Subject</label>' +
+      '<label for="md-subj" style="font-size:12px;color:var(--muted);">Subject</label>' +
       '<input id="md-subj" class="jt-mail-field" style="margin:4px 0 12px;">' +
-      '<label style="font-size:12px;color:var(--muted);">Message</label>' +
+      '<label for="md-body" style="font-size:12px;color:var(--muted);">Message</label>' +
       '<textarea id="md-body" rows="11" class="jt-mail-field" style="margin-top:4px;resize:vertical;line-height:1.5;"></textarea>' +
       '<div style="display:flex;gap:8px;margin-top:14px;">' +
         '<button class="btn btn-secondary" id="md-copy" style="flex:1;">Copy</button>' +

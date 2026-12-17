@@ -98,13 +98,13 @@
         var isCustom = customs.indexOf(t) !== -1;
         var checked = !!o.done[t.id];
         return '<li class="n90-task' + (checked ? ' checked' : '') + '">'
-          + '<input type="checkbox" data-tid="' + t.id + '"' + (checked ? ' checked' : '') + '>'
-          + '<label data-tid="' + t.id + '">' + esc(t.label) + '</label>'
+          + '<input type="checkbox" id="n90-t-' + t.id + '" data-tid="' + t.id + '"' + (checked ? ' checked' : '') + '>'
+          + '<label for="n90-t-' + t.id + '">' + esc(t.label) + '</label>'
           + (isCustom ? '<button class="t-del" data-del="' + p.key + ':' + t.id + '" title="Remove">×</button>' : '')
           + '</li>';
       }).join('');
       return '<div class="n90-phase' + (p.key === activeKey ? ' active' : '') + '">'
-        + '<h3>' + p.title + '</h3><div class="ph-sub">' + p.sub + '</div>'
+        + '<h2>' + p.title + '</h2><div class="ph-sub">' + p.sub + '</div>'
         + '<div class="ph-count">' + doneN + ' / ' + all.length + ' done</div>'
         + '<ul class="n90-tasks">' + rows + '</ul>'
         + '<div class="n90-add"><input type="text" placeholder="Add your own…" data-add="' + p.key + '" maxlength="140"><button data-addbtn="' + p.key + '">Add</button></div>'
@@ -180,7 +180,7 @@
   function renderRefs() {
     document.getElementById('n90-people').innerHTML = PEOPLE.map(function (p) {
       var checked = !!ob().people[p.id];
-      return '<li class="n90-task' + (checked ? ' checked' : '') + '"><input type="checkbox" data-pid="' + p.id + '"' + (checked ? ' checked' : '') + '><label data-pid="' + p.id + '">' + esc(p.label) + '</label></li>';
+      return '<li class="n90-task' + (checked ? ' checked' : '') + '"><input type="checkbox" id="n90-p-' + p.id + '" data-pid="' + p.id + '"' + (checked ? ' checked' : '') + '><label for="n90-p-' + p.id + '">' + esc(p.label) + '</label></li>';
     }).join('');
     document.getElementById('n90-people').querySelectorAll('input[data-pid]').forEach(function (cb) {
       cb.addEventListener('change', function () { ob().people[cb.getAttribute('data-pid')] = cb.checked; save(); renderRefs(); });

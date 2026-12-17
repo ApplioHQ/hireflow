@@ -1,8 +1,14 @@
 """Marketing scheduler -- runs content generation on a daily schedule."""
 import json
 import logging
+import os
+from .brain import sync_brain
+from . import media
+from .publish import publish, describe, extract_post, clean_metadata
+from storage import atomic_write, FileLock
+from engine import ChatError
 import threading
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -76,23 +82,6 @@ HARD RULES (violating any of these means the post is rejected):
 
 DELEGATE_DRAFT = "This is a DRAFT for manual posting. Just write the content -- no delegation needed."
 
-DELEGATE_AUTO = """After writing the content, delegate to {coder} to post it.
-DELEGATE: {coder}
-REVIEW: no
-BRIEF:
-## Goal
-Post this exact content to {channel}.
-## How
-1. Save the content to a temp file (e.g. post.md or post.txt)
-2. Run the posting script: python posters/{channel}.py --file post.md (add --title if needed)
-3. The script reads credentials from credentials.json and posts via the API.
-4. Report the result URL back.
-## Content
-(paste the content from above)
-## Constraints
-Post exactly as written. Do not edit or summarize."""
-
-
 class MarketingScheduler(threading.Thread):
     def __init__(self, engine, config):
         super().__init__(daemon=True, name="marketing-scheduler")
@@ -106,54 +95,58 @@ class MarketingScheduler(threading.Thread):
 
         workspace = self._workspace()
         self.history = PostHistory(workspace / "post_history.json")
-        self._ensure_brain(workspace)
         self._ensure_project()
         self._sync_memory()
+        for entry in self.history.all_entries():
+            status = entry["status"]
+            if status in ("drafting", "publishing") and entry.get("pid"):
+                try:
+                    os.kill(entry["pid"], 0)
+                except ProcessLookupError:
+                    if status == "publishing":
+                        self.history.transition(entry["chat_id"], {status}, "unconfirmed",
+                            reason="Interrupted. Check the channel before retrying.")
+                    else:
+                        self.history.transition(entry["chat_id"], {status}, "failed",
+                            reason="Draft interrupted. Regenerate to try again.")
+                except PermissionError:
+                    pass
 
     def has_credentials(self, channel):
         creds_path = Path(__file__).parent / "credentials.json"
         try:
             data = json.loads(creds_path.read_text())
             ch_creds = data.get(channel, {})
-            return bool(ch_creds) and all(v and not v.startswith("your-") for v in ch_creds.values())
+            required = {"linkedin": ["access_token", "person_urn"], "facebook": ["page_token", "page_id"],
+                        "devto": ["api_key"], "substack": ["email", "password", "publication_url"]}.get(channel)
+            return bool(required) and all(isinstance(ch_creds.get(k), str) and ch_creds[k].strip()
+                   and "your-" not in ch_creds[k].lower() and "YOUR_ID" not in ch_creds[k] for k in required)
         except (OSError, ValueError):
             return False
 
     def _workspace(self):
         return self.engine.store.home / "marketing"
 
-    def _ensure_brain(self, workspace):
-        brain_name = self.config.get("brain", "MARKETING_BRAIN.md")
-        brain_path = workspace / brain_name
-        if not brain_path.exists():
-            template = Path(__file__).parent / "brain_template.md"
-            workspace.mkdir(parents=True, exist_ok=True)
-            if template.exists():
-                brain_path.write_text(template.read_text())
-            else:
-                brain_path.write_text("# Marketing Brain\n\nAdd your brand guidelines here.\n")
-        return brain_path
-
     def _sync_memory(self):
-        try:
-            mem_path = self.engine.store.memory_path(MARKETING_PROJECT_ID)
-            mem_path.parent.mkdir(parents=True, exist_ok=True)
-            mem_path.write_text(self.brain())
-        except Exception:
-            pass
+        with self.engine.store.lock:
+            path = self.engine.store.memory_path(MARKETING_PROJECT_ID)
+            previous = path.read_text() if path.exists() else ""
+            brain = self.brain()
+            if previous == brain:
+                return
+            if previous:
+                atomic_write(path.with_suffix(".previous.md"), previous)
+            atomic_write(path, brain)
 
     def brain(self):
         if self._brain_cache is None:
-            brain_name = self.config.get("brain", "MARKETING_BRAIN.md")
-            brain_path = self._workspace() / brain_name
-            try:
-                self._brain_cache = brain_path.read_text()
-            except OSError:
-                self._brain_cache = "(no brain doc found)"
+            path = self._workspace() / self.config.get("brain", "MARKETING_BRAIN.md")
+            self._brain_cache = sync_brain(path)
         return self._brain_cache
 
     def reload_brain(self):
         self._brain_cache = None
+        self._sync_memory()
 
     def _schedules(self):
         sched = self.config.get("schedule", {})
@@ -210,9 +203,15 @@ class MarketingScheduler(threading.Thread):
                 if wait > 300:
                     continue
             if not self.stopped.is_set() and self.enabled:
-                self._execute(task["channel"], task.get("auto_post", False))
+                # Several channels may share a slot. Dispatch all before recalculating tomorrow.
+                for due in self._schedules():
+                    if self.stopped.is_set() or not self.enabled:
+                        break
+                    if (due["hour"], due["minute"]) == (task["hour"], task["minute"]):
+                        self._execute(due["channel"], due["auto_post"])
 
-    def _execute(self, channel, auto_post=False, topic=None, on_chat_created=None):
+    def _execute(self, channel, auto_post=False, topic=None):
+        cid = None
         try:
             self._ensure_project()
             self.reload_brain()
@@ -229,10 +228,7 @@ class MarketingScheduler(threading.Thread):
                             "facebook": (50, 150)}
             word_min, word_max = word_targets.get(channel, (100, 500))
 
-            if auto_post and self.has_credentials(channel):
-                delegate = DELEGATE_AUTO.format(coder=self.coder, channel=channel)
-            else:
-                delegate = DELEGATE_DRAFT
+            delegate = DELEGATE_DRAFT
 
             topic_line = f"TOPIC OVERRIDE: Focus on this topic: {topic}" if topic else ""
 
@@ -241,7 +237,7 @@ class MarketingScheduler(threading.Thread):
             hooks_text = "\n".join(f"- {h}" for h in recent_hooks) if recent_hooks else "(none tracked yet)"
 
             prompt = MARKETING_PROMPT.format(
-                brain=self.brain(), channel=channel, channel_label=label,
+                brain="Use the current brand guide in project memory.", channel=channel, channel_label=label,
                 previous=prev_text, topic_line=topic_line, delegate_instructions=delegate,
                 word_min=word_min, word_max=word_max,
                 today=now.strftime("%B %d, %Y"), day_of_week=now.strftime("%A"),
@@ -250,13 +246,14 @@ class MarketingScheduler(threading.Thread):
             summary = f"{label}: {topic or 'scheduled post'}"
             project = self.engine.store.project(MARKETING_PROJECT_ID)
             cid = self.engine.store.create_chat(project["id"], summary, auto_title=True)
-            self.history.add(channel, cid, summary, status="posted" if auto_post else "drafted")
-            if on_chat_created:
-                on_chat_created(cid)
+            self.history.add(channel, cid, summary, status="drafting", auto=auto_post,
+                             topic=topic or "", pid=os.getpid())
             self.engine.send(project["id"], cid, prompt, agent="hermes_only")
             log.info("Marketing post created: %s -> chat %s", channel, cid)
             return cid
         except Exception:
+            if cid and self.history.get_entry(cid):
+                self.history.transition(cid, {"drafting"}, "failed", reason="Could not start draft")
             log.exception("Marketing scheduler failed for %s", channel)
             return None
 
@@ -276,33 +273,186 @@ class MarketingScheduler(threading.Thread):
                         p["id"] = MARKETING_PROJECT_ID
                         break
                 self.engine.store.save_projects(projects)
-            mem_path = self.engine.store.memory_path(MARKETING_PROJECT_ID)
-            mem_path.parent.mkdir(parents=True, exist_ok=True)
-            mem_path.write_text(self.brain())
 
-    def trigger_now(self, channel, topic=None):
+
+    def trigger_now(self, channel, topic=None, *, draft_only=False):
         auto_post = False
         for task in self._schedules():
             if task["channel"] == channel:
                 auto_post = task.get("auto_post", False)
                 break
-        result = {}
-        ready = threading.Event()
-        def on_created(cid):
-            result["chat_id"] = cid
-            ready.set()
-        threading.Thread(target=self._execute, args=(channel, auto_post, topic, on_created), daemon=True).start()
-        ready.wait(timeout=10)
-        return result.get("chat_id")
+        if channel not in self.config.get("schedule", {}):
+            raise ValueError("Unknown channel")
+        return self._execute(channel, auto_post and self.enabled and not draft_only, topic)
+
+    def complete(self, cid, success):
+        entry = self.history.get_entry(cid)
+        if not entry or entry["status"] != "drafting":
+            return
+        chat = self.engine.store.chat(MARKETING_PROJECT_ID, cid)
+        marked = extract_post(chat, strict=True) if success else ""
+        # An otherwise successful plain answer is reviewable, never eligible for auto-posting.
+        content = marked or (extract_post(chat) if success else "")
+        if not content:
+            self.history.transition(cid, {"drafting"}, "failed",
+                                    reason="Hermes returned no complete draft. Regenerate to try again.")
+            return
+        duplicate = any(old.get("content") == content for old in self.history.all_entries()
+                        if old["status"] not in ("failed", "rejected"))
+        self.history.transition(cid, {"drafting"}, "drafted", content=content, **describe(content))
+        if marked and entry.get("auto") and self.enabled and not duplicate and self.has_credentials(entry["channel"]):
+            self.approve(cid)
+
+    def resolve_post(self, entry):
+        """Resolve legacy chat-backed posts without replaying generation or publication."""
+        status = entry["status"]
+        cid = entry["chat_id"]
+        if entry.get("content") and status != "drafting":
+            return entry
+        if status == "failed" and entry.get("reason") not in (
+                "Incomplete or failed draft", "Interrupted. Check the channel before retrying."):
+            return entry
+        try:
+            chat = self.engine.store.chat(MARKETING_PROJECT_ID, cid)
+        except (ChatError, OSError, ValueError):
+            chat = {}
+        if status in ("drafting", "drafted") and (
+                self.engine.busy(MARKETING_PROJECT_ID, cid) or chat.get("worker_pid")):
+            partial = next((m.get("text", "") for m in reversed(chat.get("messages", []))
+                            if m.get("role") == "agent" and m.get("live")), "")
+            return dict(entry, status="drafting", preview=partial)
+        text = entry.get("content") or extract_post(chat)
+        if text:
+            resolved = dict(entry, content=text, **describe(text))
+            if status in ("drafting", "failed"):
+                resolved.update(status="drafted", reason="Recovered from the saved answer. Review before approving.")
+            return resolved
+        if status in ("drafting", "drafted"):
+            last = next((m for m in reversed(chat.get("messages", []))
+                         if m.get("role") in ("agent", "user")), {})
+            output = last.get("text", "") if last.get("role") == "agent" else ""
+            if "---POST---" in output and "---END---" not in output.rsplit("---POST---", 1)[1]:
+                partial = output.rsplit("---POST---", 1)[1].strip()
+                if partial and "(your content here)" not in partial:
+                    return dict(entry, status="failed", preview=partial,
+                                reason="Incomplete answer. Only the saved portion is shown. Regenerate for review.")
+            return dict(entry, status="failed", reason="No complete answer was saved. Regenerate to try again.")
+        return dict(entry, reason=entry.get("reason") or "No saved text is available for this post.")
+
+    def article(self, entry):
+        post = self.resolve_post(entry)
+        if post.get("content"):
+            post = dict(post, content=clean_metadata(post["content"]))
+        if post["channel"] in media.CHANNELS:
+            post = dict(post, media_host=bool(post["channel"] == "devto" and media.hosting()))
+        return post
+
+    def change_media(self, cid, previous, fmt, theme, focus, subject="auto"):
+        entry = self.history.get_entry(cid)
+        if not entry or entry["channel"] not in media.CHANNELS:
+            raise ValueError("Media is available only for Dev.to and Indie Hackers articles.")
+        post = self.resolve_post(entry)
+        if post["status"] not in ("drafted", "approved") or not post.get("content"):
+            raise ValueError("Open a finished, unpublished article first.")
+        old = entry.get("media")
+        if (old or {}).get("id") != previous:
+            raise ValueError("Media changed. Reopen the article before editing it.")
+        workspace = self._workspace()
+        if fmt == "remove" and not old:
+            raise ValueError("There is no visual to remove.")
+        try:
+            # Bound Chrome/encoder usage without locking the scheduler during a model call.
+            with FileLock(workspace / "media.lock", blocking=False):
+                new = None if fmt == "remove" else media.render(
+                    workspace, self.engine, post["content"], fmt, theme, focus, subject)
+                try:
+                    updated = self.history.transition(cid, {entry["status"]}, "drafted",
+                        expected=entry, content=post["content"], media=new, reason="", approved_at=None,
+                        **describe(post["content"]))
+                except Exception:
+                    if new:
+                        media.asset_path(workspace, new).unlink(missing_ok=True)
+                    raise
+                if old:
+                    media.asset_path(workspace, old).unlink(missing_ok=True)
+                return self.article(updated)
+        except BlockingIOError as exc:
+            raise ValueError("Another visual is rendering. Try again when it finishes.") from exc
+        except OSError as exc:
+            raise ValueError("Could not save the visual. Check your local marketing folder.") from exc
+
+    def attachment(self, cid, asset_id):
+        entry = self.history.get_entry(cid)
+        attached = (entry or {}).get("media")
+        if not attached or entry["channel"] not in media.CHANNELS or attached["id"] != asset_id:
+            raise ValueError("Media unavailable.")
+        return media.asset_path(self._workspace(), attached)
+
+    def reject(self, cid):
+        entry = self.history.get_entry(cid)
+        if not entry or self.resolve_post(entry)["status"] not in ("drafted", "approved"):
+            raise ValueError("This post is unavailable for rejection")
+        self.history.transition(cid, {entry["status"]}, "rejected", expected=entry)
+
+    def approve(self, cid, edited="", *, publish_if_connected=True, media_id=None, upload_media=False):
+        entry = self.history.get_entry(cid)
+        if not entry:
+            raise ValueError("Post not found")
+        if entry["status"] == "posted":
+            return {"ok": True, "posted": True, **entry}
+        resolved = self.resolve_post(entry)
+        if resolved["status"] not in ("drafted", "approved") or not resolved.get("content"):
+            raise ValueError("No finished draft is available for approval")
+        content = edited.strip() or resolved["content"]
+        channel = entry["channel"]
+        attached = entry.get("media")
+        if (attached or {}).get("id") != media_id:
+            raise ValueError("The attachment changed. Reopen this post and review it before approving.")
+        connected = publish_if_connected and self.has_credentials(channel)
+        if attached:
+            if not self.attachment(cid, media_id).is_file():
+                raise ValueError("The attachment is missing. Replace or remove it before approval.")
+            if connected and not (channel == "devto" and upload_media and media.hosting()):
+                raise ValueError("Approve for manual posting or explicitly connect and authorize media upload.")
+        state = "publishing" if connected else "approved"
+        reason = "" if connected else "Approved for manual posting."
+        updated = self.history.transition(cid, {entry["status"]}, state, expected=entry, content=content,
+                                          approved_at=datetime.now(timezone.utc).isoformat(),
+                                          pid=os.getpid(), reason=reason, **describe(content))
+        if connected:
+            attachment = ""
+            if attached:
+                try:
+                    attachment = media.embed(attached, media.upload(self._workspace(), attached))
+                except Exception as exc:
+                    self.history.transition(cid, {"publishing"}, "approved",
+                        reason="Media upload failed. The article was not sent. Check the host before retrying.")
+                    raise ValueError("Media upload failed. Article saved in Approved without publishing.") from exc
+            try:
+                response = publish(channel, content, attachment=attachment) if attachment else publish(channel, content)
+            except Exception:
+                response = {"error": "No confirmation received"}
+            posted = bool(response.get("ok") and (response.get("id") or response.get("url")))
+            reason = "" if posted else response.get("error") or "Posting was not confirmed. Check the channel."
+            updated = self.history.transition(cid, {"publishing"}, "posted" if posted else "unconfirmed",
+                url=response.get("url", "") if posted else "", reason=reason)
+        return {"ok": True, "posted": updated["status"] == "posted", **updated}
 
     def stop(self):
         self.stopped.set()
 
-    def status(self):
+    def status(self, *, dashboard=False):
+        # The chat polling endpoint only needs a recent snapshot. The dashboard
+        # needs every approval, including records older than the last 20 drafts.
+        entries = self.history.all_entries() if dashboard else self.history.recent(limit=20)
+        if dashboard:
+            entries = [self.resolve_post(e) for e in entries]
+        fields = ("channel", "chat_id", "summary", "status", "hook_type", "time", "url", "approved_at")
         return {
             "enabled": self.enabled,
             "timezone": str(self.tz),
-            "next_tasks": self.next_tasks(),
-            "recent_posts": self.history.recent(limit=10),
+            "next_tasks": self.next_tasks(limit=None),
+            "recent_posts": [dict({k: row[k] for k in fields if k in row},
+                                  media_format=(row.get("media") or {}).get("format")) for row in entries],
             "channels": list(self.config.get("schedule", {}).keys()),
         }

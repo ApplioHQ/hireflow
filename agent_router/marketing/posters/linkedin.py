@@ -41,13 +41,13 @@ def post(text):
     req = Request(API, data=payload, method="POST")
     req.add_header("Content-Type", "application/json")
     req.add_header("Authorization", f"Bearer {token}")
-    req.add_header("LinkedIn-Version", "202401")
+    req.add_header("LinkedIn-Version", "202612")
     req.add_header("X-Restli-Protocol-Version", "2.0.0")
 
     try:
-        with urlopen(req, context=_CTX) as resp:
+        with urlopen(req, context=_CTX, timeout=30) as resp:
             loc = resp.headers.get("x-restli-id", "")
-            return {"ok": True, "id": loc, "url": f"https://www.linkedin.com/feed/update/{loc}/"}
+            return {"ok": bool(loc), "id": loc, "url": f"https://www.linkedin.com/feed/update/{loc}/"}
     except HTTPError as e:
         body = e.read().decode()
         return {"ok": False, "error": f"HTTP {e.code}: {body[:300]}"}

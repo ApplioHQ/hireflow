@@ -776,7 +776,8 @@ function showPost(post) {
   const draft = status === "drafted" && Boolean(content);
   const editable = draft || (status === "approved" && Boolean(content));
   const obsolete = !marketingStatus.channels?.includes(post.channel);
-  const text = content || preview.split("---POST---").at(-1).split("---END---")[0].replace(/\[[\d,]+\s*tokens?\]/gi, "").replace(/^HTTP\s+\d{3}:.*$/gm, "").replace(/^\s*\{[^}]*"(status|code|error|message)"[^}]*\}\s*$/gm, "").replace(/^appliohq\.com\s*$/gm, "").trim();
+  const raw = content || preview.split("---POST---").at(-1).split("---END---")[0];
+  const text = raw.replace(/\[[\d,]+\s*tokens?\]/gi, "").replace(/^HTTP\s+\d{3}:.*$/gm, "").replace(/^\s*\{[^}]*"(status|code|error|message)"[^}]*\}\s*$/gm, "").replace(/^appliohq\.com\s*$/gm, "").trim();
   $(".mkt-viewer-title").textContent = mktStates[status] || status;
   $("#mkt-copy-post").hidden = !content && !(status === "failed" && text);
   $("#mkt-edit-post").hidden = !editable;

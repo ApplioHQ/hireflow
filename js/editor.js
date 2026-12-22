@@ -6384,6 +6384,21 @@ async function _hydrateFromCloud() {
   // Returning users with a real resume get their instant score on load, unless we just
   // deep-linked them into the tailor flow (don't stack a score modal over that).
   if (!_deepLinked) setTimeout(_maybeAutoScore, 1200);
+
+  // Flush the active resume to localStorage before navigating to /export so the
+  // export page never reads a stale or cloud-overwritten hf_resume.
+  if (!IS_ANON) {
+    document.addEventListener('click', e => {
+      if (!e.target.closest) return;
+      const el = e.target.closest('a[href="export"], #btn-export, #rp-export');
+      if (!el) return;
+      try {
+        resume.updatedAt = Date.now();
+        localStorage.setItem('hf_resume', JSON.stringify(resume));
+        _syncActiveToList();
+      } catch (_) {}
+    });
+  }
 })();
 
 // ---- Keyboard shortcuts for editor ----

@@ -2829,10 +2829,22 @@ async function runSentryChecks(env) {
         newFailures.push(c);
         await env.HIREFLOW_KV.put(dedupKey, "1", { expirationTtl: 900 });
       }
-      await env.HIREFLOW_KV.put(`sentry:incident:${t0}:${c.name}`, JSON.stringify({
-        service: c.name, status: c.status, message: c.message,
-        detectedAt: t0, resolvedAt: null,
-      }), { expirationTtl: 2592000 });
+      // Only create one incident per service while it is still failing. Reuse
+      // the existing open incident instead of stamping a new KV key every check.
+      const incKeys = await env.HIREFLOW_KV.list({ prefix: "sentry:incident:", limit: 50 });
+      let hasOpen = false;
+      for (const ik of incKeys.keys) {
+        try {
+          const inc = JSON.parse(await env.HIREFLOW_KV.get(ik.name) || "null");
+          if (inc && inc.service === c.name && !inc.resolvedAt) { hasOpen = true; break; }
+        } catch {}
+      }
+      if (!hasOpen) {
+        await env.HIREFLOW_KV.put(`sentry:incident:${t0}:${c.name}`, JSON.stringify({
+          service: c.name, status: c.status, message: c.message,
+          detectedAt: t0, resolvedAt: null,
+        }), { expirationTtl: 2592000 });
+      }
     }
   }
 

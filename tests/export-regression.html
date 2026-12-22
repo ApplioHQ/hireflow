@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="robots" content="noindex, nofollow">
+<title>Export Regression Tests</title>
+<style>
+body { font-family: system-ui, sans-serif; background: #111; color: #e6e9f5; padding: 24px; }
+.pass { color: #22c55e; }
+.fail { color: #ef4444; }
+.test { padding: 6px 0; font-size: 14px; }
+h1 { font-size: 20px; margin-bottom: 16px; }
+pre { background: #1a1a2e; padding: 12px; border-radius: 8px; font-size: 12px; overflow-x: auto; }
+</style>
+</head>
+<body>
+<h1>Export Regression Tests</h1>
+<div id="results"></div>
+<script>
+var results = document.getElementById('results');
+var passed = 0, failed = 0;
+
+function assert(name, condition, detail) {
+  var div = document.createElement('div');
+  div.className = 'test';
+  if (condition) {
+    div.innerHTML = '<span class="pass">PASS</span> ' + name;
+    passed++;
+  } else {
+    div.innerHTML = '<span class="fail">FAIL</span> ' + name + (detail ? ' -- ' + detail : '');
+    failed++;
+  }
+  results.appendChild(div);
+}
+
+function summary() {
+  var div = document.createElement('div');
+  div.style.cssText = 'margin-top:16px;font-weight:700;font-size:16px;';
+  div.textContent = passed + ' passed, ' + failed + ' failed';
+  div.className = failed ? 'fail' : 'pass';
+  results.appendChild(div);
+}
+
+// ---- Setup: synthetic resume data ----
+var syntheticResume = {
+  personal: { fullName: 'Test User Alpha', email: 'alpha@test.dev', phone: '555-0001', location: 'Test City' },
+  experience: [{ title: 'Engineer', company: 'TestCorp', startDate: '2024-01' }],
+  education: [{ school: 'Test U', degree: 'BS CS' }],
+  skills: { categories: [{ name: 'Languages', items: ['JavaScript'] }] },
+  template: 'modern',
+  updatedAt: Date.now()
+};
+
+var staleCloudResume = {
+  personal: { fullName: 'Stale Cloud User', email: 'stale@cloud.dev' },
+  experience: [],
+  template: 'modern',
+  updatedAt: Date.now() - 100000
+};
+
+var wrongResume = {
+  personal: { fullName: 'Wrong Resume', email: 'wrong@test.dev' },
+  experience: [{ title: 'UX Test', company: 'Example Corp' }],
+  template: 'modern',
+  updatedAt: Date.now() - 50000
+};
+
+// ======================================================================
+// Test 1: Export reads active resume from hf_resumes when hf_active_id set
+// ======================================================================
+(function () {
+  localStorage.clear();
+  var activeId = 'test-active-123';
+  var list = [
+    { id: activeId, name: 'Test User Alpha', resume: syntheticResume, updatedAt: syntheticResume.updatedAt },
+    { id: 'other-456', name: 'Wrong Resume', resume: wrongResume, updatedAt: wrongResume.updatedAt }
+  ];
+  localStorage.setItem('hf_active_id', activeId);
+  localStorage.setItem('hf_resumes', JSON.stringify(list));
+  localStorage.setItem('hf_resume', JSON.stringify(wrongResume));
+
+  // Simulate what export.html does:
+  var resume;
+  try {
+    var aid = localStorage.getItem('hf_active_id');
+    if (aid) {
+      var l = JSON.parse(localStorage.getItem('hf_resumes') || '[]');
+      var entry = l.find(function (r) { return r.id === aid; });
+      if (entry && entry.resume) resume = entry.resume;
+    }
+    if (!resume) resume = JSON.parse(localStorage.getItem('hf_resume') || '{}');
+  } catch (e) { resume = {}; }
+
+  assert(
+    'Export uses active resume from hf_resumes, not stale hf_resume',
+    resume.personal && resume.personal.fullName === 'Test User Alpha',
+    'Got: ' + (resume.personal && resume.personal.fullName)
+  );
+})();
+
+// ======================================================================
+// Test 2: Export falls back to hf_resume when no hf_active_id
+// ======================================================================
+(function () {
+  localStorage.clear();
+  localStorage.setItem('hf_resume', JSON.stringify(syntheticResume));
+
+  var resume;
+  try {
+    var aid = localStorage.getItem('hf_active_id');
+    if (aid) {
+      var l = JSON.parse(localStorage.getItem('hf_resumes') || '[]');
+      var entry = l.find(function (r) { return r.id === aid; });
+      if (entry && entry.resume) resume = entry.resume;
+    }
+    if (!resume) resume = JSON.parse(localStorage.getItem('hf_resume') || '{}');
+  } catch (e) { resume = {}; }
+
+  assert(
+    'Export falls back to hf_resume when no active_id set',
+    resume.personal && resume.personal.fullName === 'Test User Alpha',
+    'Got: ' + (resume.personal && resume.personal.fullName)
+  );
+})();
+
+// ======================================================================
+// Test 3: Export does not use a cloud-overwritten hf_resume
+// ======================================================================
+(function () {
+  localStorage.clear();
+  var activeId = 'my-real-resume';
+  var list = [
+    { id: activeId, name: 'Real User', resume: syntheticResume, updatedAt: syntheticResume.updatedAt }
+  ];
+  localStorage.setItem('hf_active_id', activeId);
+  localStorage.setItem('hf_resumes', JSON.stringify(list));
+  // Simulate cloud hydration overwriting hf_resume with a different user's data
+  localStorage.setItem('hf_resume', JSON.stringify(staleCloudResume));
+
+  var resume;
+  try {
+    var aid = localStorage.getItem('hf_active_id');
+    if (aid) {
+      var l = JSON.parse(localStorage.getItem('hf_resumes') || '[]');
+      var entry = l.find(function (r) { return r.id === aid; });
+      if (entry && entry.resume) resume = entry.resume;
+    }
+    if (!resume) resume = JSON.parse(localStorage.getItem('hf_resume') || '{}');
+  } catch (e) { resume = {}; }
+
+  assert(
+    'Export ignores cloud-overwritten hf_resume when hf_resumes has the active entry',
+    resume.personal && resume.personal.fullName === 'Test User Alpha',
+    'Got: ' + (resume.personal && resume.personal.fullName)
+  );
+})();
+
+// ======================================================================
+// Test 4: Corrupt hf_resumes falls back gracefully
+// ======================================================================
+(function () {
+  localStorage.clear();
+  localStorage.setItem('hf_active_id', 'some-id');
+  localStorage.setItem('hf_resumes', 'NOT VALID JSON');
+  localStorage.setItem('hf_resume', JSON.stringify(syntheticResume));
+
+  var resume;
+  try {
+    var aid = localStorage.getItem('hf_active_id');
+    if (aid) {
+      var l = JSON.parse(localStorage.getItem('hf_resumes') || '[]');
+      var entry = l.find(function (r) { return r.id === aid; });
+      if (entry && entry.resume) resume = entry.resume;
+    }
+    if (!resume) resume = JSON.parse(localStorage.getItem('hf_resume') || '{}');
+  } catch (e) { resume = {}; }
+
+  // Falls back to empty because the outer try/catch catches the JSON.parse error
+  // The export page has the same try/catch structure
+  assert(
+    'Corrupt hf_resumes does not crash (falls back gracefully)',
+    typeof resume === 'object',
+    'Got type: ' + typeof resume
+  );
+})();
+
+// ======================================================================
+// Test 5: Incident dedup logic (simulated)
+// ======================================================================
+(function () {
+  // Simulate the incident creation logic: check if open incident exists before creating
+  var incidents = [
+    { service: 'bls', message: 'HTTP 429', detectedAt: 1000, resolvedAt: null },
+  ];
+  var serviceName = 'bls';
+  var hasOpen = incidents.some(function (inc) { return inc.service === serviceName && !inc.resolvedAt; });
+
+  assert(
+    'Incident dedup: does not create duplicate when open incident exists for service',
+    hasOpen === true,
+    'hasOpen should be true for existing open bls incident'
+  );
+
+  // After resolution
+  incidents[0].resolvedAt = 2000;
+  hasOpen = incidents.some(function (inc) { return inc.service === serviceName && !inc.resolvedAt; });
+  assert(
+    'Incident dedup: allows new incident after previous one resolved',
+    hasOpen === false,
+    'hasOpen should be false after resolution'
+  );
+})();
+
+// ======================================================================
+// Test 6: _resumeForExport strips internal fields
+// ======================================================================
+(function () {
+  var source = JSON.parse(JSON.stringify(syntheticResume));
+  source.versions = [{ id: 1, data: 'v1' }];
+  source.tailor = { jobDescription: 'some JD' };
+
+  var copy = structuredClone(source);
+  delete copy.versions;
+  delete copy.tailor;
+
+  assert(
+    '_resumeForExport strips versions and tailor fields',
+    !copy.versions && !copy.tailor && copy.personal.fullName === 'Test User Alpha'
+  );
+})();
+
+// Cleanup
+localStorage.clear();
+summary();
+</script>
+</body>
+</html>

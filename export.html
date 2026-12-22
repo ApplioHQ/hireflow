@@ -129,8 +129,18 @@ function _trackExport(name) {
   }).catch(() => {});
 }
 const resume = (function () {
-  try { return JSON.parse(localStorage.getItem('hf_resume') || '{}'); }
-  catch { return {}; }  // corrupt storage must not white-screen the export page
+  try {
+    // If the multi-resume list exists, prefer the entry matching the active ID
+    // over hf_resume, which cloud hydration or another tab may have overwritten.
+    var activeId = localStorage.getItem('hf_active_id');
+    if (activeId) {
+      var list = JSON.parse(localStorage.getItem('hf_resumes') || '[]');
+      var entry = list.find(function (r) { return r.id === activeId; });
+      if (entry && entry.resume) return entry.resume;
+    }
+    return JSON.parse(localStorage.getItem('hf_resume') || '{}');
+  }
+  catch { return {}; }
 })();
 
 function _resumeForExport(source) {
@@ -438,13 +448,16 @@ async function tryExport(fmt) {
   if (fmt === 'pdf') {
     try {
       const rendered = await downloadAuthoritativePdf();
-      if (!rendered) printFrame();
+      if (!rendered) {
+        if (typeof toast === 'function') toast('Saving via your browser. Choose "Save as PDF" as the destination.', { type: 'info', duration: 5000 });
+        printFrame();
+      }
       _trackExport('download_pdf');
     } catch (e) {
       if (e && e.code === 'resume_too_large') {
+        if (typeof toast === 'function') toast('Resume is large. Choose "Save as PDF" in the print dialog to save it.', { type: 'info', duration: 5000 });
         printFrame();
         _trackExport('export_print');
-        if (typeof toast === 'function') toast('Your resume is ready to save through your browser print dialog.', { type: 'info' });
       } else {
         if (typeof toast === 'function') toast(e.message || 'PDF export failed. Please try again.', { type: 'error' });
         return;
@@ -759,7 +772,7 @@ function showInterviewWinPrompt() {
 // File-format selection: pick a format up top, the big button downloads it.
 let SELECTED_FORMAT = 'pdf';
 const FMT_INFO = {
-  pdf:  { label: 'Download PDF',  hint: 'Pixel-perfect and ready to send to recruiters.' },
+  pdf:  { label: 'Download PDF',  hint: 'Pixel-perfect PDF, ready to send to recruiters. If a print dialog opens, choose "Save as PDF".' },
   html: { label: 'Download HTML', hint: 'An editable web page you can open in any browser.' },
   txt:  { label: 'Download TXT',  hint: 'Plain text, ideal for pasting into ATS application forms.' },
 };

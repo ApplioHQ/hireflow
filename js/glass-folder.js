@@ -525,12 +525,19 @@
           var head = el('span', 'gf-sheet-head');
           var nameSpan = el('span', 'gf-sheet-name');
           nameSpan.textContent = file.name;
+          nameSpan.setAttribute('title', file.name);
           head.appendChild(nameSpan);
           if (file.meta) {
             var fmeta = el('span', 'gf-sheet-meta');
             fmeta.textContent = file.meta;
             head.appendChild(fmeta);
           }
+          var openBtn = document.createElement('span');
+          openBtn.className = 'gf-open-btn';
+          openBtn.textContent = 'Open';
+          openBtn.setAttribute('role', 'button');
+          openBtn.setAttribute('tabindex', '0');
+          head.appendChild(openBtn);
           sheetEl.appendChild(head);
 
           sheetEl.addEventListener('click', function () {

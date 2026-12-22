@@ -532,7 +532,9 @@ function _renderHealthPanel() {
       <div class="rh-track"><div class="rh-fill ${scoreClass}" style="width:${h.score}%;"></div></div>
       <div class="rh-sub"><span class="${scoreClass}" style="font-weight:700;">${label}</span> · ${h.passed}/${h.total} checks passing</div>
       ${allGood
-        ? `<div class="rh-clean">${ICON('check','ico ico-sm')} Looks strong, every check is passing.</div>`
+        ? (h.score >= 80
+          ? `<div class="rh-clean">${ICON('check','ico ico-sm')} Looks strong, all ${h.total} checks passing.</div>`
+          : `<div class="rh-clean" style="color:var(--muted);">${ICON('check','ico ico-sm')} All ${h.total} checks passing. Score reflects content depth, bullet quality, and ATS fit.</div>`)
         : `<ul class="rh-issues">${top}</ul>
            <button class="rh-all" onclick="goSection('quickfix')">See all ${h.issues.length} issue${h.issues.length === 1 ? '' : 's'} &rarr;</button>`}
     </div>`;
@@ -2179,8 +2181,11 @@ function _aiToolLoading(label) {
 }
 
 function renderTailor() {
-  const wc = _jdWordCount(resume.tailor.jobDescription);
+  const jd = resume.tailor.jobDescription || (_atsLastJD || '');
+  if (!resume.tailor.jobDescription && _atsLastJD) resume.tailor.jobDescription = _atsLastJD;
+  const wc = _jdWordCount(jd);
   const hasResult = resume.tailor.result || resume.tailor.tailoredSummary;
+  const fromATS = _atsLastJD && jd === _atsLastJD;
   return `
     <div class="section-card ai-card ai-card-indigo">
       ${_aiHead('indigo', 'target', 'Tailor to a Job', 'Rewrites your bullets and summary to match a posting &middot; ~30s', 'aiTailor()', 'Tailor', 'btn-primary')}
@@ -2190,14 +2195,14 @@ function renderTailor() {
             <div class="ats-console tailor-console">
               <div class="ats-console-head">
                 <span class="ats-console-dots"><i></i><i></i><i></i></span>
-                <span class="ats-console-title">Paste the job description</span>
+                <span class="ats-console-title">Paste the job description${fromATS ? ' <span class="jd-shared-badge">Shared from ATS Check</span>' : ''}</span>
                 <button type="button" class="tailor-paste-btn" onclick="_tailorPaste()">${ICON('doc','ico ico-sm')} Paste</button>
                 <span id="tailor-wc" class="ats-wc">${wc}</span>
               </div>
               <textarea data-bind="tailor.jobDescription" rows="9"
                 placeholder="Paste the full job description here: title, responsibilities, and requirements. The more detail, the better the tailoring."
                 oninput="document.getElementById('tailor-wc').textContent=_jdWordCount(this.value);_renderJDRedFlags(this.value,'tailor-redflags')"
-              >${esc(resume.tailor.jobDescription)}</textarea>
+              >${esc(jd)}</textarea>
             </div>
             <div id="tailor-redflags" style="margin-top:14px;"></div>
           </div>
@@ -2235,20 +2240,24 @@ async function _tailorPaste() {
 }
 
 function renderATS() {
+  const sharedJD = (resume.tailor && resume.tailor.jobDescription || '').trim();
+  const prefill = sharedJD || '';
   return `
     <div class="section-card ai-card ai-card-emerald">
       ${_aiHead('emerald', 'check', 'ATS Check', 'Scan for parse errors and missing keywords before a recruiter does', 'aiATS()', 'Run scan', 'btn-success')}
       <div class="ai-card-body">
         <div class="ats-single">
-          <textarea id="ats-jd" class="ats-ta" rows="6"
+          <label for="ats-jd" style="font-size:13px;font-weight:600;color:var(--fg);display:flex;align-items:center;gap:6px;margin-bottom:6px;">Job Description <span style="color:var(--danger,#ef4444);font-size:11px;">Required</span>${sharedJD ? ' <span class="jd-shared-badge">Shared from Tailor</span>' : ''}</label>
+          <textarea id="ats-jd" class="ats-ta" rows="6" required
             placeholder="Paste the full job description here: title, responsibilities, and requirements."
-            oninput="document.getElementById('ats-wc').textContent=_jdWordCount(this.value);_runJDRedFlags(this.value)"></textarea>
+            oninput="document.getElementById('ats-wc').textContent=_jdWordCount(this.value);_runJDRedFlags(this.value);this.classList.remove('invalid')">${esc(prefill)}</textarea>
           <div class="ats-ta-bar">
             <button type="button" class="ats-paste-btn" onclick="_atsPaste()">${ICON('doc','ico ico-sm')} Paste from clipboard</button>
-            <span id="ats-wc" class="ats-wc"></span>
+            <span id="ats-wc" class="ats-wc">${prefill ? _jdWordCount(prefill) : ''}</span>
+            <span class="ats-required-hint">A job description is required to run the ATS scan.</span>
           </div>
           <div id="jd-redflags-result"></div>
-          <div id="ats-result">${_atsEmptyState()}</div>
+          <div id="ats-result">${_atsLastResult || _atsEmptyState()}</div>
         </div>
         ${navRow('tailor','analysis')}
       </div>
@@ -3692,7 +3701,13 @@ function _fitScale() {
 }
 function _fitFullPreview(mode) {
   if (mode) _fullFitMode = mode;
+  const curPage = _fpCurrentPage();
+  const before = _fullZoom;
   _fullFit = true; _fullZoom = _fitScale(); _applyFullZoom();
+  const scroll = document.getElementById('full-scroll');
+  if (scroll && curPage >= 1) {
+    scroll.scrollTop = Math.round((curPage - 1) * _fpStep());
+  }
   _syncFitButtons();
 }
 function setFullZoom(delta, anchor) {
@@ -4987,26 +5002,45 @@ function _runJDRedFlags(text) {
   host.innerHTML = html;
 }
 
+let _atsLastResult = '';
+let _atsLastJD = '';
+
 async function aiATS() {
-  const jd = (document.getElementById('ats-jd').value || '').trim();
+  const ta = document.getElementById('ats-jd');
+  const jd = (ta ? ta.value : '').trim();
   if (jd.length < 30) {
-    toast('Paste a job description first, so we have something to score against.', { type: 'warn' });
-    const ta = document.getElementById('ats-jd'); if (ta) ta.focus();
+    if (ta) { ta.classList.add('invalid'); ta.focus(); }
     return;
+  }
+  _atsLastJD = jd;
+  if (resume.tailor) {
+    resume.tailor.jobDescription = jd;
   }
   const host = document.getElementById('ats-result');
   const prev = host ? host.innerHTML : null;
-  if (host) host.innerHTML = _aiToolLoading('Scanning your resume against the posting…');
+  if (host) {
+    host.innerHTML = _aiToolLoading('Scanning your resume against the posting…');
+    host.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
   try {
     const r = await ai('ats', { jobDescription: jd, resume });
-    _renderATSResult(r);   // replaces #ats-result with the real result
-    // Cache for the health-score badge (read locally, never re-fetched).
+    _renderATSResult(r);
+    _atsLastResult = document.getElementById('ats-result') ? document.getElementById('ats-result').innerHTML : '';
     AI_RESULTS.ats = { score: r.score, ts: Date.now() };
     try { localStorage.setItem('hf_ai_results', JSON.stringify(AI_RESULTS)); } catch {}
     if (window.renderHealthBadge) window.renderHealthBadge();
   } catch(e) {
-    if (host && prev != null) host.innerHTML = prev;   // restore (paywall throws before any repaint)
-    if (e.message !== 'Premium required') toast(_aiErrMsg(e), { type: 'error' });
+    if (host) {
+      if (e.message === 'Premium required') {
+        if (prev != null) host.innerHTML = prev;
+      } else {
+        host.innerHTML = `<div style="padding:16px;border:1px solid var(--danger,#ef4444);border-radius:10px;background:rgba(239,68,68,.06);margin-top:12px;">
+          <div style="font-weight:600;color:var(--danger,#ef4444);margin-bottom:6px;">Scan failed</div>
+          <div style="font-size:13px;color:var(--muted);margin-bottom:10px;">${esc(_aiErrMsg(e))}. Your job description and resume are preserved.</div>
+          <button class="btn btn-secondary btn-sm" onclick="aiATS()">Retry scan</button>
+        </div>`;
+      }
+    }
   }
 }
 
@@ -5525,9 +5559,9 @@ function _startSixSecScan() {
 
   var bullets = [];
   exp.forEach(function (e) { (e.description || '').split('\n').forEach(function (l) { var t = l.replace(/^\s*[*\-•]\s*/, '').trim(); if (t) bullets.push(t); }); });
-  var hasMetrics = bullets.some(function (b) { return /[\d$%]/.test(b); });
-  if (hasMetrics) checks.push({ pass: true, label: 'Metrics catch the eye', detail: 'Numbers and $ amounts pop visually during a quick scan.' });
-  else if (bullets.length) checks.push({ pass: false, label: 'No quantified results', detail: 'No numbers, $, or % in your bullets. Metrics are what recruiters remember.' });
+  var hasMetrics = bullets.some(function (b) { return /\d+\s*(%|x\b|k\b|\$|users|customers|clients|projects|teams?)|\$\s*[\d,]+|\d[\d,]{2,}/.test(b); });
+  if (hasMetrics) checks.push({ pass: true, label: 'Metrics catch the eye', detail: 'Quantified achievements pop visually during a quick scan.' });
+  else if (bullets.length) checks.push({ pass: false, label: 'No quantified results', detail: 'No measurable outcomes (numbers, $, %) in your bullets. Specific metrics are what recruiters remember.' });
 
   var passed = checks.filter(function (c) { return c.pass; }).length;
   var score = Math.round(passed / checks.length * 100);

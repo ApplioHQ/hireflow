@@ -25,10 +25,10 @@
     const p = r.personal || {};
     let done = 0;
     if (p.fullName && p.email) done++;
-    if ((r.experience || []).length) done++;
-    if ((r.education || []).length) done++;
-    if (((r.skills && r.skills.categories) || []).length) done++;
-    if ((r.projects || []).length) done++;
+    if ((r.experience || []).some(function(e){ return e && (e.title || '').trim(); })) done++;
+    if ((r.education || []).some(function(e){ return e && ((e.school || '').trim() || (e.degree || '').trim()); })) done++;
+    if (((r.skills && r.skills.categories) || []).some(function(c){ return c && (c.items || []).length; })) done++;
+    if ((r.projects || []).some(function(p){ return p && (p.name || '').trim(); })) done++;
     return done / 5;
   }
   // Fallback MUST stay identical to editor.js `_scoreBullet()` so the health

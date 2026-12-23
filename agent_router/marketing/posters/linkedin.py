@@ -41,7 +41,7 @@ def post(text):
     req = Request(API, data=payload, method="POST")
     req.add_header("Content-Type", "application/json")
     req.add_header("Authorization", f"Bearer {token}")
-    req.add_header("LinkedIn-Version", "202612")
+    req.add_header("LinkedIn-Version", "202610")
     req.add_header("X-Restli-Protocol-Version", "2.0.0")
 
     try:

@@ -5,7 +5,7 @@
    - Images / fonts / icons: cache-first with background refresh (they rarely change).
    - Everything falls back to cache, then to a branded offline page, when offline.
    Bump CACHE_VERSION whenever this file changes to retire old caches. */
-const CACHE_VERSION = 'applio-v7';
+const CACHE_VERSION = 'applio-v8';
 const OFFLINE_URL = '/offline.html';
 
 /* Minimal set needed to render something useful with no network. */

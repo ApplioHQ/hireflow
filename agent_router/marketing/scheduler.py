@@ -292,7 +292,8 @@ class MarketingScheduler(threading.Thread):
         chat = self.engine.store.chat(MARKETING_PROJECT_ID, cid)
         marked = extract_post(chat, strict=True) if success else ""
         # An otherwise successful plain answer is reviewable, never eligible for auto-posting.
-        content = marked or (extract_post(chat) if success else "")
+        # Even on failure, try to recover any usable content the agent wrote.
+        content = marked or extract_post(chat)
         if not content:
             self.history.transition(cid, {"drafting"}, "failed",
                                     reason="Hermes returned no complete draft. Regenerate to try again.")

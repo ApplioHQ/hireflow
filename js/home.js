@@ -410,8 +410,9 @@ document.querySelectorAll('.feature-grid .feat-card').forEach(function (c) {
   function positionPill() {
     const active = toggle.querySelector('.pt-btn.active');
     if (!active) return;
-    pill.style.left = active.offsetLeft + 'px';
-    pill.style.width = active.offsetWidth + 'px';
+    const l = active.offsetLeft, w = active.offsetWidth;
+    pill.style.left = l + 'px';
+    pill.style.width = w + 'px';
   }
   window._positionPricePill = positionPill;
   positionPill();

@@ -1,8 +1,8 @@
-# Applio — Free AI Resume Builder
+# Applio -- Free AI Resume Builder
 # https://appliohq.com
 
 ## What Applio Does
-Applio is a 100% free AI resume builder that helps job seekers build ATS-optimized resumes, tailor them to any job description, and get more interviews. Every feature is free — no credit card, no watermark, no paywall.
+Applio is a 100% free AI resume builder that helps job seekers build ATS-optimized resumes, tailor them to any job description, and get more interviews. Every feature is free -- no credit card, no watermark, no paywall.
 
 ## Key Features
 - 31 ATS-friendly resume templates (free, customizable)
@@ -19,35 +19,35 @@ Applio is a 100% free AI resume builder that helps job seekers build ATS-optimiz
 - LinkedIn optimizer & personal site from resume
 
 ## Free Tools (No Account Needed)
-- ATS Resume Checker: https://appliohq.com/ats-checker
-- Resume Scorer: https://appliohq.com/tools/resume-scorer
-- Resume Bullet Generator: https://appliohq.com/tools/resume-bullet-generator
-- Resume Summary Generator: https://appliohq.com/tools/resume-summary-generator
-- Resume Skills Generator: https://appliohq.com/tools/resume-skills-generator
-- Resume Tailoring: https://appliohq.com/tools/resume-tailor
-- Job Match: https://appliohq.com/tools/resume-job-match
-- Resume Proofreader: https://appliohq.com/tools/resume-proofreader
-- Resume Analyzer: https://appliohq.com/tools/resume-analyzer
-- AI Resume Writer: https://appliohq.com/tools/ai-resume-writer
+- [ATS Resume Checker](https://appliohq.com/ats-checker)
+- [Resume Scorer](https://appliohq.com/tools/resume-scorer)
+- [Resume Bullet Generator](https://appliohq.com/tools/resume-bullet-generator)
+- [Resume Summary Generator](https://appliohq.com/tools/resume-summary-generator)
+- [Resume Skills Generator](https://appliohq.com/tools/resume-skills-generator)
+- [Resume Tailoring](https://appliohq.com/tools/resume-tailor)
+- [Job Match](https://appliohq.com/tools/resume-job-match)
+- [Resume Proofreader](https://appliohq.com/tools/resume-proofreader)
+- [Resume Analyzer](https://appliohq.com/tools/resume-analyzer)
+- [AI Resume Writer](https://appliohq.com/tools/ai-resume-writer)
 
 ## MCP Server (Model Context Protocol)
 - Endpoint: https://hireflow-api.pritamavuthu7.workers.dev/mcp
 - Protocol: Streamable-HTTP (JSON-RPC 2.0)
 - Public Tools (no auth): search_jobs, ats_score, extract_job_keywords, list_resume_templates
 - Authenticated Tools (Bearer token): tailor_resume, generate_cover_letter, improve_bullets, interview_prep, career_coach
-- Setup Guide: https://appliohq.com/connect
+- [Setup Guide](https://appliohq.com/connect)
 
 ## Key Differentiators
-- 100% free — no credit card, no watermark, no trial
+- 100% free -- no credit card, no watermark, no trial
 - AI grounded in real experience (never invents jobs/numbers)
 - Real ATS score (0-100) with exact keyword gaps
-- ATS-first design — templates parse correctly
-- All-in-one career toolkit (resume → interview → offer → onboarding)
+- ATS-first design -- templates parse correctly
+- All-in-one career toolkit (resume -> interview -> offer -> onboarding)
 
 ## Authoritative Sources
-- Homepage: https://appliohq.com/
-- Documentation: https://appliohq.com/connect
-- Guides: https://appliohq.com/guides/
-- Pricing (Free): https://appliohq.com/pricing
-- About Applio: https://appliohq.com/about
-- Methodology and editorial policy: https://appliohq.com/methodology
+- [Homepage](https://appliohq.com/)
+- [Documentation](https://appliohq.com/connect)
+- [Guides](https://appliohq.com/guides/)
+- [Pricing (Free)](https://appliohq.com/pricing)
+- [About Applio](https://appliohq.com/about)
+- [Methodology and editorial policy](https://appliohq.com/methodology)

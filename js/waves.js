@@ -38,7 +38,7 @@
     const strokeColor = opts.strokeColor || '#ffffff';      // White lines
     const backgroundColor = opts.backgroundColor || '#000000'; // Black background
     const pointerSize = opts.pointerSize || 0.5;
-    const xGap = opts.xGap || 8, yGap = opts.yGap || 8;
+    const xGap = opts.xGap || 14, yGap = opts.yGap || 14;
     const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     container.style.backgroundColor = backgroundColor;
@@ -58,7 +58,7 @@
 
     const noise = createNoise2D();
     const mouse = { x: -10, y: 0, lx: 0, ly: 0, sx: 0, sy: 0, v: 0, vs: 0, a: 0, set: false };
-    let lines = [], paths = [], bounding = null, raf = 0, running = false;
+    let lines = [], paths = [], bounding = null, raf = 0, running = false, lastFrame = 0;
 
     function setSize() {
       bounding = container.getBoundingClientRect();
@@ -124,6 +124,9 @@
       });
     }
     function tick(time) {
+      raf = requestAnimationFrame(tick);
+      if (time - lastFrame < 30) return; // ~30fps throttle
+      lastFrame = time;
       mouse.sx += (mouse.x - mouse.sx) * 0.1; mouse.sy += (mouse.y - mouse.sy) * 0.1;
       const dx = mouse.x - mouse.lx, dy = mouse.y - mouse.ly, d = Math.hypot(dx, dy);
       mouse.v = d; mouse.vs += (d - mouse.vs) * 0.1; mouse.vs = Math.min(100, mouse.vs);
@@ -131,7 +134,6 @@
       container.style.setProperty('--x', mouse.sx + 'px');
       container.style.setProperty('--y', mouse.sy + 'px');
       movePoints(time); drawLines();
-      raf = requestAnimationFrame(tick);
     }
     function start() { if (running) return; running = true; raf = requestAnimationFrame(tick); }
     function stop() { running = false; if (raf) cancelAnimationFrame(raf); }

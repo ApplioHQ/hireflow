@@ -47,6 +47,7 @@ def clean_metadata(content):
     content = re.sub(r"^HTTP\s+\d{3}:.*$", "", content, flags=re.M)
     content = re.sub(r"^\s*\{[^}]*\"(?:status|code|error|message)\"[^}]*\}\s*$", "", content, flags=re.M)
     content = re.sub(r"^appliohq\.com\s*$", "", content, flags=re.M)
+    content = EM_DASH.sub("-", content)
     return content.rstrip()
 
 

@@ -887,10 +887,7 @@ canvas.gf-sheet-art[data-ready] { opacity: 1; filter: none; }\
   letter-spacing: -.01em;\
   line-height: 1.3;\
   color: #18181b;\
-  white-space: normal;\
-  display: -webkit-box;\
-  -webkit-line-clamp: 2;\
-  -webkit-box-orient: vertical;\
+  white-space: nowrap;\
   flex: 1;\
   min-width: 0;\
 }\

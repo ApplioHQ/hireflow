@@ -221,94 +221,23 @@
     }).join('');
   }
 
-  // ---------- hero feature cards (top 3 tools with visual previews) ----------
-  function _starSvg(filled) {
-    return '<svg class="hp-star' + (filled ? '' : ' off') + '" viewBox="0 0 24 24" fill="' + (filled ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
-  }
-  function renderHeroes() {
-    var host = document.getElementById('dash-heroes');
-    if (!host) return;
-    var stars4 = _starSvg(true) + _starSvg(true) + _starSvg(true) + _starSvg(true) + _starSvg(false);
-    host.innerHTML = ''
-      // Card 1: ATS Scanner
-      + '<a class="hero-card" href="match">'
-      +   '<div class="hero-ico">' + SVG.gauge + '</div>'
-      +   '<div class="hero-title">ATS Resume Scanner</div>'
-      +   '<div class="hero-desc">Score your resume against any job description. See exactly what to fix.</div>'
-      +   '<div class="hero-preview">'
-      +     '<div class="hero-preview-label">Sample output</div>'
-      +     '<div class="hp-score-row">'
-      +       '<svg class="hp-score-ring" width="44" height="44" viewBox="0 0 44 44"><circle cx="22" cy="22" r="18" fill="none" stroke="var(--bg-3,rgba(255,255,255,.06))" stroke-width="3.5"/><circle cx="22" cy="22" r="18" fill="none" stroke="#f59e0b" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="113.1" stroke-dashoffset="31.7" transform="rotate(-90 22 22)"/><text x="22" y="22" text-anchor="middle" dominant-baseline="central" font-size="12" font-weight="800" fill="var(--text)">72</text></svg>'
-      +       '<div><div class="hp-score-num" style="color:#f59e0b;">72/100</div><div class="hp-score-label">ATS Match Score</div></div>'
-      +     '</div>'
-      +     '<div class="hp-bar-row"><span class="hp-bar-label">Keywords</span><div class="hp-bar-wrap"><div class="hp-bar-fill" style="width:85%;background:#22c55e;"></div></div></div>'
-      +     '<div class="hp-bar-row"><span class="hp-bar-label">Format</span><div class="hp-bar-wrap"><div class="hp-bar-fill" style="width:60%;background:#f59e0b;"></div></div></div>'
-      +     '<div class="hp-bar-row"><span class="hp-bar-label">Impact</span><div class="hp-bar-wrap"><div class="hp-bar-fill" style="width:50%;background:#ef4444;"></div></div></div>'
-      +   '</div>'
-      +   '<span class="hero-cta">Try it free →</span>'
-      + '</a>'
-      // Card 2: Interview Prep
-      + '<a class="hero-card" href="interview">'
-      +   '<div class="hero-ico">' + SVG.mic + '</div>'
-      +   '<div class="hero-title">Interview Prep</div>'
-      +   '<div class="hero-desc">AI asks real questions for your role. Answer and get scored with feedback.</div>'
-      +   '<div class="hero-preview">'
-      +     '<div class="hero-preview-label">Sample question</div>'
-      +     '<div class="hp-q">"Walk me through a time you had to influence a decision without authority."</div>'
-      +     '<div class="hp-rating">' + stars4 + '</div>'
-      +     '<div class="hp-feedback"><strong style="color:var(--text);">Strong STAR format.</strong> Add a specific metric for the outcome to make it a 5.</div>'
-      +   '</div>'
-      +   '<span class="hero-cta">Practice now →</span>'
-      + '</a>'
-      // Card 3: Cover Letter
-      + '<a class="hero-card" href="cover-letter">'
-      +   '<div class="hero-ico">' + SVG.pen + '</div>'
-      +   '<div class="hero-title">Cover Letter</div>'
-      +   '<div class="hero-desc">AI drafts a tailored letter from your resume + the job description in seconds.</div>'
-      +   '<div class="hero-preview">'
-      +     '<div class="hero-preview-label">Sample output</div>'
-      +     '<div class="hp-cl-para">Dear Hiring Manager,</div>'
-      +     '<div class="hp-cl-para" style="margin-top:6px;">As a product manager who grew DAU 3x at a Series B startup, I was drawn to your Senior PM role because of your focus on...</div>'
-      +     '<div style="margin-top:8px;">'
-      +       '<div class="hp-cl-line" style="width:100%;"></div>'
-      +       '<div class="hp-cl-line" style="width:92%;"></div>'
-      +       '<div class="hp-cl-line" style="width:78%;"></div>'
-      +     '</div>'
-      +   '</div>'
-      +   '<span class="hero-cta">Generate one →</span>'
-      + '</a>';
-  }
-
-  // ---------- inline try-it (paste JD on dashboard → autopilot) ----------
-  function wireTryIt() {
-    var ta = document.getElementById('tryit-ta');
-    var btn = document.getElementById('tryit-go');
-    if (!ta || !btn) return;
-    btn.addEventListener('click', function () {
-      var text = ta.value.trim();
-      if (!text) { ta.focus(); return; }
-      try { localStorage.setItem('hf_pending_jd', text); } catch (e) {}
-      location.href = 'autopilot';
-    });
-    ta.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-        e.preventDefault();
-        btn.click();
-      }
-    });
-  }
-
-  // ---------- quick actions (remaining tools, not in hero section) ----------
+  // ---------- quick actions ----------
   var ACTIONS = [
+    // Autopilot intentionally omitted here, it's the hero banner above the grid.
     { href: 'editor', icon: 'edit', title: 'Resume Builder', desc: 'Edit and perfect your resume' },
     { href: 'jobs', icon: 'list', title: 'Job Tracker', desc: 'Track every application' },
-    { href: 'skill-gap', icon: 'gauge', title: 'Skill Gap Coach', desc: 'See what skills you\'re missing for your target role' },
+    { href: 'match', icon: 'gauge', title: 'Best Match', desc: 'Score your resume vs a job' },
+    { href: 'interview', icon: 'mic', title: 'Interview Prep', desc: 'Practice and get scored' },
+    { href: 'cover-letter', icon: 'pen', title: 'Cover Letter', desc: 'Generate a tailored letter' },
     { href: 'letters', icon: 'pen', title: 'Letter Writer', desc: 'Retirement, promotion & thank-you letters' },
     { href: 'brag-doc', icon: 'trophy', title: 'Brag Doc', desc: 'Turn your wins into a review-ready one-pager' },
     { href: 'first-90-days', icon: 'compass', title: 'First 90 Days', desc: 'Ramp fast in a new role with a 30/60/90 plan' },
+    { href: 'skill-gap', icon: 'gauge', title: 'Skill Gap Coach', desc: 'See what your target role wants that you\'re missing' },
     { href: 'salary', icon: 'dollar', title: 'Salary Insights', desc: 'Typical pay ranges for roles you\'re eyeing' },
     { href: 'assistant', icon: 'chat', title: 'Career Coach', desc: 'Ask anything, anytime' }
   ];
+  // Public-facing presence tools, broken out of ACTIONS into their own dashboard
+  // section (and a left-nav group) so they're not buried at the bottom of the grid.
   var PRESENCE = [
     { href: 'resume-website', icon: 'globe', title: 'Personal Site', desc: 'Turn your resume into a shareable web page' },
     { href: 'linkedin-optimizer', icon: 'target', title: 'LinkedIn Optimizer', desc: 'Rewrite your headline & About to rank' }
@@ -549,8 +478,6 @@
 
   // ---------- boot ----------
   renderGreeting();
-  renderHeroes();
-  wireTryIt();
   renderNudges();
   renderPipe();
   renderActions();

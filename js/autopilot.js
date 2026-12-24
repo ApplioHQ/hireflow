@@ -60,14 +60,6 @@
     else { els.run.textContent = 'Run Autopilot'; }
   }
 
-  try {
-    var pendingJD = localStorage.getItem('hf_pending_jd');
-    if (pendingJD && els.jd && !els.jd.value.trim()) {
-      els.jd.value = pendingJD;
-      localStorage.removeItem('hf_pending_jd');
-    }
-  } catch (e) {}
-
   els.run.addEventListener('click', run);
   function run() {
     if (IS_ANON) { if (window.promptSignup) promptSignup('run Application Autopilot on your resume'); return; }

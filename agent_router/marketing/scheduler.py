@@ -293,7 +293,7 @@ class MarketingScheduler(threading.Thread):
         marked = extract_post(chat, strict=True) if success else ""
         # An otherwise successful plain answer is reviewable, never eligible for auto-posting.
         # Even on failure, try to recover any usable content the agent wrote.
-        content = marked or extract_post(chat)
+        content = clean_metadata(marked or extract_post(chat))
         if not content:
             self.history.transition(cid, {"drafting"}, "failed",
                                     reason="Hermes returned no complete draft. Regenerate to try again.")

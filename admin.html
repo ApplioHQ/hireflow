@@ -444,6 +444,9 @@
           <div><div class="onb-col-hd">Where did you hear about us?</div><div id="onb-source-bars"></div></div>
           <div><div class="onb-col-hd">Job-search stage</div><div id="onb-stage-bars"></div></div>
           <div><div class="onb-col-hd">Biggest challenge</div><div id="onb-challenge-bars"></div></div>
+          <div><div class="onb-col-hd">Seniority level</div><div id="onb-seniority-bars"></div></div>
+          <div><div class="onb-col-hd">Location</div><div id="onb-location-bars"></div></div>
+          <div><div class="onb-col-hd">Template chosen</div><div id="onb-template-bars"></div></div>
           <div><div class="onb-col-hd">How they heard about Applio</div><div id="onb-heard-bars"></div></div>
         </div>
       </div>
@@ -1160,11 +1163,15 @@ function renderOnboarding(o){
   var sub=document.getElementById('onb-sub');
   var answered=o.answered||0,tot=o.totalUsers||0;
   var rate=tot?Math.round(answered/tot*1000)/10:0;
-  if(sub)sub.innerHTML='<span style="font-size:11px">'+answered.toLocaleString()+' of '+tot.toLocaleString()+' completed</span> <span class="chip" style="background:rgba(109,77,252,.2);font-size:10px;margin-left:6px">'+rate+'% rate</span>';
+  var roleRate=answered?Math.round((o.hasRole||0)/answered*1000)/10:0;
+  if(sub)sub.innerHTML='<span style="font-size:11px">'+answered.toLocaleString()+' of '+tot.toLocaleString()+' completed</span> <span class="chip" style="background:rgba(109,77,252,.2);font-size:10px;margin-left:6px">'+rate+'% rate</span> <span class="chip" style="background:rgba(6,182,212,.2);font-size:10px;margin-left:4px">'+roleRate+'% set target role</span>';
   _renderHBars('onb-category-bars',_labelMap(o.category,_ONB_CATEGORY_LABELS),'#6d4dfc');
   _renderHBars('onb-source-bars',o.attribution||{},'#8a73f8');
   _renderHBars('onb-stage-bars',o.stage||{},'#f59e0b');
   _renderHBars('onb-challenge-bars',o.challenge||{},'#ef4444');
+  _renderHBars('onb-seniority-bars',o.seniority||{},'#06b6d4');
+  _renderHBars('onb-location-bars',o.location||{},'#a78bfa');
+  _renderHBars('onb-template-bars',o.template||{},'#f472b6');
   _renderHBars('onb-heard-bars',o.heardFrom||{},'#10b981');
 }
 

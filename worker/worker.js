@@ -1408,7 +1408,8 @@ async function adminAnalytics(req, env) {
   // from the signup form (aggregated above); stage/challenge/heardFrom come from
   // the 3-question onboarding overlay, stored under onboarding:<email>.
   const onbStage = {}, onbChallenge = {}, onbHeardFrom = {};
-  let onbAnswered = 0;
+  const onbSeniority = {}, onbLocation = {}, onbTemplate = {};
+  let onbAnswered = 0, onbHasRole = 0;
   {
     const okeys = [];
     let ocursor;
@@ -1424,9 +1425,13 @@ async function adminAnalytics(req, env) {
         if (!raw) continue;
         let r; try { r = JSON.parse(raw); } catch { continue; }
         onbAnswered++;
-        if (r.stage)     onbStage[r.stage]         = (onbStage[r.stage] || 0) + 1;
-        if (r.challenge) onbChallenge[r.challenge] = (onbChallenge[r.challenge] || 0) + 1;
-        if (r.heardFrom) onbHeardFrom[r.heardFrom] = (onbHeardFrom[r.heardFrom] || 0) + 1;
+        if (r.stage)      onbStage[r.stage]           = (onbStage[r.stage] || 0) + 1;
+        if (r.challenge)  onbChallenge[r.challenge]   = (onbChallenge[r.challenge] || 0) + 1;
+        if (r.heardFrom)  onbHeardFrom[r.heardFrom]   = (onbHeardFrom[r.heardFrom] || 0) + 1;
+        if (r.seniority)  onbSeniority[r.seniority]   = (onbSeniority[r.seniority] || 0) + 1;
+        if (r.location)   onbLocation[r.location]     = (onbLocation[r.location] || 0) + 1;
+        if (r.template)   onbTemplate[r.template]     = (onbTemplate[r.template] || 0) + 1;
+        if (r.targetRole) onbHasRole++;
       }
     }
   }
@@ -1471,6 +1476,10 @@ async function adminAnalytics(req, env) {
     stage: onbStage,
     challenge: onbChallenge,
     heardFrom: onbHeardFrom,
+    seniority: onbSeniority,
+    location: onbLocation,
+    template: onbTemplate,
+    hasRole: onbHasRole,
     // Profile onboarding (company, role, aggregate opt-in, email consent)
     profile: {
       totalUsers: total,
@@ -1822,6 +1831,7 @@ async function saveOnboardingAnswers(req, env) {
     importChoice: clean(answers.importChoice),
     challenge: clean(answers.challenge),
     heardFrom: clean(answers.heardFrom),
+    template: clean(answers.template),
     ts: Date.now(),
   };
   await env.HIREFLOW_KV.put(`onboarding:${payload.email.toLowerCase()}`, JSON.stringify(record));

@@ -450,6 +450,8 @@ function tModern(r, accent) {
           ${p.phone?`<span>${esc(p.phone)}</span>`:''}
           ${p.location?`<span>${esc(p.location)}</span>`:''}
           ${p.linkedin?`<span>${esc(p.linkedin)}</span>`:''}
+          ${p.github?`<span>${esc(p.github)}</span>`:''}
+          ${p.website?`<span>${esc(p.website)}</span>`:''}
         </div>
       </div>
       <div class="body">
@@ -476,7 +478,7 @@ function tClassic(r, accent) {
     </style>
     <div class="t-classic" style="${st}">
       <div class="name">${esc(p.fullName)}</div>
-      <div class="contact">${[p.email,p.phone,p.location,p.linkedin].filter(Boolean).map(esc).join(' | ')}</div>
+      <div class="contact">${[p.email, p.phone, p.location, p.linkedin, p.github, p.website].filter(Boolean).map(esc).join(' | ')}</div>
       ${p.summary?`<h2>Professional Summary</h2><div class="summary">${esc(p.summary)}</div>`:''}
       ${orderedBody(r)}
     </div>`;
@@ -486,7 +488,7 @@ function tCreative(r, accent) {
   const c = accent || '#ec4899';
   const p = r.personal;
   const st = customizeStyleAttr(r.customize, r._marginsKey);
-  const contact = [p.email, p.phone, p.location, p.linkedin, p.website].filter(Boolean);
+  const contact = [p.email, p.phone, p.location, p.linkedin, p.github, p.website].filter(Boolean);
   return `
     <style>
       .t-creative { font-family: var(--app-font); color: #1f2937; height: 100%; }
@@ -534,7 +536,7 @@ function tMinimal(r, accent) {
     </style>
     <div class="t-minimal" style="${st}">
       <div class="name">${esc(p.fullName)}</div>
-      <div class="contact">${[p.email,p.phone,p.location,p.linkedin].filter(Boolean).map(esc).join(' &nbsp;·&nbsp; ')}</div>
+      <div class="contact">${[p.email, p.phone, p.location, p.linkedin, p.github, p.website].filter(Boolean).map(esc).join(' &nbsp;·&nbsp; ')}</div>
       ${p.summary?`<h2>Summary</h2><div class="summary">${esc(p.summary)}</div>`:''}
       ${orderedBody(r)}
     </div>`;
@@ -623,7 +625,7 @@ function tCompact(r, accent) {
     </style>
     <div class="t-compact" style="${st}">
       <div class="name">${esc(p.fullName)}</div>
-      <div class="contact">${[p.email,p.phone,p.location,p.linkedin].filter(Boolean).map(esc).join(' &nbsp;·&nbsp; ')}</div>
+      <div class="contact">${[p.email, p.phone, p.location, p.linkedin, p.github, p.website].filter(Boolean).map(esc).join(' &nbsp;·&nbsp; ')}</div>
       ${p.summary?`<div class="summary">${esc(p.summary)}</div>`:''}
       ${orderedBody(r)}
     </div>`;
@@ -686,7 +688,7 @@ function tSlate(r, accent) {
           <div class="name">${esc(p.fullName)}</div>
           ${r.experience[0] && r.experience[0].title ? `<div class="role">${esc(r.experience[0].title)}</div>` : ''}
         </div>
-        <div class="hd-contact">${[p.email,p.phone,p.location,p.linkedin].filter(Boolean).map(esc).join('<br>')}</div>
+        <div class="hd-contact">${[p.email, p.phone, p.location, p.linkedin, p.github, p.website].filter(Boolean).map(esc).join('<br>')}</div>
       </div>
       <div class="body">
         ${p.summary?`<h2>Summary</h2><div class="summary">${esc(p.summary)}</div>`:''}
@@ -697,7 +699,7 @@ function tSlate(r, accent) {
 
 // Joined, separated contact line shared by the flagship templates.
 function _contactLine(p, sep) {
-  return [p.email, p.phone, p.location, p.linkedin, p.website].filter(Boolean).map(esc).join(sep);
+  return [p.email, p.phone, p.location, p.linkedin, p.github, p.website].filter(Boolean).map(esc).join(sep);
 }
 
 // ===== Flagship: Consulting (serif, McKinsey / Harvard OCS style) =====
@@ -876,6 +878,7 @@ function tIvory(r, accent) {
         ${p.phone ? `<div class="item">${esc(p.phone)}</div>` : ''}
         ${p.location ? `<div class="item">${esc(p.location)}</div>` : ''}
         ${p.linkedin ? `<div class="item">${esc(p.linkedin)}</div>` : ''}
+        ${p.github ? `<div class="item">${esc(p.github)}</div>` : ''}
         ${p.website ? `<div class="item">${esc(p.website)}</div>` : ''}
         ${skillsHTML(r.skills,true) ? `<h3>Skills</h3><div class="item">${skillsHTML(r.skills,true)}</div>` : ''}
         ${r.education.length ? `<h3>Education</h3>${r.education.map(e => { const dr = _dateRange(e.start, e.end); return `<div class="item"><strong>${esc(e.school)}</strong><br>${esc(e.degree)} ${esc(e.field)}${dr ? '<br>' + dr : ''}</div>`; }).join('')}` : ''}
@@ -893,7 +896,7 @@ function tTimeline(r, accent) {
   const c = accent || '#6d4dfc';
   const p = r.personal;
   const st = customizeStyleAttr(r.customize, r._marginsKey);
-  const contact = [p.email, p.phone, p.location, p.linkedin, p.website].filter(Boolean).map(esc).join(' &middot; ');
+  const contact = [p.email, p.phone, p.location, p.linkedin, p.github, p.website].filter(Boolean).map(esc).join(' &middot; ');
   return `
     <style>
       .t-timeline { font-family: var(--app-font); color: #1f2937; padding: calc(6% * var(--app-margin, 1)) calc(7% * var(--app-margin, 1)); }
@@ -927,7 +930,7 @@ function tCascade(r, accent) {
   const c = accent || '#1f2937';
   const p = r.personal;
   const st = customizeStyleAttr(r.customize, r._marginsKey);
-  const contact = [p.email, p.phone, p.location, p.linkedin, p.website].filter(Boolean).map(esc).join(' &nbsp;&bull;&nbsp; ');
+  const contact = [p.email, p.phone, p.location, p.linkedin, p.github, p.website].filter(Boolean).map(esc).join(' &nbsp;&bull;&nbsp; ');
   const role = (r.experience[0] && r.experience[0].title) ? esc(r.experience[0].title) : '';
   return `
     <style>
@@ -969,7 +972,7 @@ function tDeedy(r, accent) {
   const nm = esc(p.fullName || '');
   const sp = nm.indexOf(' ');
   const nameHTML = sp > 0 ? `${nm.slice(0, sp)} <span>${nm.slice(sp + 1)}</span>` : nm;
-  const contactBits = [p.email, p.phone, p.location, p.linkedin, p.website].filter(Boolean);
+  const contactBits = [p.email, p.phone, p.location, p.linkedin, p.github, p.website].filter(Boolean);
   return `
     <style>
       .t-deedy { font-family: var(--app-font); color: #1f2937; padding: calc(5% * var(--app-margin, 1)) calc(6% * var(--app-margin, 1)); }
@@ -1125,7 +1128,7 @@ function tSales(r, accent) {
           <div class="name">${esc(p.fullName)}</div>
           ${(r.experience && r.experience[0] && r.experience[0].title) ? `<div class="role">${esc(r.experience[0].title)}</div>` : ''}
         </div>
-        <div class="contact">${[p.email, p.phone, p.location, p.linkedin].filter(Boolean).map(x => `<div>${esc(x)}</div>`).join('')}</div>
+        <div class="contact">${[p.email, p.phone, p.location, p.linkedin, p.github, p.website].filter(Boolean).map(x => `<div>${esc(x)}</div>`).join('')}</div>
       </div>
       ${r.awards.length ? `<div class="metrics">${r.awards.slice(0, 4).map(a => `<div class="metric"><div class="metric-val">${esc(a.name)}</div><div class="metric-label">${esc(a.issuer || a.date || '')}</div></div>`).join('')}</div>` : ''}
       <div class="body">
@@ -1155,7 +1158,7 @@ function tAts(r, accent) {
     </style>
     <div class="t-ats" style="${st}">
       <div class="name">${esc(p.fullName)}</div>
-      <div class="contact">${[p.email, p.phone, p.location, p.linkedin].filter(Boolean).map(esc).join(' | ')}</div>
+      <div class="contact">${[p.email, p.phone, p.location, p.linkedin, p.github, p.website].filter(Boolean).map(esc).join(' | ')}</div>
       <div class="body">
         ${p.summary ? `<h2>Summary</h2><div class="summary">${esc(p.summary)}</div>` : ''}
         ${orderedBody(r)}
@@ -1168,7 +1171,7 @@ function tAts(r, accent) {
 function tWharton(r, accent) {
   const p = r.personal;
   const st = customizeStyleAttr(r.customize, r._marginsKey);
-  const contact = [p.email, p.phone, p.location, p.linkedin, p.website].filter(Boolean);
+  const contact = [p.email, p.phone, p.location, p.linkedin, p.github, p.website].filter(Boolean);
   return `
     <style>
       .t-wharton { font-family: var(--app-font, "Times New Roman", Times, serif); color:#111; min-height:100%;
@@ -1236,7 +1239,7 @@ function tMit(r, accent) {
 function tPlain(r, accent) {
   const p = r.personal;
   const st = customizeStyleAttr(r.customize, r._marginsKey);
-  const contact = [p.email, p.phone, p.location, p.linkedin, p.website].filter(Boolean);
+  const contact = [p.email, p.phone, p.location, p.linkedin, p.github, p.website].filter(Boolean);
   return `
     <style>
       .t-plain { font-family: var(--app-font, "Times New Roman", Times, Georgia, serif); color:#111; min-height:100%;
@@ -1270,7 +1273,7 @@ function tGoogledocs(r, accent) {
   const c = accent || '#1a73e8';
   const p = r.personal;
   const st = customizeStyleAttr(r.customize, r._marginsKey);
-  const contact = [p.email, p.phone, p.location, p.linkedin, p.website].filter(Boolean);
+  const contact = [p.email, p.phone, p.location, p.linkedin, p.github, p.website].filter(Boolean);
   return `
     <style>
       .t-gdocs { font-family: var(--app-font, Arial, "Helvetica Neue", Helvetica, sans-serif); color:#202124; min-height:100%;
@@ -1445,7 +1448,7 @@ function tAcademic(r, accent) {
     <div class="t-academic" style="${st}">
       <div class="a-name">${esc(p.fullName)}</div>
       ${r.experience[0]&&r.experience[0].title ? `<div class="a-title">${esc(r.experience[0].title)}</div>` : ''}
-      <div class="a-contact">${[p.email,p.phone,p.location,p.linkedin,p.website].filter(Boolean).map(v => `<span>${esc(v)}</span>`).join('')}</div>
+      <div class="a-contact">${[p.email, p.phone, p.location, p.linkedin, p.github, p.website].filter(Boolean).map(v => `<span>${esc(v)}</span>`).join('')}</div>
       <hr class="a-rule">
       ${p.summary ? `<h2>Research Interests</h2><div class="summary">${esc(p.summary)}</div>` : ''}
       ${orderedBody(r, { titles: { experience: 'Academic & Professional Experience', projects: 'Research Projects', awards: 'Honors & Awards', publications: 'Publications' } })}
@@ -1493,7 +1496,7 @@ function tInfographic(r, accent) {
         <div class="ig-name">${esc(p.fullName)}</div>
         ${r.experience[0]&&r.experience[0].title ? `<div class="ig-role">${esc(r.experience[0].title)}</div>` : ''}
         <div class="ig-contact">
-          ${[p.email,p.phone,p.location,p.linkedin].filter(Boolean).map(v => `<span>${esc(v)}</span>`).join('')}
+          ${[p.email, p.phone, p.location, p.linkedin, p.github, p.website].filter(Boolean).map(v => `<span>${esc(v)}</span>`).join('')}
         </div>
       </div>
       <div class="ig-body">

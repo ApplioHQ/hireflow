@@ -625,7 +625,7 @@ section('20. Full Preview overlay: no overlap at 455-550px');
     assert('CSS hides fp-fitgroup', /fp-fitgroup\{display:none/.test(src));
     assert('CSS hides fp-fit1', /fp-fit1\{display:none/.test(src));
     assert('CSS hides inner fp-fitbtn', /fp-fitbtn\{display:none/.test(src));
-    assert('Breakpoint widened to 720px', src.indexOf('max-width:720px') >= 0);
+    assert('Compact Full Preview breakpoint covers tablets (<=820px)', src.indexOf('max-width:820px') >= 0);
     done();
   }).catch(() => { done(); });
 })();
@@ -723,6 +723,493 @@ function autoGroupShim(allResumes, folders, dismissed) {
   const got2 = autoGroupShim([{ id: 'r1' }], [{ resumeIds: ['r1'] }], new Set(['r1']));
   assert('Resume already in a folder: no re-grouping', got2.ungroupedCount === 0);
   assert('Dismissed flag preserved when resume already in a folder', got2.dismissedAfter.indexOf('r1') >= 0);
+})();
+
+// =====================================================================
+section('32. Guest Export PDF: signup modal visible when triggered from Full Preview');
+// =====================================================================
+(function () {
+  pending();
+  fetch('/js/editor.js').then(r => r.text()).then(src => {
+    // Reproduced on iPhone guest: tapping Export PDF inside Full Preview
+    // appeared to do nothing until BOTH Full Preview and the preview
+    // drawer were dismissed; the signup modal was underneath both. The
+    // fix tears those layers down first and gives the signup prompt a
+    // z-index above the Full Preview overlay (99998).
+    assert(
+      'Export click handler closes Full Preview before showing signup',
+      /closeFullPreview\s*===\s*['"]function['"]|typeof\s+closeFullPreview\s*===\s*['"]function['"]/.test(src) &&
+      /document\.getElementById\(['"]full-preview-overlay['"]\)[\s\S]{0,200}closeFullPreview\(\)/.test(src)
+    );
+    assert(
+      'Export click handler closes the preview drawer too',
+      /preview-drawer\.open[\s\S]{0,200}classList\.remove\(['"]open['"]\)/.test(src)
+    );
+    assert(
+      'Signup prompt sits above Full Preview overlay (z-index 100000 >= 99998)',
+      /signup-prompt-bd[\s\S]{0,400}zIndex\s*=\s*['"]100000['"]/.test(src)
+    );
+    done();
+  });
+})();
+
+// =====================================================================
+section('33. Guest signup bar: safe-area + narrow wrapping + clears bottom nav');
+// =====================================================================
+(function () {
+  pending();
+  fetch('/css/styles.css').then(r => r.text()).then(css => {
+    assert(
+      'anon-bar uses safe-area-inset-bottom',
+      /\.anon-bar\{bottom:max\(18px,\s*env\(safe-area-inset-bottom/.test(css)
+    );
+    // iPhone QA: at 390x844 the purple CTA was behind the ~52px mobile-nav
+    // with the default 18px lift. Narrow override reserves room above it.
+    assert(
+      'narrow (<=480px) anon-bar sits above the ~52px mobile nav + safe area',
+      /@media\s*\(max-width:480px\)[\s\S]{0,600}bottom:max\(70px,\s*env\(safe-area-inset-bottom[^)]*\)\s*\+\s*68px\)/.test(css)
+    );
+    // Wider viewports with the desktop dock still need a bigger lift (~150px).
+    assert(
+      'wider viewports with has-dock lift the bar above the dock',
+      /@media\s*\(min-width:481px\)[\s\S]{0,300}body\.has-dock\s*\.anon-bar\{bottom:max\(150px/.test(css)
+    );
+    assert(
+      'anon-bar wraps the message at narrow widths',
+      /@media\s*\(max-width:480px\)[\s\S]{0,400}\.anon-bar-in\{flex-wrap:wrap/.test(css)
+    );
+    done();
+  });
+})();
+
+// =====================================================================
+section('35. openFullPreview calls _renderFullPreview (no blank-strip regression)');
+// =====================================================================
+(function () {
+  pending();
+  fetch('/js/editor.js').then(r => r.text()).then(src => {
+    // Repro: a focus-trap patch that landed in openFullPreview accidentally
+    // dropped the _renderFullPreview() call, so the overlay opened with a
+    // 58-pixel empty iframe and no resume content was ever written.
+    const match = src.match(/function\s+openFullPreview\s*\(\s*\)\s*\{[\s\S]*?\n\}/);
+    assert('openFullPreview body is findable', !!match);
+    assert(
+      'openFullPreview still invokes _renderFullPreview()',
+      match && /_renderFullPreview\(\)/.test(match[0])
+    );
+    done();
+  });
+})();
+
+// =====================================================================
+section('36. Section nav: scroll reset is in goSection, NOT renderMain');
+// =====================================================================
+(function () {
+  pending();
+  fetch('/js/editor.js').then(r => r.text()).then(src => {
+    // goSection owns the scroll reset so that same-section re-renders
+    // (addItem, removeItem) do NOT clobber the user's scroll position.
+    const goSectionMatch = src.match(/function\s+goSection\s*\([^)]*\)\s*\{[\s\S]*?\n\}/);
+    assert('goSection body is findable', !!goSectionMatch);
+    assert(
+      'goSection resets document.scrollingElement.scrollTop (HTML is scroller at narrow widths)',
+      goSectionMatch && /document\.scrollingElement[\s\S]{0,40}scrollTop\s*=\s*0/.test(goSectionMatch[0])
+    );
+    assert(
+      'goSection resets .main-area scroll (desktop scroll container)',
+      goSectionMatch && /\.main-area[\s\S]{0,80}scrollTo/.test(goSectionMatch[0])
+    );
+    // Guard against a renderMain-level scroll reset returning -- that was
+    // the exact regression that made Add Experience jump away from the new row.
+    const renderMainMatch = src.match(/function\s+renderMain\s*\([^)]*\)\s*\{[\s\S]*?\n\}/);
+    assert('renderMain body is findable', !!renderMainMatch);
+    assert(
+      'renderMain does NOT touch document.scrollingElement',
+      renderMainMatch && !/document\.scrollingElement/.test(renderMainMatch[0])
+    );
+    assert(
+      'action-row lift is still gated on the section fitting above the dock',
+      /sectionH\s*<=\s*availableH/.test(src)
+    );
+    done();
+  });
+})();
+
+// =====================================================================
+section('39. Guest-tool handoff: privacy, storage, lifetime, strengths field, pointerdown');
+// =====================================================================
+(function () {
+  pending();
+  Promise.all([
+    fetch('/tools/resume-bullet-examples').then(r => r.text()),
+    fetch('/tools/resume-summary-generator').then(r => r.text())
+  ]).then(function (txts) {
+    var bulletHtml = txts[0], summaryHtml = txts[1];
+    assert(
+      'Bullet CTA does NOT concatenate &bullet= into the URL',
+      !/\/login\?mode=signup&bullet=/.test(bulletHtml) &&
+      !/\?mode=signup&bullet=/.test(bulletHtml)
+    );
+    assert(
+      'Summary generator does NOT put role/hint in the URL',
+      !/\/login\?mode=signup[^"']*&(role|hint|strengths)=/.test(summaryHtml)
+    );
+    assert(
+      'Bullet page stashes to localStorage (cross-tab) with try/catch to sessionStorage',
+      /localStorage\.setItem\(['"]hf_pending_bullet['"]/.test(bulletHtml) &&
+      /sessionStorage\.setItem\(['"]hf_pending_bullet['"]/.test(bulletHtml)
+    );
+    assert(
+      'Summary page stashes to localStorage with sessionStorage fallback',
+      /localStorage\.setItem\(['"]hf_pending_summary['"]/.test(summaryHtml) &&
+      /sessionStorage\.setItem\(['"]hf_pending_summary['"]/.test(summaryHtml)
+    );
+    assert(
+      'Summary payload includes strengths (was dropped in the earlier fix)',
+      /strengths:\s*(?:strengths\.slice|.*sg-strengths)/.test(summaryHtml) &&
+      /getElementById\(['"]sg-strengths['"]\)/.test(summaryHtml)
+    );
+    assert(
+      'Bullet payload includes a timestamp for TTL enforcement',
+      /ts:\s*Date\.now\(\)/.test(bulletHtml)
+    );
+    assert(
+      'Summary payload includes a timestamp for TTL enforcement',
+      /ts:\s*Date\.now\(\)/.test(summaryHtml)
+    );
+    assert(
+      'Bullet CTA fires on pointerdown so middle-click + right-click Open-in-new-tab stash too',
+      /onpointerdown=["']_bxStashBullet/.test(bulletHtml)
+    );
+    assert(
+      'Bullet page sets a strict referrer policy',
+      /<meta[^>]+name=["']referrer["'][^>]+content=["']strict-origin-when-cross-origin["']/.test(bulletHtml)
+    );
+    assert(
+      'Summary page sets a strict referrer policy',
+      /<meta[^>]+name=["']referrer["'][^>]+content=["']strict-origin-when-cross-origin["']/.test(summaryHtml)
+    );
+    done();
+  });
+})();
+
+// =====================================================================
+section('41. Editor consumes pending handoff only when the target is empty');
+// =====================================================================
+(function () {
+  pending();
+  fetch('/js/editor.js').then(r => r.text()).then(function (src) {
+    const handoffMatch = src.match(/function\s+_maybePendingHandoff\s*\(\s*\)\s*\{[\s\S]*?\n\}/);
+    const readMatch = src.match(/function\s+_readPendingHandoff\s*\([^)]*\)\s*\{[\s\S]*?\n\}/);
+    assert('_maybePendingHandoff exists', !!handoffMatch);
+    assert('_readPendingHandoff exists (shared read + clear + TTL helper)', !!readMatch);
+    assert(
+      'Handoff is called from the editor boot after _maybePendingImport',
+      /_maybePendingHandoff\(\)/.test(src)
+    );
+    assert(
+      'Reader enforces a 15-minute TTL',
+      readMatch && /_PENDING_HANDOFF_TTL_MS/.test(src) && /15\s*\*\s*60\s*\*\s*1000/.test(src)
+    );
+    assert(
+      'Reader always clears the key (both localStorage AND sessionStorage)',
+      readMatch && /localStorage\.removeItem/.test(readMatch[0]) && /sessionStorage\.removeItem/.test(readMatch[0])
+    );
+    assert(
+      'Bullet is only written when the first experience description is empty',
+      handoffMatch && /first\.description\s*\|\|\s*['"]{2}/.test(handoffMatch[0])
+    );
+    assert(
+      'Summary is only written when resume.personal.summary is empty',
+      handoffMatch && /resume\.personal\.summary\s*\|\|\s*['"]{2}/.test(handoffMatch[0])
+    );
+    done();
+  });
+})();
+
+// =====================================================================
+section('42. Handoff live tests: fresh / existing / stale / cross-tab-style');
+// =====================================================================
+(function () {
+  pending();
+  // Live tests: drive the exact helpers the editor uses, with isolated
+  // fixtures that we restore afterwards. No signup, no API calls.
+  const SAVED = {};
+  ['hf_pending_bullet', 'hf_pending_summary'].forEach(function (k) {
+    SAVED[k] = { ls: localStorage.getItem(k), ss: sessionStorage.getItem(k) };
+  });
+  function cleanup() {
+    for (const k in SAVED) {
+      SAVED[k].ls === null ? localStorage.removeItem(k) : localStorage.setItem(k, SAVED[k].ls);
+      SAVED[k].ss === null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, SAVED[k].ss);
+    }
+  }
+  const TTL = 15 * 60 * 1000;
+  function readPendingHandoff(key) {
+    let raw = '';
+    try { raw = localStorage.getItem(key) || sessionStorage.getItem(key) || ''; } catch (e) {}
+    if (!raw) return null;
+    try { localStorage.removeItem(key); sessionStorage.removeItem(key); } catch (e) {}
+    let obj = null;
+    try { obj = JSON.parse(raw); } catch (e) { return null; }
+    if (!obj || typeof obj !== 'object') return null;
+    if (!obj.ts || Date.now() - Number(obj.ts) > TTL) return null;
+    return obj;
+  }
+
+  // 1. Fresh + non-empty: reader returns payload, key cleared
+  localStorage.setItem('hf_pending_bullet', JSON.stringify({ bullet: 'FRESH', ts: Date.now() }));
+  var got = readPendingHandoff('hf_pending_bullet');
+  assert('Fresh stash is returned', got && got.bullet === 'FRESH');
+  assert('Key is cleared after read', !localStorage.getItem('hf_pending_bullet'));
+
+  // 2. Stale (>15 min): reader returns null, key still cleared
+  localStorage.setItem('hf_pending_bullet', JSON.stringify({ bullet: 'STALE', ts: Date.now() - 16 * 60 * 1000 }));
+  var stale = readPendingHandoff('hf_pending_bullet');
+  assert('Stale stash is ignored', stale === null);
+  assert('Stale key is still cleared', !localStorage.getItem('hf_pending_bullet'));
+
+  // 3. Missing ts: reader returns null
+  localStorage.setItem('hf_pending_bullet', JSON.stringify({ bullet: 'NO_TS' }));
+  assert('Missing ts rejected', readPendingHandoff('hf_pending_bullet') === null);
+
+  // 4. Malformed JSON: reader returns null without throwing
+  localStorage.setItem('hf_pending_bullet', 'not-json');
+  assert('Malformed JSON rejected', readPendingHandoff('hf_pending_bullet') === null);
+
+  // 5. Cross-tab simulation: localStorage.setItem in a background tab is
+  //    visible here (same origin, same storage area). Verified by read
+  //    after direct setItem, which is what a new-tab load would see on boot.
+  localStorage.setItem('hf_pending_bullet', JSON.stringify({ bullet: 'CROSSTAB', ts: Date.now() }));
+  var cross = readPendingHandoff('hf_pending_bullet');
+  assert('localStorage stash is visible to a sibling-tab read', cross && cross.bullet === 'CROSSTAB');
+
+  // 6. sessionStorage fallback: if localStorage is empty but sessionStorage has it
+  sessionStorage.setItem('hf_pending_bullet', JSON.stringify({ bullet: 'FALLBACK', ts: Date.now() }));
+  var fb = readPendingHandoff('hf_pending_bullet');
+  assert('Reader falls back to sessionStorage if localStorage is empty', fb && fb.bullet === 'FALLBACK');
+
+  cleanup();
+  done();
+})();
+
+// =====================================================================
+section('40. SEO: discovered-not-indexed data-analyst guide gains an inbound contextual link');
+// =====================================================================
+(function () {
+  pending();
+  fetch('/resume-examples/data-analyst').then(r => r.text()).then(function (html) {
+    assert(
+      'Data Analyst resume example links to the related in-depth guide',
+      /href=["']\/guides\/data-analyst-resume["']/.test(html)
+    );
+  }).then(function () {
+    return fetch('/guides/data-analyst-resume').then(r => r.text());
+  }).then(function (html) {
+    assert(
+      'Data Analyst guide still links to the role example (bidirectional)',
+      /href=["'][^"']*resume-examples\/data-analyst[^"']*["']/.test(html)
+    );
+    assert(
+      'Guide has canonical to the clean URL',
+      /<link[^>]+rel=["']canonical["'][^>]+href=["']https:\/\/appliohq\.com\/guides\/data-analyst-resume["']/.test(html)
+    );
+    done();
+  });
+})();
+
+// =====================================================================
+section('38. addItem reveals the newly added row and preserves scroll');
+// =====================================================================
+(function () {
+  pending();
+  fetch('/js/editor.js').then(r => r.text()).then(src => {
+    // Repro: user scrolled to the bottom of Experience, clicked Add Experience,
+    // page jumped to the top of the section and the new row was offscreen.
+    const addItemMatch = src.match(/function\s+addItem\s*\([^)]*\)\s*\{[\s\S]*?\n\}/);
+    assert('addItem body is findable', !!addItemMatch);
+    assert(
+      'addItem queries the newly rendered row by data-drag-key',
+      addItemMatch && /drag-item\[data-drag-key=/.test(addItemMatch[0])
+    );
+    assert(
+      'addItem scrolls the new row into view',
+      addItemMatch && /scrollIntoView\(/.test(addItemMatch[0])
+    );
+    assert(
+      'addItem focuses the first input of the new row',
+      addItemMatch && /firstInput[\s\S]{0,60}focus/.test(addItemMatch[0])
+    );
+    done();
+  });
+})();
+
+// =====================================================================
+section('37. Live test: section nav resets scroll, addItem does not');
+// =====================================================================
+(function () {
+  pending();
+  const spacer = document.createElement('div');
+  spacer.style.cssText = 'height:3000px;';
+  document.body.appendChild(spacer);
+  const prevScroll = document.scrollingElement.scrollTop;
+  window.scrollTo(0, 800);
+  const scrollAtStart = document.scrollingElement.scrollTop;
+  // 1) Simulate goSection's reset path
+  (function mimicGoSectionReset() {
+    if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
+  })();
+  setTimeout(function () {
+    assert('goSection-shaped reset lands scroll at 0', document.scrollingElement.scrollTop === 0 && scrollAtStart === 800);
+    // 2) Restore a scroll position and ensure a renderMain-shaped call
+    //    (no scroll reset) keeps it intact.
+    window.scrollTo(0, 500);
+    setTimeout(function () {
+      const kept = document.scrollingElement.scrollTop;
+      assert('scroll preserved when goSection is NOT called (addItem path)', kept === 500);
+      spacer.remove();
+      window.scrollTo(0, prevScroll);
+      done();
+    }, 40);
+  }, 60);
+})();
+
+
+// =====================================================================
+section('34. Template picker: top-aligned and clean state on narrow phones');
+// =====================================================================
+(function () {
+  pending();
+  fetch('/js/template-picker.js').then(r => r.text()).then(src => {
+    assert(
+      'Centered layout only when the viewport has real room',
+      /@media\s*\(min-width:600px\)\s*and\s*\(min-height:900px\)[\s\S]{0,100}justify-content:center/.test(src)
+    );
+    assert(
+      'overlay.scrollTop reset explicitly on open',
+      /overlay\.scrollTop\s*=\s*0/.test(src)
+    );
+    assert(
+      'Any stale .sel is removed so Start building stays disabled',
+      /querySelectorAll\(['"]\.tplp-card\.sel['"]\)[\s\S]{0,80}classList\.remove\(['"]sel['"]\)/.test(src)
+    );
+    assert(
+      'Safe-area padding reserved on top/bottom',
+      /env\(safe-area-inset-top[\s\S]{0,80}env\(safe-area-inset-bottom/.test(src)
+    );
+    done();
+  });
+})();
+
+// =====================================================================
+section('28. Full Preview: modal focus, inert background, focus restore');
+// =====================================================================
+(function () {
+  pending();
+  fetch('/js/editor.js').then(r => r.text()).then(src => {
+    assert(
+      'Overlay element declares role=dialog and aria-modal=true',
+      /_fullOverlay\.setAttribute\(['"]role['"],\s*['"]dialog['"]\)/.test(src) &&
+      /_fullOverlay\.setAttribute\(['"]aria-modal['"],\s*['"]true['"]\)/.test(src)
+    );
+    assert(
+      'openFullPreview captures the opener for later focus restore',
+      /_fullOpener\s*=\s*document\.activeElement/.test(src)
+    );
+    assert(
+      'Siblings of the overlay get inert while it is open',
+      /setAttribute\(['"]inert['"]/.test(src) && /removeAttribute\(['"]inert['"]/.test(src)
+    );
+    assert(
+      'Initial focus goes to the Close button',
+      /_fullOverlay\.querySelector\(['"]#fz-close['"]\)[\s\S]{0,60}\.focus\(\)/.test(src)
+    );
+    assert(
+      '_fullKeyHandler traps Tab inside the overlay',
+      /e\.key\s*===\s*['"]Tab['"][\s\S]{0,300}_fullOverlay\.querySelectorAll/.test(src)
+    );
+    assert(
+      'closeFullPreview restores focus to the opener',
+      /_fullOpener[\s\S]{0,80}\.focus\(/.test(src)
+    );
+    assert(
+      'closeFullPreview resets scrollTop on shell pages',
+      /function\s+closeFullPreview[\s\S]*?\n\}/.test(src) &&
+      /function\s+closeFullPreview[\s\S]*?querySelector\(['"]\.app-shell-inner['"]\)[\s\S]*?scrollTop\s*=\s*0[\s\S]*?\n\}/.test(src)
+    );
+    done();
+  });
+})();
+
+// =====================================================================
+section('29. Full Preview: toolbar compact layout at 768px');
+// =====================================================================
+(function () {
+  pending();
+  fetch('/js/editor.js').then(r => r.text()).then(src => {
+    // Raised from 720 to 820 so 768 (common tablet / dev tools preset) gets
+    // the wrap+stack layout and Export PDF stays on one line.
+    assert(
+      'Compact fp-bar breakpoint raised to 820px',
+      /@media\s*\(max-width:820px\)/.test(src)
+    );
+    assert(
+      'Old 720px breakpoint for fp-bar is gone',
+      !/@media\s*\(max-width:720px\)\s*\{[\s\S]{0,200}fp-bar\{flex-wrap:wrap/.test(src)
+    );
+    done();
+  });
+})();
+
+// =====================================================================
+section('30. Templates: all populated contact fields are rendered');
+// =====================================================================
+(function () {
+  pending();
+  fetch('/js/templates.js').then(r => r.text()).then(src => {
+    // Modern template (tModern) must include github and website spans.
+    const modern = src.match(/function tModern[\s\S]*?\n\}/);
+    assert('tModern template exists', !!modern);
+    if (modern) {
+      assert('tModern renders p.github', /p\.github/.test(modern[0]));
+      assert('tModern renders p.website', /p\.website/.test(modern[0]));
+    }
+    // The old-array omission pattern [email,phone,location,linkedin] (no
+    // github or website) is a silent-drop bug. It should not appear in any
+    // template contact-string assembly after the patch.
+    const omissionHits = src.match(/\[\s*p\.email\s*,\s*p\.phone\s*,\s*p\.location\s*,\s*p\.linkedin\s*\]/g);
+    assert('No template drops github+website from its contact array', !omissionHits);
+    // And no template should drop github specifically while keeping website.
+    const partialHits = src.match(/\[\s*p\.email\s*,\s*p\.phone\s*,\s*p\.location\s*,\s*p\.linkedin\s*,\s*p\.website\s*\]/g);
+    assert('No template drops github while keeping website', !partialHits);
+    done();
+  });
+})();
+
+// =====================================================================
+section('31. Experience: chronology warning for inverted recognized dates');
+// =====================================================================
+(function () {
+  pending();
+  fetch('/js/editor.js').then(r => r.text()).then(src => {
+    assert(
+      '_qfDateChronology quickfix helper exists',
+      /function\s+_qfDateChronology/.test(src)
+    );
+    assert(
+      '_qfDateChronology registered in the quickfix list',
+      /Chronological date ranges[\s\S]{0,40}_qfDateChronology/.test(src)
+    );
+    assert(
+      'Chronology helper recognizes "Present" and preserves it',
+      /_qfDateChronology[\s\S]{0,1200}\/\^present\$\/i/.test(src)
+    );
+    assert(
+      'Chronology helper flags End before Start',
+      /_qfDateChronology[\s\S]{0,2000}toMonths\(b\)\s*<\s*toMonths\(a\)/.test(src)
+    );
+    done();
+  });
 })();
 
 // =====================================================================

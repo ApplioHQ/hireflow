@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>250+ Resume Bullet Point Examples by Role (2026) | Applio</title>
 <meta name="description" content="250+ proven resume bullet points organized by role: software engineer, product manager, data scientist, marketing manager, nurse, sales, and more. Click any bullet to copy. Free.">
 <link rel="canonical" href="https://appliohq.com/tools/resume-bullet-examples">
@@ -594,7 +595,7 @@ function _bxRender() {
             '<div class="bx-bullet-text">' + _esc(b) + '</div>' +
             '<div class="bx-bullet-actions">' +
               '<button class="bx-btn" onclick="_bxCopy(this, \'' + id + '\')">Copy</button>' +
-              '<a class="bx-btn bx-btn-primary" href="/login?mode=signup&bullet=' + encodeURIComponent(b.slice(0,200)) + '">Add to resume</a>' +
+              '<a class="bx-btn bx-btn-primary" href="/login?mode=signup" data-bullet-add="' + _esc(b) + '" onpointerdown="_bxStashBullet(this)" onclick="_bxStashBullet(this)">Add to resume</a>' +
             '</div>' +
           '</div>';
         totalShown++;
@@ -607,6 +608,26 @@ function _bxRender() {
 
   list.innerHTML = html;
   document.getElementById('bx-empty').hidden = totalShown > 0;
+}
+
+// Stash the bullet so the editor can pick it up post-signup. Rules:
+//   1. NEVER in the request URL, Referer header, or server logs.
+//   2. localStorage, not sessionStorage -- middle-click / "open in new tab"
+//      opens a new browsing context where sessionStorage is empty.
+//   3. pointerdown-fire (not click-only) so right-click "open in new tab"
+//      and middle-click (which don't always fire click) still stash.
+//   4. Timestamp with a 15-minute TTL so a stray stash doesn't ambush an
+//      existing account weeks later.
+//   5. Editor.js consumes + removes the key, and refuses to clobber an
+//      existing resume field.
+function _bxStashBullet(a) {
+  try {
+    var b = a && a.getAttribute && a.getAttribute('data-bullet-add') || '';
+    if (!b) return;
+    var payload = JSON.stringify({ bullet: b.slice(0, 2000), ts: Date.now() });
+    try { localStorage.setItem('hf_pending_bullet', payload); }
+    catch (e) { try { sessionStorage.setItem('hf_pending_bullet', payload); } catch (_) {} }
+  } catch (e) {}
 }
 
 function _bxCopy(btn, id) {

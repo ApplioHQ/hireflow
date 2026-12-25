@@ -28,7 +28,11 @@
   var css = document.createElement('style');
   css.id = 'tplp-css';
   css.textContent = ''
-    + '#tplp-overlay{position:fixed;inset:0;z-index:99998;background:#07091a;color:#e6e9f5;overflow-y:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:var(--font-display,Sora),-apple-system,BlinkMacSystemFont,sans-serif;}'
+    + '#tplp-overlay{position:fixed;inset:0;z-index:99998;background:#07091a;color:#e6e9f5;overflow-y:auto;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:env(safe-area-inset-top,0);padding-bottom:env(safe-area-inset-bottom,0);font-family:var(--font-display,Sora),-apple-system,BlinkMacSystemFont,sans-serif;}'
+    /* Narrow viewports (phones) always start at the top so the gallery's
+       first row is in view. Desktop/tablets with room to spare get the
+       original centered layout. */
+    + '@media (min-width:600px) and (min-height:900px){#tplp-overlay{justify-content:center;}}'
     + '.tplp-bg{position:fixed;inset:0;overflow:hidden;pointer-events:none;}'
     + '.tplp-orb{position:absolute;border-radius:50%;mix-blend-mode:screen;filter:blur(80px);opacity:.3;}'
     + '.tplp-o1{width:340px;height:340px;background:radial-gradient(circle,#6d4dfc,transparent 70%);top:-80px;left:-60px;animation:tplpD1 19s ease-in-out infinite;}'
@@ -89,6 +93,20 @@
     + '</div>';
   document.body.appendChild(overlay);
   document.documentElement.style.overflow = 'hidden';
+  // Reset scroll to the top of the gallery on every open. The overlay
+  // DOM is fresh, so overlay.scrollTop is 0 by default, but on narrow
+  // viewports the "justify-content:center" layout can start with the
+  // gallery's top clipped above the viewport, which reads as "opened
+  // mid-list". The @media (min-height:720px) rule above flips the
+  // layout to flex-start on short screens; also force scrollTop=0 after
+  // paint so the title + first card row are always in view.
+  overlay.scrollTop = 0;
+  requestAnimationFrame(function () {
+    overlay.scrollTop = 0;
+    // Defensive: overlay is fresh so .sel should already be absent, but
+    // guard so "Start building" stays disabled until a real pick.
+    overlay.querySelectorAll('.tplp-card.sel').forEach(function (c) { c.classList.remove('sel'); });
+  });
 
   var selected = null;
 

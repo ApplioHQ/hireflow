@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Free AI Resume Summary Generator, Write Yours in Seconds | Applio</title>
 <meta name="description" content="Generate a professional resume summary in seconds. AI writes a compelling 2-3 sentence summary tailored to your role and experience level. Free, no sign-up. Edit and copy instantly.">
 <link rel="canonical" href="https://appliohq.com/tools/resume-summary-generator">
@@ -209,10 +210,25 @@
 
 <script>
 function _sgClick() {
-  var role = document.getElementById('sg-role').value.trim();
+  var role = (document.getElementById('sg-role').value || '').trim();
   var exp = document.getElementById('sg-exp').value;
+  // Earlier version silently dropped the strengths field; the editor needs
+  // it to seed the summary draft properly.
+  var strengths = (document.getElementById('sg-strengths').value || '').trim();
   if (role) {
-    window.location.href = '/login?mode=signup&hint=summary&role=' + encodeURIComponent(role);
+    // localStorage, not sessionStorage -- new tab / middle-click opens a
+    // fresh context where sessionStorage is empty. Timestamp for 15-min
+    // TTL; editor.js consumes + removes the key and refuses to clobber an
+    // existing resume.personal.summary.
+    var payload = JSON.stringify({
+      role: role.slice(0, 200),
+      exp: String(exp || '').slice(0, 20),
+      strengths: strengths.slice(0, 2000),
+      ts: Date.now()
+    });
+    try { localStorage.setItem('hf_pending_summary', payload); }
+    catch (e) { try { sessionStorage.setItem('hf_pending_summary', payload); } catch (_) {} }
+    window.location.href = '/login?mode=signup';
     return false;
   }
   return true;

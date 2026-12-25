@@ -6,3 +6,27 @@ body.has-dock .main-area{padding-bottom:100px}body.has-dock .action-row{margin-b
 .ats-ta.invalid{border-color:var(--danger,#ef4444)!important;box-shadow:0 0 0 2px rgba(239,68,68,.18)!important}.ats-required-hint{color:var(--danger,#ef4444);font-size:11px;margin-top:4px;display:none}.ats-ta.invalid~.ats-ta-bar .ats-required-hint{display:block}
 .jd-shared-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:4px;background:rgba(99,102,241,.12);color:var(--accent,#6d4dfc);font-size:11px;font-weight:500}
 .tailor-diff-card{border:1px solid var(--border,rgba(255,255,255,.12));border-radius:10px;padding:14px;margin:10px 0;background:var(--bg-2,#1e1e1e)}.tailor-diff-old{color:var(--danger,#ef4444);text-decoration:line-through;font-size:13px;line-height:1.5;margin-bottom:8px}.tailor-diff-new{color:var(--success,#22c55e);font-size:13px;line-height:1.5;margin-bottom:10px}.tailor-diff-actions{display:flex;gap:8px}.tailor-diff-actions button{padding:6px 14px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;border:none}.tailor-diff-accept{background:var(--accent,#6d4dfc);color:#fff}.tailor-diff-reject{background:transparent;border:1px solid var(--border,rgba(255,255,255,.12))!important;color:var(--muted,#a1a1aa)}
+
+/* Anon signup bar: iOS safe-area + narrow responsive layout.
+   bottom:18px sat under the iOS keyboard accessory / home indicator
+   in iPhone Mirroring. On narrow widths the inline-flex squeezed the
+   message into a 1-word-wide column. Allow it to wrap and reserve the
+   safe-area. When the dock is also on the page, lift the bar above it
+   so the CTA isn't buried behind a ~128px-tall dock sitting at bottom:8px. */
+.anon-bar{bottom:max(18px, env(safe-area-inset-bottom, 0px) + 12px)}
+/* Desktop dock (~128px tall) is visible on >=481px and overlays the viewport
+   bottom. Lift the bar above it so the signup CTA isn't buried behind the
+   dock pill. */
+@media (min-width:481px){
+  body.has-dock .anon-bar{bottom:max(150px, env(safe-area-inset-bottom, 0px) + 150px)}
+}
+@media (max-width:480px){
+  /* Narrow phones use the editor's .mobile-nav (~52px) instead of the dock.
+     Reserve just above the mobile nav plus iOS safe area. */
+  .anon-bar{left:8px;right:8px;transform:translateY(160%);max-width:calc(100vw - 16px);width:auto;bottom:max(70px, env(safe-area-inset-bottom, 0px) + 68px)}
+  .anon-bar.show{transform:translateY(0)}
+  .anon-bar-in{flex-wrap:wrap;gap:8px 12px;padding:12px 14px;padding-right:32px}
+  .anon-bar-msg{flex:1 1 100%;font-size:13px;line-height:1.35}
+  .anon-bar .btn{flex:1 1 auto}
+  .anon-bar-x{position:absolute;top:6px;right:8px}
+}

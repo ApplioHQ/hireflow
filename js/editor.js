@@ -401,7 +401,12 @@ function goSection(key) {
   currentSection = key;
   document.querySelectorAll('.sidebar-item').forEach(i => i.classList.toggle('active', i.dataset.section === key));
   renderMain();
+  // Only a cross-section navigation resets scroll. Same-section re-renders
+  // (addItem, etc.) leave scroll alone and reveal the new row themselves.
+  // Reset both: .main-area (desktop, where #main is the scroller) and the
+  // document scrollingElement (narrow widths, where the HTML scrolls).
   const m = document.querySelector('.main-area'); if (m) m.scrollTo({ top: 0, behavior: 'smooth' });
+  if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
   _closeMobileDrawers && _closeMobileDrawers();
   // Track AI-tool section visits separately (they have their own AI counters);
   // track general content sections so we know which resume sections users actually fill in.
@@ -458,21 +463,34 @@ function renderMain() {
     _refreshCompletion();
     if (currentSection === 'dashboard') _mountFolders();
     // Dock-overlap safety: ensure the primary action-row (Continue, Save,
-    // etc.) is scrolled into view above the dock after the section renders.
-    // scroll-margin-bottom:110px in appshell.js CSS takes care of the
-    // positioning. Deferred to the next frame so the render has settled.
+    // etc.) is scrolled into view above the dock after the section renders --
+    // but ONLY when the whole section still fits above the dock. If the
+    // section is taller than the visible area, forcing action-row into view
+    // pushes the section's header (eg. "Personal Info") off the top of the
+    // viewport, which reads as "opened near the bottom". Deferred to the
+    // next frame so the render has settled.
     requestAnimationFrame(function () {
       try {
         var mainScroll = document.getElementById('main');
         var actionRow = mainEl.querySelector('.action-row');
         var dock = document.querySelector('.app-dock');
+        // Scroll reset lives in goSection() now so same-section re-renders
+        // (addItem, removeItem, save-triggered refreshes) can preserve the
+        // user's scroll position and reveal the new/changed item.
         if (!actionRow || !mainScroll || !dock) return;
-        var rowRect = actionRow.getBoundingClientRect();
-        var dockTop = dock.getBoundingClientRect().top;
-        // Only intervene when the action-row is BELOW the dock (hidden).
-        // A row already in view on short sections is left alone.
-        if (rowRect.bottom > dockTop) {
-          actionRow.scrollIntoView({ block: 'end', behavior: 'instant' });
+        var mainRect = mainScroll.getBoundingClientRect();
+        var sectionCard = mainEl.querySelector('.section-card') || mainEl.firstElementChild;
+        var sectionH = sectionCard ? sectionCard.getBoundingClientRect().height : mainEl.scrollHeight;
+        var dockRect = dock.getBoundingClientRect();
+        var availableH = dockRect.top - mainRect.top;
+        // Only lift the action-row above the dock when the whole card fits
+        // above the dock -- otherwise leave the user at the top so the
+        // section header is visible and they can scroll naturally.
+        if (sectionH <= availableH) {
+          var rowRect = actionRow.getBoundingClientRect();
+          if (rowRect.bottom > dockRect.top) {
+            actionRow.scrollIntoView({ block: 'end', behavior: 'instant' });
+          }
         }
       } catch (e) {}
     });
@@ -1816,6 +1834,56 @@ function _qfDateFormat() {
   }];
 }
 
+// Flag Start > End date ranges for recognized formats only, so free-form
+// strings ("Summer 2024", "Jan-Mar 2023") are left alone. Present/blank
+// end never fires. Non-blocking: surfaced as an info-level quickfix, same
+// channel as _qfDateFormat; the user keeps whatever they typed.
+function _qfDateChronology() {
+  const parse = s => {
+    s = String(s || '').trim();
+    if (!s || /^present$/i.test(s)) return null;
+    // "Jan 2023", "January 2023", "Jan. 2023"
+    const mMon = s.match(/^([A-Za-z]{3,9})\.?\s+(\d{4})$/);
+    if (mMon) {
+      const months = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+      const mi = months.indexOf(mMon[1].slice(0, 3).toLowerCase());
+      if (mi >= 0) return { y: +mMon[2], m: mi };
+    }
+    // "01/2023" or "1/2023"
+    const mSlash = s.match(/^(\d{1,2})\/(\d{4})$/);
+    if (mSlash) return { y: +mSlash[2], m: +mSlash[1] - 1 };
+    // "01/05/2023" or "01/05/23"
+    const mSlashD = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+    if (mSlashD) {
+      let yr = +mSlashD[3]; if (yr < 100) yr += 2000;
+      return { y: yr, m: +mSlashD[1] - 1 };
+    }
+    // "2023"
+    if (/^\d{4}$/.test(s)) return { y: +s, m: 0 };
+    return null;
+  };
+  const toMonths = d => d.y * 12 + d.m;
+  const inverted = [];
+  const scan = (key, label) => {
+    (resume[key] || []).forEach((it, i) => {
+      const a = parse(it.start), b = parse(it.end);
+      if (a && b && toMonths(b) < toMonths(a)) {
+        inverted.push({ key, idx: i, label: (it.title || it.school || (label + ' ' + (i + 1))), start: it.start, end: it.end });
+      }
+    });
+  };
+  scan('experience', 'Experience');
+  scan('education', 'Education');
+  if (!inverted.length) return [];
+  return [{
+    level: 'info',
+    title: inverted.length + ' date range' + (inverted.length > 1 ? 's' : '') + ' with End before Start',
+    detail: inverted.map(x => '“' + x.label + '” (' + x.start + ' -> ' + x.end + ')').join(', ') +
+            '. Dates look inverted. Free-form dates and “Present” are preserved.',
+    action: { type: 'goto', section: inverted[0].key, focus: inverted[0].key + '.' + inverted[0].idx + '.end' }
+  }];
+}
+
 function _qfBulletLength() {
   var issues = [];
   _qfBullets().forEach(function (b) {
@@ -1852,6 +1920,7 @@ const QF_CHECKS = [
   { name: 'Summary length', fn: _qfSummary },
   { name: 'No duplicate skills', fn: _qfDupSkills },
   { name: 'Consistent date formats', fn: _qfDateFormat },
+  { name: 'Chronological date ranges', fn: _qfDateChronology },
   { name: 'Bullet length', fn: _qfBulletLength },
   { name: 'No first-person pronouns', fn: _qfFirstPerson },
 ];
@@ -3751,12 +3820,36 @@ function _fpGoto(dir) {
   scroll.scrollTo({ top: Math.round(target * _fpStep()), behavior: 'smooth' });
 }
 
+let _fullOpener = null;   // element to restore focus to after close
 function openFullPreview() {
   if (!_fullOverlay) _buildFullOverlay();
+  _fullOpener = document.activeElement;
   _fullOverlay.style.display = 'flex';
   document.body.style.overflow = 'hidden';   // lock background scroll while open
-  requestAnimationFrame(() => { _fullOverlay.style.opacity = '1'; _fullOverlay.classList.add('hf-fp-in'); });
+  // Make everything behind the overlay inert so Tab cannot land on the
+  // dock, topbar, mini-preview, or anything else outside the modal.
+  // Without this, Tab can reach fixed dock links whose focus-scroll shifts
+  // the shell and exposes the body-bg strip the earlier resize fix cleared.
+  for (const sib of document.body.children) {
+    if (sib !== _fullOverlay && sib.nodeType === 1) {
+      sib.setAttribute('inert', '');
+      sib.setAttribute('aria-hidden', 'true');
+    }
+  }
+  requestAnimationFrame(() => {
+    _fullOverlay.style.opacity = '1';
+    _fullOverlay.classList.add('hf-fp-in');
+    // Set initial focus to the close button so keyboard users land in
+    // the modal, and Tab from here walks the overlay's own focusables.
+    const closeBtn = _fullOverlay.querySelector('#fz-close');
+    if (closeBtn) closeBtn.focus();
+  });
   document.addEventListener('keydown', _fullKeyHandler);
+  // Populate the overlay's iframe. Must come after the overlay is attached
+  // and sized by the rAF above; writeResumeFrame measures the iframe in
+  // doc.fonts.ready and then fits/paginates. Was accidentally dropped when
+  // the focus-trap code landed in this function -- without this call the
+  // overlay opens with a blank white strip and a 58-pixel-tall iframe.
   _renderFullPreview();
 }
 
@@ -3767,10 +3860,42 @@ function closeFullPreview() {
   document.body.style.overflow = '';
   setTimeout(() => { if (_fullOverlay) _fullOverlay.style.display = 'none'; }, 220);
   document.removeEventListener('keydown', _fullKeyHandler);
+  // Restore focus to the opener so keyboard users continue from where
+  // they invoked the overlay; strip inert from the background.
+  for (const sib of document.body.children) {
+    if (sib !== _fullOverlay && sib.nodeType === 1) {
+      sib.removeAttribute('inert');
+      sib.removeAttribute('aria-hidden');
+    }
+  }
+  // Clear any scrollTop the browser retained from focusing dock links
+  // or anchors behind the overlay before inert was in place. Same clamp
+  // the appshell scroll-reset applies; harmless when already 0.
+  if (document.querySelector('.app-shell-inner') && document.scrollingElement) {
+    document.scrollingElement.scrollTop = 0;
+  }
+  if (_fullOpener && typeof _fullOpener.focus === 'function') {
+    try { _fullOpener.focus({ preventScroll: true }); } catch (e) { _fullOpener.focus(); }
+  }
+  _fullOpener = null;
 }
 
 function _fullKeyHandler(e) {
   if (e.key === 'Escape') return closeFullPreview();
+  // Trap Tab/Shift+Tab inside the overlay. inert on the siblings already
+  // blocks outbound tabbing in modern browsers, but older engines (and
+  // any residual focusables inside the overlay) still need the trap so
+  // Tab cycles between the first and last focusable in the modal.
+  if (e.key === 'Tab' && _fullOverlay) {
+    const focusables = _fullOverlay.querySelectorAll(
+      'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    );
+    if (!focusables.length) return;
+    const first = focusables[0], last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    return;
+  }
   if (e.key === '+' || e.key === '=') { e.preventDefault(); setFullZoom(0.15); }
   else if (e.key === '-' || e.key === '_') { e.preventDefault(); setFullZoom(-0.15); }
   else if (e.key === '0') { e.preventDefault(); _fitFullPreview('width'); }
@@ -3939,7 +4064,11 @@ function _buildFullOverlay() {
     // 455-550px despite the previous 620px rule, because fp-zoom and
     // fp-fitgroup are direct children of .fp-bar (not inside fp-left /
     // fp-right) and the previous rule only reset those two containers.
-    '@media (max-width:720px){' +
+    // Raised 720px -> 820px: at 768 CSS px (common tablet / Chrome side-panel)
+    // the full bar still fit horizontally but zoom + "Fit to 1 page" labels
+    // overprinted and "Export PDF ->" wrapped to two lines. 820px covers 768
+    // and the 800px dev-tools preset with cushion.
+    '@media (max-width:820px){' +
       '#full-preview-overlay .fp-bar{flex-wrap:wrap;gap:8px 12px;padding:8px 14px;align-items:center;}' +
       '#full-preview-overlay .fp-left{flex:1 1 auto;min-width:0;justify-content:flex-start;flex-wrap:wrap;gap:8px;}' +
       '#full-preview-overlay .fp-right{flex:0 0 auto;justify-content:flex-end;gap:8px;}' +
@@ -3967,6 +4096,9 @@ function _buildFullOverlay() {
 
   _fullOverlay = document.createElement('div');
   _fullOverlay.id = 'full-preview-overlay';
+  _fullOverlay.setAttribute('role', 'dialog');
+  _fullOverlay.setAttribute('aria-modal', 'true');
+  _fullOverlay.setAttribute('aria-label', 'Full resume preview');
   _fullOverlay.innerHTML =
     '<div class="fp-bar">' +
       '<div class="fp-left"><span class="fp-brand"><img src="logo-mark.png" width="22" height="22" alt="">Preview</span>' +
@@ -4112,7 +4244,26 @@ function nextSection(s) {
   document.querySelectorAll('.sidebar-item').forEach(i => i.classList.toggle('active', i.dataset.section === s));
   renderMain();
 }
-function addItem(key, b) { resume[key].push(b); save(); renderMain(); }
+function addItem(key, b) {
+  resume[key].push(b);
+  save();
+  renderMain();
+  // Reveal the newly added row -- previously renderMain's scroll-reset ran
+  // on every re-render and left the new entry below the fold. Deferred a
+  // frame so the row exists in the DOM; focus its first input so a
+  // keyboard user can start typing immediately, and scroll it into view
+  // with a small top margin so the row's header isn't hugging the dock.
+  requestAnimationFrame(function () {
+    try {
+      var rows = document.querySelectorAll('.drag-item[data-drag-key="' + key + '"]');
+      var last = rows[rows.length - 1];
+      if (!last) return;
+      last.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      var firstInput = last.querySelector('input:not([type=hidden]):not([disabled]), textarea');
+      if (firstInput) setTimeout(function () { firstInput.focus({ preventScroll: true }); }, 220);
+    } catch (e) {}
+  });
+}
 function removeItem(key, idx) {
   const removed = resume[key][idx];
   resume[key].splice(idx, 1); save(); renderMain();
@@ -5542,6 +5693,10 @@ function _promptSignup(action) {
   const bd = document.createElement('div');
   bd.id = 'signup-prompt-bd';
   bd.className = 'modal-backdrop open';
+  // Must sit above the Full Preview overlay (z-index 99998) and any
+  // preview drawer so the gate is always visible when a guest hits a
+  // paywall. Belt-and-braces with the Full-Preview teardown above.
+  bd.style.zIndex = '100000';
   bd.innerHTML =
     '<div class="modal" style="max-width:440px; text-align:center;">' +
       '<button class="modal-close" onclick="document.getElementById(\'signup-prompt-bd\').remove()">×</button>' +
@@ -5580,6 +5735,16 @@ function _initAnonUI() {
     if (!el) return;
     e.preventDefault(); e.stopPropagation();
     try { localStorage.setItem('hf_after_signup', 'export'); } catch (_) {}
+    // Full Preview overlay sits at z-index 99998 and the preview drawer is
+    // also above the app's standard .modal-backdrop. Showing the signup
+    // prompt without tearing those down left the modal invisible beneath
+    // two layers (reproduced on iPhone guest: Export PDF "did nothing"
+    // until both Full Preview and the drawer were dismissed). Close them
+    // first so the signup lands at the top of the stack where the user
+    // tapped from.
+    try { if (typeof closeFullPreview === 'function' && document.getElementById('full-preview-overlay') && _fullOverlay && _fullOverlay.style.display !== 'none') closeFullPreview(); } catch (_) {}
+    const drawer = document.querySelector('.preview-drawer.open, #preview-drawer.open');
+    if (drawer) drawer.classList.remove('open');
     _promptSignup('download your resume as a PDF');
   }, true);
   _anonBarInject();
@@ -6465,6 +6630,72 @@ function _maybePendingImport() {
   setTimeout(function () { if (typeof importResume === 'function') importResume(); }, 350);
 }
 
+// Pending-handoff pickup for the two guest tool flows (bullet examples and
+// summary generator). Rules:
+//   * 15-minute TTL so a stale stash from weeks ago never ambushes an edit.
+//   * Never overwrite an existing resume field -- only fill when the target
+//     is empty. The alternative (merging) risks clobbering a returning
+//     user's real work.
+//   * Always clear the key on consume OR expiry, including on skip paths,
+//     so we never re-trigger.
+const _PENDING_HANDOFF_TTL_MS = 15 * 60 * 1000;
+function _readPendingHandoff(key) {
+  let raw = '';
+  try { raw = localStorage.getItem(key) || sessionStorage.getItem(key) || ''; } catch (e) {}
+  if (!raw) return null;
+  // Always clear so we don't keep trying.
+  try { localStorage.removeItem(key); sessionStorage.removeItem(key); } catch (e) {}
+  let obj = null;
+  try { obj = JSON.parse(raw); } catch (e) { return null; }
+  if (!obj || typeof obj !== 'object') return null;
+  if (!obj.ts || (Date.now() - Number(obj.ts) > _PENDING_HANDOFF_TTL_MS)) return null;
+  return obj;
+}
+function _maybePendingHandoff() {
+  if (!resume) return;
+  // Bullet handoff: append as the description of the first experience entry
+  // ONLY when that entry has no description yet. If no experience rows
+  // exist, create a blank one so the bullet has a home, but never modify
+  // other fields. Does not trigger on full accounts with real experience text.
+  var bulletObj = _readPendingHandoff('hf_pending_bullet');
+  if (bulletObj && bulletObj.bullet) {
+    try {
+      if (!Array.isArray(resume.experience)) resume.experience = [];
+      if (!resume.experience.length) {
+        resume.experience.push({ title: '', company: '', start: '', end: '', location: '', description: '' });
+      }
+      var first = resume.experience[0];
+      if (first && !String(first.description || '').trim()) {
+        first.description = String(bulletObj.bullet).slice(0, 2000);
+        save();
+        if (typeof toast === 'function') toast('Bullet added from your library', { type: 'success' });
+      }
+    } catch (e) {}
+  }
+  // Summary handoff: fill resume.personal.summary ONLY when currently empty.
+  // Format: "<Role> with <exp> of experience. <strengths>". A tag line the
+  // user can edit before continuing; we never silently keep or send it.
+  var sumObj = _readPendingHandoff('hf_pending_summary');
+  if (sumObj && sumObj.role) {
+    try {
+      if (!resume.personal || typeof resume.personal !== 'object') resume.personal = {};
+      if (!String(resume.personal.summary || '').trim()) {
+        var parts = [];
+        var r = String(sumObj.role || '').slice(0, 200).trim();
+        var e = String(sumObj.exp || '').slice(0, 20).trim();
+        var s = String(sumObj.strengths || '').slice(0, 2000).trim();
+        if (r) parts.push(r + (e ? ' with ' + e + ' of experience' : ''));
+        if (s) parts.push(s);
+        if (parts.length) {
+          resume.personal.summary = parts.join('. ').replace(/\.{2,}/g, '.');
+          save();
+          if (typeof toast === 'function') toast('Summary draft loaded', { type: 'success' });
+        }
+      }
+    } catch (ex) {}
+  }
+}
+
 // One-time cloud hydrate: on a fresh device or after cleared storage, the local
 // working copy is empty even though a saved resume exists in the cloud. Pull it
 // so the user doesn't see a blank editor and overwrite their real resume. We only
@@ -6515,6 +6746,12 @@ async function _hydrateFromCloud() {
   // Only auto-open the ATS-funnel import for ALREADY-onboarded users; for brand-new
   // users the mandatory onboarding flow handles their pasted resume on its import step.
   if (localStorage.getItem('hf_onboarded')) _maybePendingImport();
+  // Pick up guest-tool handoff keys set on the bullet-examples and
+  // summary-generator pages before the user signed up. Runs for anon and
+  // signed-in alike; _maybePendingHandoff refuses to overwrite non-empty
+  // fields, so returning users never see their work changed. It also fires
+  // on dashboard-landing signups where _maybePendingImport is a no-op.
+  _maybePendingHandoff();
   const _deepLinked = _maybeDeepLinkTailor();   // Job Tracker "Tailor resume" deep link
   // Returning users with a real resume get their instant score on load, unless we just
   // deep-linked them into the tailor flow (don't stack a score modal over that).

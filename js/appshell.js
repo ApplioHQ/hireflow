@@ -165,6 +165,42 @@
   document.body.classList.add('has-dock');
   document.documentElement.classList.add('has-dock');
 
+  // Narrow->wide resize leaves a stale scrollTop on the root scroller.
+  // The editor's CSS is `body.app-body{height:100vh;overflow:hidden}` at
+  // desktop width (>=901px) and `height:auto;overflow-y:auto` at <=900px.
+  // If a user scrolled at narrow and then widened the window back, the
+  // browser keeps scrollTop at its previously-valid value (clamped to the
+  // narrow layout's scrollable range, typically 64px) even after the
+  // layout collapses to a fixed viewport-sized shell. That leaves the
+  // topbar scrolled above the viewport and exposes the body-bg band
+  // below the shell as a near-black strip behind the dock. The browser
+  // does not auto-clamp scrollTop on an overflow:hidden switch, so we do.
+  var _narrowMql = matchMedia('(max-width: 900px)');
+  function _resetStaleScroll() {
+    if (_narrowMql.matches) return;              // still narrow -> user is scrolling
+    if (!document.querySelector('.app-shell-inner')) return;  // non-shell page
+    if (document.scrollingElement && document.scrollingElement.scrollTop !== 0) {
+      document.scrollingElement.scrollTop = 0;
+    }
+  }
+  if (_narrowMql.addEventListener) {
+    _narrowMql.addEventListener('change', _resetStaleScroll);
+  } else if (_narrowMql.addListener) {
+    _narrowMql.addListener(_resetStaleScroll);   // Safari <14
+  }
+  // Also on every resize as a safety net (DevTools drag, rotation, etc).
+  var _resizeRaf = 0;
+  window.addEventListener('resize', function () {
+    if (_resizeRaf) return;
+    _resizeRaf = requestAnimationFrame(function () {
+      _resizeRaf = 0;
+      _resetStaleScroll();
+    });
+  });
+  // Fire once on load in case the page was navigated to or hard-reloaded
+  // with a persisted scrollTop (Chrome restores scroll on reload).
+  _resetStaleScroll();
+
   var scroll = dock.querySelector('.dock-scroll');
   var panel = dock.querySelector('.dock-panel');
   var nodes = [].slice.call(dock.querySelectorAll('.dock-item'));

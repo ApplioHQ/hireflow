@@ -726,6 +726,45 @@ function autoGroupShim(allResumes, folders, dismissed) {
 })();
 
 // =====================================================================
+section('27. Dock: narrow->scroll->wide no longer leaves a body-bg strip');
+// =====================================================================
+(function () {
+  pending();
+  fetch('/js/appshell.js').then(r => r.text()).then(src => {
+    // The editor switches between two layouts at 900px: narrow lets body
+    // scroll (height:auto, overflow-y:auto); wide clamps body to 100vh
+    // with overflow:hidden. If a user scrolled while narrow, the root
+    // scrollTop stays pinned (clamped to the then-narrow scrollable range,
+    // typically 64px) when the window widens back. Browser does NOT
+    // auto-clamp scrollTop on an overflow:hidden switch, so the topbar
+    // scrolls above the viewport and 64px of body-bg peeks out below the
+    // shell as a near-black strip behind the dock. Check appshell.js
+    // installs the mitigation.
+    assert(
+      'matchMedia (max-width:900px) listener is installed for layout switch',
+      /matchMedia\(['"]\(max-width:\s*900px\)['"]\)/.test(src)
+    );
+    assert(
+      'Stale-scroll reset function exists',
+      /function\s+_resetStaleScroll/.test(src)
+    );
+    assert(
+      'Reset is gated to pages with .app-shell-inner (non-shell pages untouched)',
+      /_resetStaleScroll[\s\S]{0,400}querySelector\(['"]\.app-shell-inner['"]\)/.test(src)
+    );
+    assert(
+      'Window resize also triggers the check as a safety net',
+      /addEventListener\(['"]resize['"]/.test(src)
+    );
+    assert(
+      'Fired once on load for hard-reload persisted scroll',
+      /_resetStaleScroll\(\);\s*\}?\s*\)?\s*\(?/.test(src)
+    );
+    done();
+  });
+})();
+
+// =====================================================================
 section('26. Dock: body padding-bottom gated to pages without app-shell-inner');
 // =====================================================================
 (function () {

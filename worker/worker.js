@@ -5332,17 +5332,32 @@ Requirements:
 
   // One-shot calls can return a short/refused/placeholder response
   // intermittently, especially for thin resumes. Retry once with a small
-  // temperature bump before failing the user and losing the Autopilot run.
+  // temperature bump. Keep the retry budget tight (2 attempts, not 3) so
+  // we don't burn 60s waiting on Cloudflare Workers AI before failing.
+  //
+  // minLen=60 non-whitespace chars (~ a single short sentence) is enough
+  // to filter real garbage ("Error", "Sorry, I can't...") while letting
+  // short-but-valid letters for a thin resume through.
   let cleaned = "";
   let lastReason = "";
+  let best = "";
   for (let attempt = 0; attempt < 2; attempt++) {
-    const temp = attempt === 0 ? 0.3 : 0.5;
+    const temp = attempt === 0 ? 0.3 : 0.6;
     const out = await runAI(env, sys, userMsg, { model: SMART_MODEL, max_tokens: 900, temperature: temp });
     cleaned = _cleanProse(out);
-    lastReason = _brokenReason(cleaned, { minLen: 120 });
+    if (cleaned.length > best.length) best = cleaned;
+    lastReason = _brokenReason(cleaned, { minLen: 60 });
     if (!lastReason) return { text: cleaned };
+    console.error("cover-letter attempt " + (attempt + 1) + " rejected: " + lastReason + " (len=" + cleaned.length + ")");
   }
-  throw err(502, "The cover letter didn't come out right after a retry (" + lastReason + "). Try adjusting the tone or adding highlights.");
+  // Final fallback: if the best attempt is at least a few lines of real prose
+  // (300+ chars, no refusal, no placeholder), hand it back with a server
+  // warning instead of failing the whole request. Users get something they
+  // can edit rather than a total miss.
+  if (best && best.length >= 300 && !_REFUSAL_RE.test(best) && !_PLACEHOLDER_RE.test(best)) {
+    return { text: best, warning: "short-draft" };
+  }
+  throw err(502, "The cover letter came back " + lastReason + ". Thin resumes sometimes produce short drafts the model won't commit to -- add a couple more experience lines or specific highlights and try again.");
 }
 
 // ============ Letter Writer ============

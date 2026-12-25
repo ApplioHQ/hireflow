@@ -554,25 +554,11 @@ function _render(d){
     // Target = 8% above median, but never beyond p75 (hi) when we know it.
     var rawTarget = Math.round(mid * 1.08);
     var negoTarget = hi > 0 ? Math.min(rawTarget, hi) : rawTarget;
-    html += '<div class="sw-card" id="nego-card" data-nego-target="'+negoTarget+'" data-nego-cur="'+cur+'">'
+    html += '<div class="sw-card" id="nego-card" data-nego-target="'+negoTarget+'" data-nego-p75="'+(hi||0)+'" data-nego-cur="'+cur+'" data-nego-prose="'+esc(d.negotiation||'')+'" data-nego-trendpct="'+(d.trend==='up'&&d.trendPct?d.trendPct:'')+'">'
       + '<div class="sw-label"><span class="ico ico-sm" style="display:inline-flex;">'+_svgMsg+'</span> Negotiation target</div>'
-      + '<div class="sw-nego">'
-      + '<div class="sw-nego-number" id="nego-number">Ask for '+_money(negoTarget,cur)+' base</div>'
-      + '<div class="sw-nego-point"><span class="ico ico-sm" style="display:inline-flex;">'+_svgCheck+'</span> <span>'+esc(d.negotiation)+'</span></div>';
-    if (d.trend === 'up' && d.trendPct) {
-      html += '<div class="sw-nego-point"><span class="ico ico-sm" style="display:inline-flex;">'+_svgCheck+'</span> <span>Market is trending up '+d.trendPct+'% YoY -- the number will only go higher</span></div>';
-    }
-    // Only make the "under p75" claim if the base target is actually under p75.
-    // Never conflate base pay with total comp against a base-pay percentile.
-    if (hi > 0 && negoTarget < hi) {
-      var gapK = Math.round((hi - negoTarget) / 1000);
-      html += '<div class="sw-nego-point"><span class="ico ico-sm" style="display:inline-flex;">'+_svgCheck+'</span> <span>Base of '+_moneyK(negoTarget,cur)+' sits below the 75th-percentile base of '+_moneyK(hi,cur)+' ('+gapK+'K headroom). Bonus and equity are separate and compared against total-comp data, not this base range.</span></div>';
-    } else if (hi > 0) {
-      html += '<div class="sw-nego-point"><span class="ico ico-sm" style="display:inline-flex;">'+_svgCheck+'</span> <span>This base already meets or exceeds the 75th-percentile base of '+_moneyK(hi,cur)+'. Frame bonus and equity as additive value, not as closing a base-pay gap.</span></div>';
-    } else {
-      html += '<div class="sw-nego-point"><span class="ico ico-sm" style="display:inline-flex;">'+_svgCheck+'</span> <span>Frame bonus and equity as additive value on top of base, not as part of the base-pay range.</span></div>';
-    }
-    html += '</div></div>';
+      + '<div class="sw-nego" id="nego-body">'
+      + _renderNegoBody(negoTarget, negoTarget, hi, cur, d.negotiation, (d.trend==='up'&&d.trendPct)?d.trendPct:null)
+      + '</div></div>';
   }
 
   // === 6. Adjacent roles (from levels data) ===
@@ -706,6 +692,29 @@ function _wireRangeBar(lo, hi, mid, cur) {
   });
 }
 
+// Builds the inner HTML of the Negotiation Target card. Called both at
+// initial render (effectiveTarget == baseTarget) AND whenever the live-offer
+// handler recomputes a new target. Every line below "Ask for ..." must be
+// rebuilt here so stale text (e.g. "Base of $67K sits below ...") never
+// lingers after the offer changes.
+function _renderNegoBody(effectiveTarget, baseTarget, p75, cur, prose, trendPct) {
+  var h = '';
+  h += '<div class="sw-nego-number" id="nego-number">Ask for '+_money(effectiveTarget,cur)+' base</div>';
+  if (prose) h += '<div class="sw-nego-point"><span class="ico ico-sm" style="display:inline-flex;">'+_svgCheck+'</span> <span>'+esc(prose)+'</span></div>';
+  if (trendPct) h += '<div class="sw-nego-point"><span class="ico ico-sm" style="display:inline-flex;">'+_svgCheck+'</span> <span>Market is trending up '+trendPct+'% YoY -- the number will only go higher</span></div>';
+  if (p75 > 0 && effectiveTarget < p75) {
+    var gapK = Math.round((p75 - effectiveTarget) / 1000);
+    h += '<div class="sw-nego-point"><span class="ico ico-sm" style="display:inline-flex;">'+_svgCheck+'</span> <span>Base of '+_moneyK(effectiveTarget,cur)+' sits below the 75th-percentile base of '+_moneyK(p75,cur)+' ('+gapK+'K headroom). Bonus and equity are separate and compared against total-comp data, not this base range.</span></div>';
+  } else if (p75 > 0 && effectiveTarget === p75) {
+    h += '<div class="sw-nego-point"><span class="ico ico-sm" style="display:inline-flex;">'+_svgCheck+'</span> <span>Base of '+_moneyK(effectiveTarget,cur)+' meets the 75th-percentile base exactly. Push for additional equity, signing bonus, or review-cycle commitments on top of base.</span></div>';
+  } else if (p75 > 0) {
+    h += '<div class="sw-nego-point"><span class="ico ico-sm" style="display:inline-flex;">'+_svgCheck+'</span> <span>Base of '+_moneyK(effectiveTarget,cur)+' is above the 75th-percentile base of '+_moneyK(p75,cur)+'. Frame bonus and equity as additive value, not as closing a base-pay gap.</span></div>';
+  } else {
+    h += '<div class="sw-nego-point"><span class="ico ico-sm" style="display:inline-flex;">'+_svgCheck+'</span> <span>Frame bonus and equity as additive value on top of base, not as part of the base-pay range.</span></div>';
+  }
+  return h;
+}
+
 function _wireLiveOffer(median, lo, hi, cur) {
   var baseEl = document.getElementById('offer-base');
   var extraEl = document.getElementById('offer-extra');
@@ -726,9 +735,17 @@ function _wireLiveOffer(median, lo, hi, cur) {
     var basePctStr = basePctDiff.toFixed(1);
     var p75 = hi;
     var verdict, verdictRight, cls, meterPct, meterColor;
-    if (base >= hi * 0.95) {
+    if (base > hi) {
       verdict = 'Strong base'; verdictRight = _money(base,cur)+' base -- above 75th percentile'; cls = 'good';
-      meterPct = Math.min(100, 75 + ((base - hi*0.95) / Math.max(1, hi*0.25)) * 25);
+      meterPct = Math.min(100, 75 + ((base - hi) / Math.max(1, hi*0.25)) * 25);
+      meterColor = 'var(--success)';
+    } else if (hi > 0 && base === hi) {
+      verdict = 'At 75th percentile'; verdictRight = _money(base,cur)+' base -- exactly at p75'; cls = 'good';
+      meterPct = 75;
+      meterColor = 'var(--success)';
+    } else if (base >= hi * 0.95) {
+      verdict = 'Strong base'; verdictRight = _money(base,cur)+' base -- near 75th percentile'; cls = 'good';
+      meterPct = Math.min(99, 75 + ((base - hi*0.95) / Math.max(1, hi*0.05)) * 24);
       meterColor = 'var(--success)';
     } else if (base >= median) {
       verdict = 'Competitive base'; verdictRight = _money(base,cur)+' base -- ~'+Math.round(50 + basePctDiff/2)+'th percentile'; cls = 'good';
@@ -758,25 +775,30 @@ function _wireLiveOffer(median, lo, hi, cur) {
       + '</div>'
       + totalLine;
 
-    // Keep the Negotiation Target card consistent with the entered offer.
-    // Suggesting "ask for $66,960" below a $90,000 existing offer is absurd
-    // and undermines trust; the ask must sit ABOVE the current base, aimed
-    // at the 75th-percentile ceiling.
+    // Keep the ENTIRE Negotiation Target card consistent with the entered
+    // offer -- not just the Ask number. Previously only #nego-number was
+    // updated, so for a $90K offer the headline read "Ask for $92,700" but
+    // the bullet below still said "Base of $67K sits below the 75th-
+    // percentile base of $90K" (the pre-offer baseTarget). Rebuild the
+    // whole card body via _renderNegoBody so every line stays in sync.
     var negoCard = document.getElementById('nego-card');
-    var negoNumEl = document.getElementById('nego-number');
-    if (negoCard && negoNumEl) {
+    var negoBody = document.getElementById('nego-body');
+    if (negoCard && negoBody) {
       var baseTarget = parseInt(negoCard.getAttribute('data-nego-target') || '0', 10);
+      var cardP75 = parseInt(negoCard.getAttribute('data-nego-p75') || '0', 10);
       var negoCur = negoCard.getAttribute('data-nego-cur') || cur;
+      var negoProse = negoCard.getAttribute('data-nego-prose') || '';
+      var negoTrend = negoCard.getAttribute('data-nego-trendpct') || '';
       var effectiveTarget = baseTarget;
       if (base > 0 && base >= baseTarget) {
         // Aim 5% above current base, capped at p75 when known. If already
         // at/past p75, aim 3% up and frame the ask as retention/equity.
         var pushed = Math.round(base * 1.05);
-        if (p75 > 0) pushed = Math.min(pushed, p75);
-        if (p75 > 0 && base >= p75) pushed = Math.round(base * 1.03);
+        if (cardP75 > 0) pushed = Math.min(pushed, cardP75);
+        if (cardP75 > 0 && base >= cardP75) pushed = Math.round(base * 1.03);
         effectiveTarget = Math.max(pushed, base + 1000);
       }
-      negoNumEl.textContent = 'Ask for ' + _money(effectiveTarget, negoCur) + ' base';
+      negoBody.innerHTML = _renderNegoBody(effectiveTarget, baseTarget, cardP75, negoCur, negoProse, negoTrend ? parseFloat(negoTrend) : null);
     }
   }
 
@@ -869,7 +891,7 @@ document.getElementById('sw-location').addEventListener('keydown', function(e){ 
 })();
 </script>
 <script src="js/acctcenter.js"></script>
-<script src="/js/appshell.js?v=20261110d"></script>
+<script src="/js/appshell.js?v=20261225d"></script>
 <script src="/js/engagement.js?v=20261128"></script>
 <script src="/js/pwa.js" defer></script>
 </body>

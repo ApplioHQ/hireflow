@@ -303,6 +303,7 @@ async function generate(){
   document.getElementById('cl-actions').style.display = 'none';
   document.getElementById('cl-body').innerHTML = _writingState();
 
+  let serverMsg = '';
   try {
     const r = await fetch(API + '/ai/cover-letter', {
       method:'POST',
@@ -310,15 +311,27 @@ async function generate(){
       body: JSON.stringify({ role, company, jobDescription: jd, tone, length, highlights, resume: _resume() })
     });
     if (r.status === 402) { _gate(); return; }
-    if (!r.ok) throw new Error('AI failed');
+    if (!r.ok) {
+      // Pull the worker's error message so the user gets a real reason
+      // ("The cover letter came back too-short. Thin resumes...") instead
+      // of the opaque "Something went wrong" bucket that hid everything.
+      try { const ej = await r.json(); serverMsg = (ej && (ej.error || ej.message)) || ''; } catch(_) {}
+      if (!serverMsg) serverMsg = 'HTTP ' + r.status;
+      throw new Error(serverMsg);
+    }
     const data = await r.json();
     const text = (data.text || '').trim();
     if (!text) throw new Error('empty');
     _renderLetter(text);
+    if (data.warning === 'short-draft') {
+      toast('Shorter draft than usual -- add a couple more experience lines for a stronger letter.', { type:'warn', duration: 6000 });
+    }
     if (typeof data.freeRemaining === 'number') _showFreeRemaining(data.freeRemaining);
   } catch(e){
+    console.error('cover-letter failed:', e && e.message, e);
+    const safeMsg = (serverMsg || (e && e.message) || 'network error').replace(/[<>]/g, '');
     document.getElementById('cl-body').innerHTML =
-      '<div class="cl-empty" style="color:var(--danger);"><h3 style="color:var(--danger);">Something went wrong</h3><p>We couldn\'t generate that cover letter. Please try again.</p></div>';
+      '<div class="cl-empty" style="color:var(--danger);"><h3 style="color:var(--danger);">Something went wrong</h3><p>' + safeMsg + '</p><p style="color:var(--muted);font-size:13px;margin-top:8px;">If this keeps happening, add more detail to your Experience section and try again.</p></div>';
   }
 }
 
@@ -373,7 +386,7 @@ document.addEventListener('click', function(e){
 })();
 </script>
   <script src="js/acctcenter.js"></script>
-<script src="/js/appshell.js?v=20261110d"></script>
+<script src="/js/appshell.js?v=20261225d"></script>
 <script src="/js/engagement.js?v=20261128"></script>
 <script src="/js/pwa.js" defer></script>
 </body>

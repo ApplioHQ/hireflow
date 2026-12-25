@@ -457,6 +457,25 @@ function renderMain() {
     setTimeout(_bindSectionDrag, 0);
     _refreshCompletion();
     if (currentSection === 'dashboard') _mountFolders();
+    // Dock-overlap safety: ensure the primary action-row (Continue, Save,
+    // etc.) is scrolled into view above the dock after the section renders.
+    // scroll-margin-bottom:110px in appshell.js CSS takes care of the
+    // positioning. Deferred to the next frame so the render has settled.
+    requestAnimationFrame(function () {
+      try {
+        var mainScroll = document.getElementById('main');
+        var actionRow = mainEl.querySelector('.action-row');
+        var dock = document.querySelector('.app-dock');
+        if (!actionRow || !mainScroll || !dock) return;
+        var rowRect = actionRow.getBoundingClientRect();
+        var dockTop = dock.getBoundingClientRect().top;
+        // Only intervene when the action-row is BELOW the dock (hidden).
+        // A row already in view on short sections is left alone.
+        if (rowRect.bottom > dockTop) {
+          actionRow.scrollIntoView({ block: 'end', behavior: 'instant' });
+        }
+      } catch (e) {}
+    });
   };
 
   // Use View Transitions API for a polished cross-fade when switching sections.
@@ -2551,8 +2570,23 @@ function _autoGroupResumes() {
   const assigned = new Set();
   _resumeFolders.forEach(f => (f.resumeIds || []).forEach(id => assigned.add(id)));
 
-  const ungrouped = _allResumes.filter(e => !assigned.has(e.id) && !_dismissedFromFolders.has(e.id));
-  if (!ungrouped.length) return;
+  // Resumes the user has specifically dismissed from folders stay out of
+  // auto-grouping -- EXCEPT when they would end up homeless (not in any
+  // folder yet counted on the dashboard header). That dead-end state
+  // ("1 resume" with no visible card) reproduced live when a user had
+  // previously dismissed every resume from folders and all folders were
+  // then deleted. Force-regroup those so they're always openable.
+  let ungrouped = _allResumes.filter(e => !assigned.has(e.id) && !_dismissedFromFolders.has(e.id));
+  if (!ungrouped.length) {
+    const homeless = _allResumes.filter(e => !assigned.has(e.id));
+    if (homeless.length) {
+      homeless.forEach(e => _dismissedFromFolders.delete(e.id));
+      _persistDismissed();
+      ungrouped = homeless;
+    } else {
+      return;
+    }
+  }
 
   const byCompany = {};
   ungrouped.forEach(entry => {
@@ -3897,18 +3931,29 @@ function _buildFullOverlay() {
     // and the Export PDF button clipped off-screen. Stack the bar vertically
     // and hide the secondary zoom-fit presets + Fit-to-1-page chip; keep
     // zoom controls, close, and Export visible and reachable.
-    '@media (max-width:620px){' +
-      '#full-preview-overlay .fp-bar{flex-direction:column;align-items:stretch;gap:8px;padding:8px 12px;}' +
-      '#full-preview-overlay .fp-left,#full-preview-overlay .fp-right{flex:none;justify-content:center;flex-wrap:wrap;gap:8px;}' +
-      '#full-preview-overlay .fp-fitgroup,#full-preview-overlay .fp-fit1{display:none;}' +
+    // Below 720px, let .fp-bar wrap naturally AND use a 2-row layout:
+    // row 1 = brand + nav (fp-left), row 2 = zoom + export + close (right
+    // side). Hide every optional control -- fp-fit1, fp-fitgroup, and any
+    // "Fit width / Fit page" labels -- with !important so no base rule can
+    // win. These three were the ones the user still saw colliding at
+    // 455-550px despite the previous 620px rule, because fp-zoom and
+    // fp-fitgroup are direct children of .fp-bar (not inside fp-left /
+    // fp-right) and the previous rule only reset those two containers.
+    '@media (max-width:720px){' +
+      '#full-preview-overlay .fp-bar{flex-wrap:wrap;gap:8px 12px;padding:8px 14px;align-items:center;}' +
+      '#full-preview-overlay .fp-left{flex:1 1 auto;min-width:0;justify-content:flex-start;flex-wrap:wrap;gap:8px;}' +
+      '#full-preview-overlay .fp-right{flex:0 0 auto;justify-content:flex-end;gap:8px;}' +
+      '#full-preview-overlay .fp-zoom{order:3;flex:1 1 100%;justify-content:center;}' +
+      '#full-preview-overlay .fp-fitgroup{display:none!important;}' +
+      '#full-preview-overlay .fp-fit1{display:none!important;}' +
+      '#full-preview-overlay .fp-fitbtn{display:none!important;}' +
       '#full-preview-overlay .fp-export{padding:8px 12px;font-size:13px;}' +
       '#full-preview-overlay .fp-close kbd{display:none;}' +
     '}' +
-    // Below ~480px (phones) the bar needs an even tighter layout: hide the
-    // page nav caret buttons (they stay reachable via swipe), shrink the
-    // zoom label, drop the "Preview" word, and use icon-only Export/Close.
+    // Below 480px (phones) compress the bar further: smaller brand, nav,
+    // zoom and Export/Close. Zoom stays on its own row (order:3 above).
     '@media (max-width:480px){' +
-      '#full-preview-overlay .fp-bar{padding:6px 10px;gap:6px;}' +
+      '#full-preview-overlay .fp-bar{padding:6px 10px;gap:6px 8px;}' +
       '#full-preview-overlay .fp-brand{font-size:12px;gap:4px;}' +
       '#full-preview-overlay .fp-brand img{width:18px;height:18px;}' +
       '#full-preview-overlay .fp-nav button{padding:3px 8px;}' +

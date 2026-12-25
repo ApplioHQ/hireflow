@@ -41,7 +41,13 @@
     var lines = text.split('\n').map(function (l) { return l.replace(/^[•\-\*]\s*/, '').trim(); }).filter(Boolean);
     if (!lines.length) return 0;
     var score = 0;
-    var ACTION_VERBS = /^(led|built|created|designed|developed|launched|improved|increased|reduced|managed|delivered|implemented|drove|grew|optimized|architected|deployed|scaled|mentored|negotiated|spearheaded|revamped|authored|engineered|coordinated|established|exceeded|automated|migrated|collaborated|achieved|generated|saved|cut|boosted|accelerated|transformed|streamlined|restructured|recruited|trained|oversaw|pioneered|directed|facilitated)/i;
+    // Broader verb list: the old regex rewarded only "impact" verbs, so an
+    // honest line like "Tested product workflows and documented defects"
+    // scored 0 on hasVerb -- and adding that line LOWERED the overall score
+    // vs leaving the description blank (bq null was treated more generously
+    // than bq low). Add the testing, writing, support, and research verbs
+    // real contributors actually use.
+    var ACTION_VERBS = /^(led|built|created|designed|developed|launched|improved|increased|reduced|managed|delivered|implemented|drove|grew|optimized|architected|deployed|scaled|mentored|negotiated|spearheaded|revamped|authored|engineered|coordinated|established|exceeded|automated|migrated|collaborated|achieved|generated|saved|cut|boosted|accelerated|transformed|streamlined|restructured|recruited|trained|oversaw|pioneered|directed|facilitated|tested|documented|wrote|researched|analyzed|supported|resolved|maintained|owned|handled|processed|reviewed|investigated|diagnosed|configured|monitored|triaged|reported|tracked|updated|assisted|contributed|participated|evaluated|assessed|verified|validated|debugged|fixed|refactored|planned|organized|scheduled|conducted|performed|wrote|edited|prepared|administered|served|answered|responded|shipped)/i;
     var hasVerb = lines.some(function (l) { return ACTION_VERBS.test(l); });
     var hasMetric = /\d+\s*(%|x|k\b|\$|million|billion|users|customers|hours|days|weeks|months|years|points|ms\b|seconds)|\$\s*[\d,]+|\d[\d,]{2,}/i.test(text);
     var totalChars = lines.reduce(function (a, l) { return a + l.length; }, 0);
@@ -51,6 +57,13 @@
     if (avgLen >= 40) score += 20; else if (avgLen >= 20) score += 10;
     if (lines.length >= 2) score += 10;
     if (lines.length >= 3) score += 5;
+    // Monotonicity floor: any substantive description line (4+ words of real
+    // content) gets at least 50 so adding an honest non-metric description
+    // never drops the total health score. Users were seeing the resume
+    // score fall from 46 to 40 for writing "Tested product workflows and
+    // documented defects", which rewards leaving descriptions blank.
+    var wordCount = (text.match(/\b[a-z][a-z'-]{2,}\b/gi) || []).length;
+    if (wordCount >= 4) score = Math.max(score, 50);
     return Math.min(100, score);
   }
   function _bulletQuality(r) {
@@ -62,15 +75,32 @@
     return scores.reduce((a, b) => a + b, 0) / scores.length;
   }
 
+  // Weighted composite with the standard redistribution: a null signal's
+  // weight reallocates to completeness (which we always have).
+  function _composite(completeness, bq, ats) {
+    let wC = 0.4, wB = 0.3, wA = 0.3;
+    if (bq === null)  { wC += wB; wB = 0; }
+    if (ats === null) { wC += wA; wA = 0; }
+    return completeness * wC + (bq || 0) * wB + (ats || 0) * wA;
+  }
   function calculateHealthScore() {
     const r = _resume();
     const completeness = _completeness(r) * 100;      // 0-100
     const bq = _bulletQuality(r);                       // 0-100 or null
     const ats = _cachedAts();                           // 0-100 or null
-    let wC = 0.4, wB = 0.3, wA = 0.3;
-    if (bq === null)  { wC += wB; wB = 0; }
-    if (ats === null) { wC += wA; wA = 0; }
-    const score = completeness * wC + (bq || 0) * wB + (ats || 0) * wA;
+    // Monotonicity guard: weight redistribution means a non-null bq (or
+    // ats) reclaims weight FROM completeness. If the new signal scores
+    // below completeness, the composite can drop even when the user adds
+    // real content. Users saw their score fall from 40 → 34 for writing
+    // "Tested product workflows and documented defects", which rewards
+    // omission over honest description. Fix: compare the full weighted
+    // score against the "as if that signal were null" baseline and take
+    // the max. Adding any description can only hold-or-improve the score.
+    const full       = _composite(completeness, bq, ats);
+    const asIfNoBq   = _composite(completeness, null, ats);
+    const asIfNoAts  = _composite(completeness, bq, null);
+    const asIfNoBoth = _composite(completeness, null, null);
+    const score = Math.max(full, asIfNoBq, asIfNoAts, asIfNoBoth);
     return {
       score: Math.round(score),
       completeness: Math.round(completeness),

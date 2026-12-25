@@ -415,18 +415,32 @@
   function contentHTML(d, imp) {
     var parts = [];
     // Apply-all bar
-    var hasChanges = d.tailor && (d.tailor.summary || (d.tailor.bulletSuggestions && d.tailor.bulletSuggestions.length));
+    // Apply-all counts only grounded suggestions. _unverified ones (both
+    // bullets and summary) stay visible for manual review but don't count.
+    var allBullets = (d.tailor && d.tailor.bulletSuggestions || []).filter(function (b) { return b && b.after; });
+    var bullets = allBullets.filter(function (b) { return !b._unverified; });
+    var bulletsSkipped = allBullets.length - bullets.length;
+    var hasGroundedSummary = !!(d.tailor && d.tailor.summary && !d.tailor._summaryUnverified);
+    var summarySkipped = !!(d.tailor && d.tailor.summary && d.tailor._summaryUnverified);
+    var hasChanges = hasGroundedSummary || bullets.length > 0;
+    // When EVERYTHING is excluded, surface that explicitly so the user knows
+    // why there's no Apply all button -- previous builds silently dropped the
+    // bar and left the user wondering what was supposed to happen.
+    if (!hasChanges && (bulletsSkipped > 0 || summarySkipped)) {
+      var totalSkipped = bulletsSkipped + (summarySkipped ? 1 : 0);
+      parts.push('<div class="ap-apply-bar" style="background:rgba(245,158,11,.08);border-color:rgba(245,158,11,.3);">'
+        + '<div><div class="ap-ab-text" style="color:#f59e0b;">Nothing auto-applyable</div>'
+        + '<div class="ap-ab-sub">All ' + totalSkipped + ' AI suggestion' + (totalSkipped === 1 ? '' : 's') + ' introduced claims not in your resume. Review each one manually below and copy anything that holds up.</div></div>'
+        + '<a class="btn btn-ghost btn-sm" href="editor?section=personal">Open editor</a>'
+        + '</div>');
+    }
     if (hasChanges) {
-      // Apply-all only covers suggestions whose content words are grounded in
-      // the resume. _unverified ones stay visible for manual review.
-      var allBullets = (d.tailor.bulletSuggestions || []).filter(function (b) { return b && b.after; });
-      var bullets = allBullets.filter(function (b) { return !b._unverified; });
-      var skipped = allBullets.length - bullets.length;
-      var what = (d.tailor.summary && bullets.length) ? 'summary + ' + bullets.length + ' bullet' + (bullets.length === 1 ? '' : 's')
-               : (d.tailor.summary ? 'summary' : bullets.length + ' bullet' + (bullets.length === 1 ? '' : 's'));
+      var what = (hasGroundedSummary && bullets.length) ? 'summary + ' + bullets.length + ' bullet' + (bullets.length === 1 ? '' : 's')
+               : (hasGroundedSummary ? 'summary' : bullets.length + ' bullet' + (bullets.length === 1 ? '' : 's'));
+      var skipped = bulletsSkipped + (summarySkipped ? 1 : 0);
       if (skipped > 0) what += ' (' + skipped + ' unverified skipped)';
       parts.push('<div class="ap-apply-bar">'
-        + '<div><div class="ap-ab-text">Apply changes to your resume</div><div class="ap-ab-sub">' + what + ' tailored for this job</div></div>'
+        + '<div><div class="ap-ab-text">Apply grounded changes to your resume</div><div class="ap-ab-sub">' + what + ' backed by your resume</div></div>'
         + '<button class="btn btn-primary btn-sm" id="ap-apply-tailor">' + (typeof ICON === 'function' ? ICON('check','ico ico-sm') : '') + ' Apply all</button>'
         + '<a class="btn btn-ghost btn-sm" href="editor?section=personal">Open editor</a>'
         + '</div>');

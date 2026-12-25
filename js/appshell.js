@@ -60,9 +60,15 @@
     // Reserve space below any content for the fixed dock. The editor's scroll
     // container is .main-area, NOT the body, so body padding alone does
     // nothing there -- the Continue button renders under the dock and is
-    // never reachable. Pad .main-area AND give it scroll-padding so focus
-    // scrolling lands above the dock, and give action-row + focusables a
-    // scroll-margin so programmatic scrollIntoView does the same.
+    // never reachable. Two-part fix:
+    //   1. Shrink .main-area's own height by the dock reserve so its content
+    //      area ENDS above the dock. Short content (no scrollbar) still
+    //      stays entirely above the dock -- no scroll required to reach
+    //      Continue on sections like Personal Info or Experience.
+    //   2. Keep the padding-bottom as a belt-and-suspenders safety net in
+    //      case custom section renderers bypass the height constraint.
+    // 96px = 56px dock + 8px bottom offset + 32px breathing room.
+    'body.has-dock .app-shell-inner{height:calc(100dvh - 56px - 96px)!important;}' +
     'body.has-dock{padding-bottom:88px;scroll-padding-bottom:110px;}' +
     'html.has-dock{scroll-padding-bottom:110px;}' +
     'body.has-dock .main-area,body.has-dock #main{padding-bottom:110px!important;scroll-padding-bottom:110px;}' +

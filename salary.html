@@ -554,10 +554,10 @@ function _render(d){
     // Target = 8% above median, but never beyond p75 (hi) when we know it.
     var rawTarget = Math.round(mid * 1.08);
     var negoTarget = hi > 0 ? Math.min(rawTarget, hi) : rawTarget;
-    html += '<div class="sw-card">'
+    html += '<div class="sw-card" id="nego-card" data-nego-target="'+negoTarget+'" data-nego-cur="'+cur+'">'
       + '<div class="sw-label"><span class="ico ico-sm" style="display:inline-flex;">'+_svgMsg+'</span> Negotiation target</div>'
       + '<div class="sw-nego">'
-      + '<div class="sw-nego-number">Ask for '+_money(negoTarget,cur)+' base</div>'
+      + '<div class="sw-nego-number" id="nego-number">Ask for '+_money(negoTarget,cur)+' base</div>'
       + '<div class="sw-nego-point"><span class="ico ico-sm" style="display:inline-flex;">'+_svgCheck+'</span> <span>'+esc(d.negotiation)+'</span></div>';
     if (d.trend === 'up' && d.trendPct) {
       html += '<div class="sw-nego-point"><span class="ico ico-sm" style="display:inline-flex;">'+_svgCheck+'</span> <span>Market is trending up '+d.trendPct+'% YoY -- the number will only go higher</span></div>';
@@ -757,6 +757,27 @@ function _wireLiveOffer(median, lo, hi, cur) {
       + (base < p75 ? ' Room to negotiate toward the 75th-percentile base ('+_moneyK(p75,cur)+').' : '')
       + '</div>'
       + totalLine;
+
+    // Keep the Negotiation Target card consistent with the entered offer.
+    // Suggesting "ask for $66,960" below a $90,000 existing offer is absurd
+    // and undermines trust; the ask must sit ABOVE the current base, aimed
+    // at the 75th-percentile ceiling.
+    var negoCard = document.getElementById('nego-card');
+    var negoNumEl = document.getElementById('nego-number');
+    if (negoCard && negoNumEl) {
+      var baseTarget = parseInt(negoCard.getAttribute('data-nego-target') || '0', 10);
+      var negoCur = negoCard.getAttribute('data-nego-cur') || cur;
+      var effectiveTarget = baseTarget;
+      if (base > 0 && base >= baseTarget) {
+        // Aim 5% above current base, capped at p75 when known. If already
+        // at/past p75, aim 3% up and frame the ask as retention/equity.
+        var pushed = Math.round(base * 1.05);
+        if (p75 > 0) pushed = Math.min(pushed, p75);
+        if (p75 > 0 && base >= p75) pushed = Math.round(base * 1.03);
+        effectiveTarget = Math.max(pushed, base + 1000);
+      }
+      negoNumEl.textContent = 'Ask for ' + _money(effectiveTarget, negoCur) + ' base';
+    }
   }
 
   baseEl.addEventListener('input', update);

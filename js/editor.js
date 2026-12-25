@@ -3897,12 +3897,26 @@ function _buildFullOverlay() {
     // and the Export PDF button clipped off-screen. Stack the bar vertically
     // and hide the secondary zoom-fit presets + Fit-to-1-page chip; keep
     // zoom controls, close, and Export visible and reachable.
-    '@media (max-width:520px){' +
+    '@media (max-width:620px){' +
       '#full-preview-overlay .fp-bar{flex-direction:column;align-items:stretch;gap:8px;padding:8px 12px;}' +
-      '#full-preview-overlay .fp-left,#full-preview-overlay .fp-right{flex:none;justify-content:center;flex-wrap:wrap;}' +
+      '#full-preview-overlay .fp-left,#full-preview-overlay .fp-right{flex:none;justify-content:center;flex-wrap:wrap;gap:8px;}' +
       '#full-preview-overlay .fp-fitgroup,#full-preview-overlay .fp-fit1{display:none;}' +
       '#full-preview-overlay .fp-export{padding:8px 12px;font-size:13px;}' +
       '#full-preview-overlay .fp-close kbd{display:none;}' +
+    '}' +
+    // Below ~480px (phones) the bar needs an even tighter layout: hide the
+    // page nav caret buttons (they stay reachable via swipe), shrink the
+    // zoom label, drop the "Preview" word, and use icon-only Export/Close.
+    '@media (max-width:480px){' +
+      '#full-preview-overlay .fp-bar{padding:6px 10px;gap:6px;}' +
+      '#full-preview-overlay .fp-brand{font-size:12px;gap:4px;}' +
+      '#full-preview-overlay .fp-brand img{width:18px;height:18px;}' +
+      '#full-preview-overlay .fp-nav button{padding:3px 8px;}' +
+      '#full-preview-overlay .fp-pageno{font-size:11px;}' +
+      '#full-preview-overlay .fp-zbtn{padding:3px 8px;font-size:14px;}' +
+      '#full-preview-overlay .fp-zlabel{font-size:11px;min-width:40px;}' +
+      '#full-preview-overlay .fp-export{padding:6px 10px;font-size:12px;gap:4px;}' +
+      '#full-preview-overlay .fp-close{padding:4px 8px;font-size:12px;}' +
     '}';
   document.head.appendChild(st);
 
@@ -4115,6 +4129,10 @@ function save() {
   _cloudTimer = setTimeout(_cloudSaveNow, 1400);
   if (IS_ANON) _refreshAnonBar();
   _scheduleAutoScore();
+  // Keep the sidebar section checks in sync with the current resume so a
+  // blank "Add Experience" row doesn't leave a stale green check in place
+  // and filling a required field flips the dot to a check without reload.
+  try { hydrate(); } catch (_) {}
 }
 async function _cloudSaveNow() {
   if (IS_ANON) { _setSaveStatus('Saved on this device · Sign up to save it forever', 'var(--muted)'); return; }

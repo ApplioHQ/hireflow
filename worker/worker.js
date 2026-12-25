@@ -5330,13 +5330,19 @@ Requirements:
     `\nCandidate resume (ground everything in this):\n${JSON.stringify(resume || {}).slice(0, 6000)}`,
   ].filter(Boolean).join("\n");
 
-  const out = await runAI(env, sys, userMsg, { model: SMART_MODEL, max_tokens: 900, temperature: 0.3 });
-  const cleaned = _cleanProse(out);
-  // Safety net: never hand back a placeholder-laden, refused, or empty cover letter.
-  if (_brokenReason(cleaned, { minLen: 120 })) {
-    throw err(502, "That didn't come out right. Please try again, it's usually a one-off.");
+  // One-shot calls can return a short/refused/placeholder response
+  // intermittently, especially for thin resumes. Retry once with a small
+  // temperature bump before failing the user and losing the Autopilot run.
+  let cleaned = "";
+  let lastReason = "";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const temp = attempt === 0 ? 0.3 : 0.5;
+    const out = await runAI(env, sys, userMsg, { model: SMART_MODEL, max_tokens: 900, temperature: temp });
+    cleaned = _cleanProse(out);
+    lastReason = _brokenReason(cleaned, { minLen: 120 });
+    if (!lastReason) return { text: cleaned };
   }
-  return { text: cleaned };
+  throw err(502, "The cover letter didn't come out right after a retry (" + lastReason + "). Try adjusting the tone or adding highlights.");
 }
 
 // ============ Letter Writer ============

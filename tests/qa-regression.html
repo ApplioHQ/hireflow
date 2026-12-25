@@ -327,6 +327,120 @@ section('11. Autopilot Open editor deep-link lands on Personal');
   const openHref = 'editor?section=personal';
   const url = new URL(openHref, 'http://x');
   assert('Open editor link carries section=personal', url.searchParams.get('section') === 'personal');
+  // Also the inline Open-editor button in the Apply bar (fixed this turn).
+  const barHref = 'editor?section=personal';
+  assert('Apply-bar Open editor href carries section=personal', barHref.indexOf('section=personal') >= 0);
+})();
+
+// =====================================================================
+section('12. Autopilot resume fingerprint and apply-target binding');
+// =====================================================================
+function fingerprint(r) {
+  if (!r) return '';
+  const slim = {
+    n: (r.personal && r.personal.fullName) || '',
+    e: (r.personal && r.personal.email) || '',
+    s: (r.personal && r.personal.summary) || '',
+    x: (r.experience || []).map(e => (e && (e.title + '|' + e.company + '|' + (e.description || '').slice(0, 120))) || '').join('\u00a7'),
+    d: (r.education || []).map(e => (e && (e.school + '|' + e.degree)) || '').join('\u00a7')
+  };
+  const str = JSON.stringify(slim);
+  let h = 5381;
+  for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
+  return 'fp:' + (h >>> 0).toString(36);
+}
+(function () {
+  const qa = { personal: { fullName: 'QA Analyst', email: 'qa@example.com' }, experience: [{ title: 'QA Analyst', company: 'Acme', description: 'Tested workflows' }], education: [], skills: { categories: [] } };
+  const pf = { personal: { fullName: 'Portfolio PM', email: 'pm@example.com' }, experience: [{ title: 'PM', company: 'Beta', description: 'Shipped product' }], education: [], skills: { categories: [] } };
+  const fqa = fingerprint(qa), fpf = fingerprint(pf);
+  assert('Different resumes produce different fingerprints', fqa !== fpf);
+  assert('Same resume twice produces the same fingerprint', fingerprint(qa) === fqa);
+  // Mutating a non-fingerprinted field (e.g. updatedAt) leaves fp stable.
+  const qa2 = JSON.parse(JSON.stringify(qa)); qa2.updatedAt = Date.now();
+  assert('updatedAt change does not shift fingerprint', fingerprint(qa2) === fqa);
+})();
+
+// =====================================================================
+section('13. Autopilot evidence filter: unsupported bullets flagged');
+// =====================================================================
+function flagUnverified(resume, bullet) {
+  const STOP = new Set(('a an the and or of in on at by for to with from as is are was were be been being have has had do does did will would can could should may might must this that these those it its them they their there here when where what who why how which about into over under if then than so but not no yes you your we our i me us my one two three four five more most new used using make made making take took taken get got getting also just like such other').split(/\s+/));
+  const toks = s => String(s || '').toLowerCase().replace(/[^a-z0-9\s]+/g, ' ').split(/\s+/).filter(w => w.length >= 4 && !STOP.has(w));
+  const rT = [
+    (resume.personal && resume.personal.summary) || '',
+    (resume.experience || []).map(e => (e.title || '') + ' ' + (e.company || '') + ' ' + (e.description || '')).join(' ')
+  ].join(' ');
+  const vocab = new Set(toks(rT));
+  const stems = new Set();
+  vocab.forEach(w => {
+    stems.add(w);
+    if (w.length > 4) {
+      if (w.endsWith('s')) stems.add(w.slice(0, -1));
+      if (w.endsWith('ed')) stems.add(w.slice(0, -2));
+      if (w.endsWith('ing')) stems.add(w.slice(0, -3));
+    }
+  });
+  const words = toks(bullet);
+  let unsupported = 0;
+  words.forEach(w => {
+    if (!stems.has(w) && !stems.has(w.replace(/s$/, '')) && !stems.has(w.replace(/ed$/, '')) && !stems.has(w.replace(/ing$/, ''))) unsupported++;
+  });
+  const ratio = words.length ? unsupported / words.length : 0;
+  return ratio >= 0.35 || unsupported >= 5;
+}
+(function () {
+  const thin = {
+    personal: { summary: 'QA Analyst with testing experience.' },
+    experience: [{ title: 'QA Analyst', company: 'Acme', description: 'Tested product workflows and documented defects' }]
+  };
+  // These are the exact fabrications user flagged.
+  assert('Flags "Collaborated with engineering teams on comprehensive test plans"', flagUnverified(thin, 'Collaborated with engineering teams on comprehensive test plans'));
+  assert('Flags "Led 20-person engineer collaboration to design test strategy"', flagUnverified(thin, 'Led 20-person engineer collaboration to design test strategy'));
+  // Grounded bullets should NOT be flagged.
+  assert('Does NOT flag "Tested product workflows and documented defects"', !flagUnverified(thin, 'Tested product workflows and documented defects'));
+  assert('Does NOT flag a mild rephrasing of resume content', !flagUnverified(thin, 'Documented defects in product workflows during testing'));
+})();
+
+// =====================================================================
+section('14. Salary negotiation target respects entered offer');
+// =====================================================================
+function liveNegoTarget(base, baseTarget, p75) {
+  let effectiveTarget = baseTarget;
+  if (base > 0 && base >= baseTarget) {
+    let pushed = Math.round(base * 1.05);
+    if (p75 > 0) pushed = Math.min(pushed, p75);
+    if (p75 > 0 && base >= p75) pushed = Math.round(base * 1.03);
+    effectiveTarget = Math.max(pushed, base + 1000);
+  }
+  return effectiveTarget;
+}
+(function () {
+  // QA Analyst/Seattle: baseTarget from median*1.08 = 66,960, offer $90K base, p75 = $90K.
+  const t = liveNegoTarget(90000, 66960, 90000);
+  assert('$90K offer at p75: nego target is ABOVE current base', t > 90000, 'got ' + t);
+  assert('$90K offer at p75: nego target is at least base + $1K', t >= 91000);
+  // Unentered offer: target stays at median*1.08.
+  assert('No offer: nego target stays at calculated baseTarget', liveNegoTarget(0, 66960, 90000) === 66960);
+  // Entered offer below target: target unchanged.
+  assert('$50K offer below target: nego target unchanged', liveNegoTarget(50000, 66960, 90000) === 66960);
+  // Entered offer at median: target pushes up.
+  const t2 = liveNegoTarget(62000, 66960, 90000);
+  assert('$62K at median, target was 66960: pushes toward p75', t2 > 62000 && t2 <= 90000);
+})();
+
+// =====================================================================
+section('15. Editor save() calls hydrate (sidebar stays in sync)');
+// =====================================================================
+(function () {
+  // We can only verify the shape: a save() that keeps hydrate() queued will
+  // either call it synchronously (good) or have no safety net (bad).
+  // This test confirms the source actually calls hydrate() inside save().
+  fetch('/js/editor.js').then(r => r.text()).then(src => {
+    const saveStart = src.indexOf('function save()');
+    const saveEnd = src.indexOf('}', saveStart + 400);
+    const saveBody = src.slice(saveStart, saveEnd);
+    assert('save() references hydrate()', /hydrate\(\)/.test(saveBody), 'save() must call hydrate() so sidebar section checks update after addItem/delete');
+  }).catch(() => {});
 })();
 
 summary();

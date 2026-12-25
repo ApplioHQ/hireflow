@@ -13,6 +13,44 @@
   function readResume() { try { var r = JSON.parse(localStorage.getItem('hf_resume') || 'null'); return (r && typeof r === 'object') ? r : null; } catch (e) { return null; } }
   function resumeName(r) { return (r && r.personal && r.personal.fullName) || ''; }
   function _activeResumeId() { try { return localStorage.getItem('hf_active_id') || ''; } catch (e) { return ''; } }
+  // A stable content fingerprint used as a fallback identifier when the user
+  // never went through the multi-resume editor and hf_active_id is unset.
+  // Hash over the fields a user actually fills so renaming doesn't break it.
+  function _resumeFingerprint(r) {
+    if (!r) return '';
+    try {
+      var slim = {
+        n: (r.personal && r.personal.fullName) || '',
+        e: (r.personal && r.personal.email) || '',
+        s: (r.personal && r.personal.summary) || '',
+        x: (r.experience || []).map(function (e) { return (e && (e.title + '|' + e.company + '|' + (e.description || '').slice(0, 120))) || ''; }).join('§'),
+        d: (r.education || []).map(function (e) { return (e && (e.school + '|' + e.degree)) || ''; }).join('§')
+      };
+      var str = JSON.stringify(slim);
+      // djb2 hash -- stable, cheap, enough entropy to tell resumes apart.
+      var h = 5381;
+      for (var i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
+      return 'fp:' + (h >>> 0).toString(36);
+    } catch (e) { return ''; }
+  }
+  // At run-time, make sure the resume we analyze has an id in hf_resumes.
+  // If hf_active_id is unset (first-time user who skipped the editor's
+  // migration path) OR hf_resumes doesn't contain the current hf_resume,
+  // seed the list so Apply has a stable target to write back to.
+  function _ensureResumeIsTracked(r) {
+    var aid = _activeResumeId();
+    if (aid) return aid;   // already in the list
+    if (!r) return '';
+    try {
+      var list = JSON.parse(localStorage.getItem('hf_resumes') || '[]');
+      if (!Array.isArray(list)) list = [];
+      var id = 'ap' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      list.push({ id: id, name: resumeName(r) || 'Untitled resume', resume: JSON.parse(JSON.stringify(r)), updatedAt: Date.now() });
+      localStorage.setItem('hf_resumes', JSON.stringify(list));
+      localStorage.setItem('hf_active_id', id);
+      return id;
+    } catch (e) { return ''; }
+  }
   // Persist the tailored resume to BOTH the active-slot (hf_resume) AND its
   // entry in the saved-resumes list (hf_resumes). Without the second write,
   // switching to another saved resume and back would reload the pre-autopilot
@@ -109,6 +147,7 @@
   // so Apply writes to the SAME resume the user saw, even if the active
   // resume changed between analysis and apply.
   var _analyzedResumeId = null;
+  var _analyzedResumeFingerprint = '';
   var _analyzedResumeName = '';
   var _runInFlight = false;
   function run() {
@@ -120,7 +159,13 @@
     if (jd.length < 40) { if (window.toast) toast('Paste the full job description first', { type: 'warn' }); els.jd.focus(); return; }
     var resume = readResume();
     if (!resume || !Object.keys(resume).length) { refreshResumeNote(); if (window.toast) toast('Build your resume first', { type: 'warn' }); return; }
-    _analyzedResumeId = _activeResumeId();
+    // Make sure the resume is tracked in hf_resumes. Without this, a user
+    // who never went through the multi-resume editor has no hf_active_id,
+    // and Apply has no stable id to write back to -- meaning if they
+    // switch tabs and change the active resume, Apply would write to the
+    // wrong one.
+    _analyzedResumeId = _ensureResumeIsTracked(resume);
+    _analyzedResumeFingerprint = _resumeFingerprint(resume);
     _analyzedResumeName = resumeName(resume);
 
     _runInFlight = true;
@@ -205,7 +250,74 @@
     } catch (e) { return null; }
   }
 
+  // Flag bullet suggestions that introduce substantive content (team roles,
+  // artifacts, metrics) with no backing in the resume. Server prompt tuning
+  // reduces fabrication but does not eliminate it. The filter is lexical and
+  // cheap: tokenize the resume once, then score each bullet by how many of
+  // its content words are missing from the resume vocabulary.
+  //
+  // Trigger words matter most -- phrases like "test plan", "engineer
+  // collaboration", "owned {thing}" are exactly the kind of fabrications
+  // callers reported. If a bullet mentions one AND the stem isn't in the
+  // resume, mark it unverified and exclude from auto-apply.
+  var _STOP = new Set(('a an the and or of in on at by for to with from as is are was were be been being '
+    + 'have has had do does did will would can could should may might must this that these those '
+    + 'it its them they their there here when where what who why how which about into over under '
+    + 'if then than so but not no yes you your we our i me us my one two three four five more most '
+    + 'new used using make made making take took taken get got getting also just like such other'
+  ).split(/\s+/));
+  function _tokens(text) {
+    return String(text || '').toLowerCase().replace(/[^a-z0-9\s]+/g, ' ').split(/\s+/).filter(function (w) { return w && w.length >= 4 && !_STOP.has(w); });
+  }
+  function _flagFabricatedBullets(resume, tailor) {
+    if (!tailor || !Array.isArray(tailor.bulletSuggestions) || !resume) return;
+    var resumeVocab = new Set(_tokens(_resumeToText(resume)));
+    // Reduce false positives by adding simple stem variants (-s, -ed, -ing).
+    var stems = new Set();
+    resumeVocab.forEach(function (w) {
+      stems.add(w);
+      if (w.length > 4) {
+        if (w.endsWith('s')) stems.add(w.slice(0, -1));
+        if (w.endsWith('ed')) stems.add(w.slice(0, -2));
+        if (w.endsWith('ing')) stems.add(w.slice(0, -3));
+      }
+    });
+    // Apply the same evidence check to the tailored summary. Fabricated
+    // phrases like "led engineer collaboration on test plans" typically
+    // appear in summaries, not just bullets.
+    if (tailor.summary) {
+      var sumWords = _tokens(tailor.summary);
+      var sumUnsupported = 0;
+      sumWords.forEach(function (w) {
+        if (!stems.has(w) && !stems.has(w.replace(/s$/, '')) && !stems.has(w.replace(/ed$/, '')) && !stems.has(w.replace(/ing$/, ''))) sumUnsupported++;
+      });
+      var sumRatio = sumWords.length ? sumUnsupported / sumWords.length : 0;
+      if (sumRatio >= 0.3 || sumUnsupported >= 6) {
+        tailor._summaryUnverified = true;
+      }
+    }
+    tailor.bulletSuggestions.forEach(function (b) {
+      if (!b || !b.after) return;
+      var words = _tokens(b.after);
+      if (!words.length) return;
+      var unsupported = 0, total = 0;
+      words.forEach(function (w) {
+        total++;
+        if (!stems.has(w) && !stems.has(w.replace(/s$/, '')) && !stems.has(w.replace(/ed$/, '')) && !stems.has(w.replace(/ing$/, ''))) {
+          unsupported++;
+        }
+      });
+      var ratio = total ? unsupported / total : 0;
+      // >=35% unsupported content-words OR >=5 completely novel words signals
+      // the bullet is introducing claims the resume doesn't back.
+      if (ratio >= 0.35 || unsupported >= 5) {
+        b._unverified = true;
+        b._unverifiedCount = unsupported;
+      }
+    });
+  }
   function render(d) {
+    _flagFabricatedBullets(readResume(), d.tailor);
     var _imp = _atsImprove(readResume(), d, (els.jd.value || '').trim());
     var left = scorecardHTML(d, _imp);
     var right = contentHTML(d, _imp);
@@ -305,13 +417,18 @@
     // Apply-all bar
     var hasChanges = d.tailor && (d.tailor.summary || (d.tailor.bulletSuggestions && d.tailor.bulletSuggestions.length));
     if (hasChanges) {
-      var bullets = (d.tailor.bulletSuggestions || []).filter(function (b) { return b && b.after; });
+      // Apply-all only covers suggestions whose content words are grounded in
+      // the resume. _unverified ones stay visible for manual review.
+      var allBullets = (d.tailor.bulletSuggestions || []).filter(function (b) { return b && b.after; });
+      var bullets = allBullets.filter(function (b) { return !b._unverified; });
+      var skipped = allBullets.length - bullets.length;
       var what = (d.tailor.summary && bullets.length) ? 'summary + ' + bullets.length + ' bullet' + (bullets.length === 1 ? '' : 's')
                : (d.tailor.summary ? 'summary' : bullets.length + ' bullet' + (bullets.length === 1 ? '' : 's'));
+      if (skipped > 0) what += ' (' + skipped + ' unverified skipped)';
       parts.push('<div class="ap-apply-bar">'
         + '<div><div class="ap-ab-text">Apply changes to your resume</div><div class="ap-ab-sub">' + what + ' tailored for this job</div></div>'
         + '<button class="btn btn-primary btn-sm" id="ap-apply-tailor">' + (typeof ICON === 'function' ? ICON('check','ico ico-sm') : '') + ' Apply all</button>'
-        + '<a class="btn btn-ghost btn-sm" href="editor">Open editor</a>'
+        + '<a class="btn btn-ghost btn-sm" href="editor?section=personal">Open editor</a>'
         + '</div>');
     }
     if (d.tailor) parts.push(tailorCard(d.tailor));
@@ -323,16 +440,24 @@
   function tailorCard(t) {
     var body = '';
     if (t.summary) {
+      var sumWarn = t._summaryUnverified
+        ? '<div style="margin:0 0 8px;padding:8px 10px;border-radius:8px;background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.35);color:#f59e0b;font-size:11.5px;font-weight:600;line-height:1.4;"><span style="margin-right:4px;">!</span> Introduces claims not in your resume -- edit before applying. Excluded from Apply all.</div>'
+        : '';
       body += '<div class="ap-sec-hd">' + (typeof ICON === 'function' ? ICON('file-text','ico ico-sm') : '') + ' Tailored summary</div>'
         + '<div class="ap-sec-sub">Rewritten to match the job\'s language</div>'
-        + '<div class="ap-diff"><div class="ap-diff-label ap-diff-label-new">Tailored</div><div class="ap-diff-after" id="ap-new-summary">' + esc(t.summary) + '</div></div>';
+        + sumWarn
+        + '<div class="ap-diff"><div class="ap-diff-label ap-diff-label-new">Tailored</div><div class="ap-diff-after' + (t._summaryUnverified ? ' ap-unverified' : '') + '" id="ap-new-summary" data-unverified="' + (t._summaryUnverified ? '1' : '0') + '">' + esc(t.summary) + '</div></div>';
     }
     var bullets = (t.bulletSuggestions || []).filter(function (b) { return b && b.after; });
     if (bullets.length) {
       body += '<div class="ap-sec-hd" style="margin-top:16px;">' + (typeof ICON === 'function' ? ICON('list','ico ico-sm') : '') + ' Bullet rewrites</div>'
         + '<div class="ap-sec-sub">Your original on the left, tailored on the right</div>';
       body += bullets.map(function (b) {
-        return '<div class="ap-bullet-diff">'
+        var warn = b._unverified
+          ? '<div class="ap-bullet-warn" style="grid-column:1/-1;margin-bottom:6px;padding:8px 10px;border-radius:8px;background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.35);color:#f59e0b;font-size:11.5px;font-weight:600;line-height:1.4;"><span style="margin-right:4px;">!</span> Introduces words not in your resume. Review carefully before applying -- excluded from Apply all.</div>'
+          : '';
+        return '<div class="ap-bullet-diff' + (b._unverified ? ' ap-bullet-unverified' : '') + '">'
+          + warn
           + (b.before ? '<div class="ap-bullet-side ap-bullet-old">' + esc(b.before) + '</div>' : '<div class="ap-bullet-side ap-bullet-old" style="color:var(--muted);font-style:italic;">New bullet</div>')
           + '<div class="ap-bullet-side ap-bullet-new">' + esc(b.after) + '</div></div>';
       }).join('');
@@ -419,32 +544,67 @@
 
     var applyBtn = document.getElementById('ap-apply-tailor');
     if (applyBtn) applyBtn.addEventListener('click', function () {
-      // Apply has to target the SAME resume we analyzed. If the active
-      // resume changed between Run and Apply (user switched resumes in
-      // another tab, or opened the editor and picked a different one),
-      // we have to pick that saved resume up directly from the list and
-      // write back to its specific entry -- not blindly to the current
-      // hf_resume, which now refers to a different document.
+      // Apply has to target the SAME resume we analyzed. Two safety nets:
+      //   1. _analyzedResumeId: the hf_resumes id captured at run time.
+      //   2. _analyzedResumeFingerprint: content hash so we can identify
+      //      the resume even if its id got reassigned somehow.
+      // If the active resume changed between Run and Apply (user switched
+      // resumes in another tab), we patch ONLY the analyzed entry's slot
+      // in the list -- never the active hf_resume, which now refers to a
+      // different document the user is looking at.
       var currentActiveId = _activeResumeId();
-      var targetId = _analyzedResumeId || currentActiveId || '';
+      var targetId = _analyzedResumeId || '';
       var r = null;
-      var activeChanged = (_analyzedResumeId && currentActiveId && _analyzedResumeId !== currentActiveId);
-      if (activeChanged) {
+      var activeChanged = !!(_analyzedResumeId && currentActiveId && _analyzedResumeId !== currentActiveId);
+
+      // Locate the analyzed resume in the list by id first, then by fingerprint
+      // as a defensive fallback (handles edge cases like list migration).
+      function _findAnalyzedInList() {
         try {
           var list = JSON.parse(localStorage.getItem('hf_resumes') || '[]');
-          if (Array.isArray(list)) {
-            for (var i = 0; i < list.length; i++) { if (list[i] && String(list[i].id) === String(targetId)) { r = list[i].resume; break; } }
+          if (!Array.isArray(list)) return null;
+          for (var i = 0; i < list.length; i++) {
+            if (list[i] && String(list[i].id) === String(targetId)) return { list: list, idx: i };
+          }
+          if (_analyzedResumeFingerprint) {
+            for (var j = 0; j < list.length; j++) {
+              if (list[j] && _resumeFingerprint(list[j].resume) === _analyzedResumeFingerprint) return { list: list, idx: j };
+            }
           }
         } catch (e) {}
-        if (!r) { if (window.toast) toast('The resume Autopilot analyzed (' + (_analyzedResumeName || 'this document') + ') is no longer available. Re-run Autopilot on the current resume.', { type: 'error', duration: 5500 }); return; }
+        return null;
+      }
+
+      if (activeChanged) {
+        var found = _findAnalyzedInList();
+        if (!found) { if (window.toast) toast('The resume Autopilot analyzed (' + (_analyzedResumeName || 'this document') + ') is no longer available. Re-run Autopilot on the current resume.', { type: 'error', duration: 5500 }); return; }
+        r = JSON.parse(JSON.stringify(found.list[found.idx].resume));
       } else {
         r = readResume();
+        // Extra safety: even when active didn't change, verify the current
+        // hf_resume still matches what we analyzed. If a storage event from
+        // another tab changed hf_resume in place, abort rather than apply
+        // changes to a resume the user didn't see tailored.
+        if (_analyzedResumeFingerprint && _resumeFingerprint(r) !== _analyzedResumeFingerprint) {
+          var found2 = _findAnalyzedInList();
+          if (!found2) { if (window.toast) toast('The active resume changed since Autopilot ran, and the original (' + (_analyzedResumeName || 'this document') + ') is no longer accessible. Re-run on the current resume.', { type: 'error', duration: 5500 }); return; }
+          r = JSON.parse(JSON.stringify(found2.list[found2.idx].resume));
+          activeChanged = true;   // write-only-to-list path below
+        }
       }
       if (!r) return;
       var changed = [];
       var el = document.getElementById('ap-new-summary');
-      if (el && el.textContent.trim()) { r.personal = r.personal || {}; r.personal.summary = el.textContent.trim(); changed.push('summary'); }
-      var sug = (d.tailor && d.tailor.bulletSuggestions) || [];
+      // Skip the summary from auto-apply when it's been flagged unverified.
+      // The user can still copy it manually.
+      if (el && el.textContent.trim() && el.getAttribute('data-unverified') !== '1') {
+        r.personal = r.personal || {};
+        r.personal.summary = el.textContent.trim();
+        changed.push('summary');
+      }
+      // Apply-all only applies grounded bullets. Unverified ones stay in the
+      // UI with a warning so the user can review them one by one.
+      var sug = ((d.tailor && d.tailor.bulletSuggestions) || []).filter(function (b) { return b && !b._unverified; });
       var n = _applyTailoredBullets(r, sug);
       if (n) changed.push(n + ' bullet' + (n === 1 ? '' : 's'));
       if (!changed.length) { if (window.toast) toast('Nothing matched to apply, edit in the editor instead.', { type: 'warn' }); return; }

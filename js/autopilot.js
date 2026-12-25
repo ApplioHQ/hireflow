@@ -467,10 +467,22 @@
       applyBtn.textContent = 'Applied'; applyBtn.disabled = true;
       var unmatched = sug.length - n;
       var label = _analyzedResumeName ? ' to ' + _analyzedResumeName : '';
-      var openLink = ' <a href="editor" style="color:var(--accent);font-weight:600;text-decoration:underline;">Open ' + (_analyzedResumeName || 'editor') + '</a>';
-      var msg = 'Applied ' + changed.join(' + ') + label + '.'
+      // Deep-link straight to the Personal section (where the summary lives),
+      // not to the editor root which loads the dashboard. Also pre-select the
+      // analyzed resume as active so the editor opens on the right document
+      // even if the user is currently viewing a different one.
+      if (activeChanged && targetId) {
+        try { localStorage.setItem('hf_active_id', String(targetId)); } catch (e) {}
+      }
+      var openHref = 'editor?section=personal';
+      var openLink = ' <a href="' + openHref + '" style="color:var(--accent);font-weight:600;text-decoration:underline;">Open ' + (_analyzedResumeName || 'editor') + '</a>';
+      // esc() for the dynamic resume-name portion so a crafted resume name
+      // cannot inject markup into the HTML-rendered toast.
+      var safeName = _analyzedResumeName ? esc(_analyzedResumeName) : '';
+      var safeLabel = safeName ? ' to ' + safeName : '';
+      var msg = 'Applied ' + esc(changed.join(' + ')) + safeLabel + '.'
         + (unmatched > 0 ? ' ' + unmatched + ' rewrite' + (unmatched === 1 ? '' : 's') + " didn't auto-match, add " + (unmatched === 1 ? 'it' : 'them') + ' in the editor.' : '')
-        + openLink;
+        + ' <a href="' + openHref + '" style="color:var(--accent);font-weight:600;text-decoration:underline;">Open ' + (safeName || 'editor') + '</a>';
       if (window.toast) toast(msg, { type: unmatched > 0 ? 'warn' : 'success', duration: 6000, html: true });
     });
 

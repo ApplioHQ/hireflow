@@ -36,7 +36,12 @@
     const el = document.createElement('div');
     el.className = `app-toast app-toast-${type}`;
     el.innerHTML = `<span class="app-toast-ico">${iconFor(type)}</span><span class="app-toast-msg"></span>`;
-    el.querySelector('.app-toast-msg').textContent = message;
+    const msgEl = el.querySelector('.app-toast-msg');
+    // Callers may pass `html: true` to render safe inline markup (e.g. an
+    // anchor to deep-link to a specific editor). Without this, HTML in the
+    // message is escaped and the user sees literal <a href="...">text</a>.
+    if (opts.html) msgEl.innerHTML = String(message == null ? '' : message);
+    else msgEl.textContent = message;
     let removeTimer;
     const dismiss = () => {
       clearTimeout(removeTimer);

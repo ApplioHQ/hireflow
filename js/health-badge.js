@@ -19,16 +19,18 @@
     return null;
   }
   // Fallback MUST stay identical to editor.js `countFilled()` so the health
-  // score matches on every screen (editor vs. match/jobs/interview).
+  // score matches on every screen (editor vs. match/jobs/interview). Both
+  // count only entries with substantive content, not array length.
   function _completeness(r) {
     if (typeof countFilled === 'function') { try { return countFilled().score; } catch {} }
     const p = r.personal || {};
+    const _s = function (v) { return String(v == null ? '' : v).trim().length > 0; };
     let done = 0;
-    if (p.fullName && p.email) done++;
-    if ((r.experience || []).some(function(e){ return e && (e.title || '').trim(); })) done++;
-    if ((r.education || []).some(function(e){ return e && ((e.school || '').trim() || (e.degree || '').trim()); })) done++;
-    if (((r.skills && r.skills.categories) || []).some(function(c){ return c && (c.items || []).length; })) done++;
-    if ((r.projects || []).some(function(p){ return p && (p.name || '').trim(); })) done++;
+    if (_s(p.fullName) && _s(p.email)) done++;
+    if ((r.experience || []).some(function(e){ return e && (_s(e.title) || _s(e.company) || _s(e.description)); })) done++;
+    if ((r.education || []).some(function(e){ return e && (_s(e.school) || _s(e.degree) || _s(e.field)); })) done++;
+    if (((r.skills && r.skills.categories) || []).some(function(c){ return c && (c.items || []).some(function(i){ return _s(i); }); })) done++;
+    if ((r.projects || []).some(function(p){ return p && (_s(p.name) || _s(p.description)); })) done++;
     return done / 5;
   }
   // Fallback MUST stay identical to editor.js `_scoreBullet()` so the health

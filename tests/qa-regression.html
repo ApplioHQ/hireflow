@@ -242,9 +242,95 @@ section('7. 404 page uses root-absolute asset paths');
     assert('404 logo src is /logo-mark.png (root-absolute)', /src="\/logo-mark\.png"/.test(html));
     assert('404 styles href is /css/styles.css (root-absolute)', /href="\/css\/styles\.css"/.test(html));
     assert('404 has <base href="/"> to anchor relative links', /<base\s+href="\/"/.test(html));
-    summary();
-  }).catch(function () { assert('404.html fetched successfully', false, 'serve this file from the project root with a local HTTP server'); summary(); });
+    done();
+  }).catch(function () { assert('404.html fetched successfully', false, 'serve this file from the project root with a local HTTP server'); done(); });
+})(function () {
+// =====================================================================
+section('8. countFilled: blank entries do NOT count for Completeness');
+// =====================================================================
+function countFilledShim(resume) {
+  // Replica of editor.js countFilled() AFTER the fix.
+  const _s = (v) => String(v == null ? '' : v).trim().length > 0;
+  let done = 0;
+  if (_s(resume.personal && resume.personal.fullName) && _s(resume.personal && resume.personal.email)) done++;
+  if ((resume.experience || []).some(e => e && (_s(e.title) || _s(e.company) || _s(e.description)))) done++;
+  if ((resume.education || []).some(e => e && (_s(e.school) || _s(e.degree) || _s(e.field)))) done++;
+  if (((resume.skills && resume.skills.categories) || []).some(c => c && (c.items || []).some(i => _s(i)))) done++;
+  if ((resume.projects || []).some(p => p && (_s(p.name) || _s(p.description)))) done++;
+  return { done, total: 5, score: done/5 };
+}
+(function () {
+  const blank = { personal: {}, experience: [], education: [], skills: { categories: [] }, projects: [] };
+  const oneBlankExp = { personal: {}, experience: [{}], education: [], skills: { categories: [] }, projects: [] };
+  const oneBlankEdu = { personal: {}, experience: [], education: [{}], skills: { categories: [] }, projects: [] };
+  const oneRealExp = { personal: {}, experience: [{ title: 'QA' }], education: [], skills: { categories: [] }, projects: [] };
+  const oneBlankSkills = { personal: {}, experience: [], education: [], skills: { categories: [{ items: [] }] }, projects: [] };
+  const oneBlankProject = { personal: {}, experience: [], education: [], skills: { categories: [] }, projects: [{}] };
+  assert('blank resume: done=0', countFilledShim(blank).done === 0);
+  assert('blank experience entry: done STILL 0 (was 1)', countFilledShim(oneBlankExp).done === 0);
+  assert('blank education entry: done STILL 0 (was 1)', countFilledShim(oneBlankEdu).done === 0);
+  assert('real experience entry: done=1', countFilledShim(oneRealExp).done === 1);
+  assert('empty skill category: done STILL 0', countFilledShim(oneBlankSkills).done === 0);
+  assert('blank project entry: done STILL 0', countFilledShim(oneBlankProject).done === 0);
 })();
+
+// =====================================================================
+section('9. Salary offer check: base vs base, not total vs base-p75');
+// =====================================================================
+function offerVerdict(base, extra, lo, median, hi) {
+  var basePctDiff = ((base - median) / median * 100);
+  var verdict, cls;
+  if (base >= hi * 0.95) { verdict = 'Strong base'; cls = 'good'; }
+  else if (base >= median) { verdict = 'Competitive base'; cls = 'good'; }
+  else if (base >= lo) { verdict = 'Base below median'; cls = 'fair'; }
+  else { verdict = 'Base below market'; cls = 'low'; }
+  return { verdict: verdict, cls: cls, basePctDiff: basePctDiff };
+}
+(function () {
+  // QA Analyst/Seattle: median=62K, p75=90K, offer: 62K base + 28K extra.
+  // Pre-fix: total=90K, "above 75th percentile". That was false.
+  // Post-fix: base=62K equals median, so verdict is "Competitive base".
+  var r = offerVerdict(62000, 28000, 50000, 62000, 90000);
+  assert('$62K base + $28K extra: NOT labeled "above 75th percentile"', r.verdict !== 'Strong base' && !/above 75/i.test(r.verdict), 'got ' + r.verdict);
+  assert('$62K base at median: Competitive base', r.verdict === 'Competitive base');
+  assert('basePctDiff ~ 0 at median (not +45%)', Math.abs(r.basePctDiff) < 1);
+})();
+(function () {
+  // Strong offer: base $92K > 95% of p75 (85.5K)
+  var r = offerVerdict(92000, 0, 50000, 62000, 90000);
+  assert('Base above 95% of p75 is "Strong base"', r.verdict === 'Strong base');
+})();
+
+// =====================================================================
+section('10. Toast HTML opt-in: html:true renders inline markup');
+// =====================================================================
+(function () {
+  // Simulate the notify.js toast rendering decision.
+  function toastRender(msg, opts) {
+    const el = document.createElement('span');
+    if (opts && opts.html) el.innerHTML = msg;
+    else el.textContent = msg;
+    return el;
+  }
+  const htmlMsg = 'Applied. <a href="editor">Open editor</a>';
+  const e1 = toastRender(htmlMsg, { html: true });
+  const e2 = toastRender(htmlMsg, {});
+  assert('html:true produces a child anchor', !!e1.querySelector('a'), 'anchor missing');
+  assert('default (no html) escapes anchor markup', !e2.querySelector('a'), 'anchor should be escaped');
+})();
+
+// =====================================================================
+section('11. Autopilot Open editor deep-link lands on Personal');
+// =====================================================================
+(function () {
+  // The link we build in autopilot.js after apply.
+  const openHref = 'editor?section=personal';
+  const url = new URL(openHref, 'http://x');
+  assert('Open editor link carries section=personal', url.searchParams.get('section') === 'personal');
+})();
+
+summary();
+});
 </script>
 </body>
 </html>

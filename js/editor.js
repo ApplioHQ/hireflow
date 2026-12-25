@@ -3037,13 +3037,20 @@ function _renderSubCard() {
   </div>`;
 }
 
+// Core scorer for the whole app. Must count only entries with SUBSTANTIVE
+// content, not just array length -- otherwise a blank "Add Experience"
+// click would silently raise the health score from 18 to 32 without
+// anything about the resume having actually improved. Each section counts
+// toward Completeness ONCE, but only when a user-identifiable field
+// (title, school/degree, skill item, project name) is actually filled.
 function countFilled() {
+  const _s = (v) => String(v == null ? '' : v).trim().length > 0;
   let done = 0;
-  if (resume.personal.fullName && resume.personal.email) done++;
-  if (resume.experience.length) done++;
-  if (resume.education.length) done++;
-  if (resume.skills.categories.length) done++;
-  if (resume.projects.length) done++;
+  if (_s(resume.personal && resume.personal.fullName) && _s(resume.personal && resume.personal.email)) done++;
+  if ((resume.experience || []).some(e => e && (_s(e.title) || _s(e.company) || _s(e.description)))) done++;
+  if ((resume.education || []).some(e => e && (_s(e.school) || _s(e.degree) || _s(e.field)))) done++;
+  if (((resume.skills && resume.skills.categories) || []).some(c => c && (c.items || []).some(i => _s(i)))) done++;
+  if ((resume.projects || []).some(p => p && (_s(p.name) || _s(p.description)))) done++;
   return { done, total: 5, score: done/5 };
 }
 
@@ -3222,8 +3229,41 @@ function _bindSectionDrag() {
     });
   });
 }
-function setCustom(k,v) { resume.customize[k]=v; save(); renderMain(); }
-function toggleSection(k){ resume.customize.sections[k]=!resume.customize.sections[k]; save(); renderMain(); }
+// Customize controls should not scroll-jump: changing an accent swatch or
+// toggling a section visibility is an in-place update, not a navigation.
+// Snapshot the scroll + focus before re-rendering and restore both after.
+// The skeleton loader is also disabled for this path -- a Customize toggle
+// is sub-100ms and flashing a skeleton makes it feel slower, not faster.
+function _customizeRerender() {
+  const mainEl = document.getElementById('main');
+  const scrollTop = mainEl ? mainEl.scrollTop : 0;
+  const focusedId = document.activeElement && document.activeElement.id;
+  const focusedTag = document.activeElement && document.activeElement.tagName;
+  // Render synchronously without the skeleton flash so scrollTop doesn't reset.
+  if (mainEl && typeof renderCustomize === 'function') {
+    mainEl.innerHTML = renderCustomize();
+    try { bindAutoSave(); } catch (_) {}
+    try { _wireAutoGrow(); } catch (_) {}
+  }
+  if (mainEl) mainEl.scrollTop = scrollTop;
+  if (focusedId) {
+    const el = document.getElementById(focusedId);
+    if (el) try { el.focus({ preventScroll: true }); } catch (_) {}
+  }
+  // Repaint the live preview so toggles are visible immediately.
+  try { renderPreview(); } catch (_) {}
+  return !!mainEl;
+}
+function setCustom(k,v) {
+  resume.customize[k]=v; save();
+  if (currentSection === 'customize' && _customizeRerender()) return;
+  renderMain();
+}
+function toggleSection(k){
+  resume.customize.sections[k]=!resume.customize.sections[k]; save();
+  if (currentSection === 'customize' && _customizeRerender()) return;
+  renderMain();
+}
 // Keyboard support for the click-only swatches/toggles (Enter or Space activates).
 document.addEventListener('keydown', function (e) {
   if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -3852,7 +3892,18 @@ function _buildFullOverlay() {
     '#full-preview-overlay #full-frame{position:absolute;top:0;left:0;width:' + CANVAS_W + 'px;border:0;background:#fff;border-radius:3px;box-shadow:0 30px 90px rgba(0,0,0,.6),0 2px 8px rgba(0,0,0,.4);}' +
     '#full-preview-overlay.hf-fp-in .fp-sizer{animation:fpRise .3s cubic-bezier(.2,.7,.2,1) both;}' +
     '@keyframes fpRise{from{opacity:0;transform:translateY(16px);}to{opacity:1;transform:none;}}' +
-    '@media (max-width:640px){#full-preview-overlay .fp-brand span,#full-preview-overlay .fp-pages{display:none;}}';
+    '@media (max-width:640px){#full-preview-overlay .fp-brand span,#full-preview-overlay .fp-pages{display:none;}}' +
+    // Narrow (~420px). Previously the toolbar wrapped and overlapped itself,
+    // and the Export PDF button clipped off-screen. Stack the bar vertically
+    // and hide the secondary zoom-fit presets + Fit-to-1-page chip; keep
+    // zoom controls, close, and Export visible and reachable.
+    '@media (max-width:520px){' +
+      '#full-preview-overlay .fp-bar{flex-direction:column;align-items:stretch;gap:8px;padding:8px 12px;}' +
+      '#full-preview-overlay .fp-left,#full-preview-overlay .fp-right{flex:none;justify-content:center;flex-wrap:wrap;}' +
+      '#full-preview-overlay .fp-fitgroup,#full-preview-overlay .fp-fit1{display:none;}' +
+      '#full-preview-overlay .fp-export{padding:8px 12px;font-size:13px;}' +
+      '#full-preview-overlay .fp-close kbd{display:none;}' +
+    '}';
   document.head.appendChild(st);
 
   _fullOverlay = document.createElement('div');

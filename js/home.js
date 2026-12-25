@@ -149,7 +149,19 @@ window.addEventListener('scroll', rafThrottle(() => {
   if (bttEl) bttEl.classList.toggle('visible', y > 500);
   // Sticky mini-CTA: show after the hero, hide near the footer/final CTA
   if (stickyEl) {
-    const nearEnd = y + window.innerHeight > document.documentElement.scrollHeight - 700;
+    // Hide the sticky CTA while the final CTA section or the footer is in view
+    // -- the two were overlapping at short-viewport desktops where the 700px
+    // buffer wasn't enough. Base the buffer on the actual final CTA / footer
+    // position when we can find it, else fall back to 1000px.
+    let hideFromY = Infinity;
+    const finalCta = document.querySelector('.final-cta, [data-final-cta]') || document.querySelector('footer');
+    if (finalCta) {
+      const rect = finalCta.getBoundingClientRect();
+      hideFromY = y + rect.top - 80;   // start hiding 80px before the final CTA
+    } else {
+      hideFromY = document.documentElement.scrollHeight - 1000 - window.innerHeight;
+    }
+    const nearEnd = y > hideFromY;
     stickyEl.classList.toggle('visible', y > _heroH && !nearEnd);
   }
   if (scrollProgress) scrollProgress.style.width = (y / _maxScroll) * 100 + '%';

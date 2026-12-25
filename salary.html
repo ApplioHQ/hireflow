@@ -717,37 +717,46 @@ function _wireLiveOffer(median, lo, hi, cur) {
     var extra = parseInt(extraEl.value || '0', 10);
     if (!base) { resultEl.style.display = 'none'; return; }
     var total = base + extra;
-    var pctDiff = ((total - median) / median * 100);
-    var pctStr = pctDiff.toFixed(1);
+    // The displayed market range (lo/median/hi) is BASE pay data. The verdict
+    // must compare BASE to BASE, otherwise $62K base + $28K bonus can be called
+    // "above 75th percentile" when it actually sits at the base median. Total
+    // comp is reported alongside for context, with an explicit label noting
+    // the market comparison only applies to base.
+    var basePctDiff = ((base - median) / median * 100);
+    var basePctStr = basePctDiff.toFixed(1);
     var p75 = hi;
     var verdict, verdictRight, cls, meterPct, meterColor;
-    if (total >= hi * 0.95) {
-      verdict = 'Strong offer'; verdictRight = _money(total,cur)+' total -- above 75th percentile'; cls = 'good';
-      meterPct = Math.min(100, 75 + ((total - hi*0.95) / (hi*0.25)) * 25);
+    if (base >= hi * 0.95) {
+      verdict = 'Strong base'; verdictRight = _money(base,cur)+' base -- above 75th percentile'; cls = 'good';
+      meterPct = Math.min(100, 75 + ((base - hi*0.95) / Math.max(1, hi*0.25)) * 25);
       meterColor = 'var(--success)';
-    } else if (total >= median) {
-      verdict = 'Competitive offer'; verdictRight = _money(total,cur)+' total -- '+Math.round(50 + pctDiff/2)+'th percentile'; cls = 'good';
-      meterPct = 50 + ((total - median) / (hi*0.95 - median)) * 25;
+    } else if (base >= median) {
+      verdict = 'Competitive base'; verdictRight = _money(base,cur)+' base -- ~'+Math.round(50 + basePctDiff/2)+'th percentile'; cls = 'good';
+      meterPct = 50 + ((base - median) / Math.max(1, hi*0.95 - median)) * 25;
       meterColor = 'var(--success)';
-    } else if (total >= lo) {
-      verdict = 'Below median'; verdictRight = _money(total,cur)+' total -- room to negotiate'; cls = 'fair';
-      meterPct = 20 + ((total - lo) / (median - lo)) * 30;
+    } else if (base >= lo) {
+      verdict = 'Base below median'; verdictRight = _money(base,cur)+' base -- room to negotiate'; cls = 'fair';
+      meterPct = 20 + ((base - lo) / Math.max(1, median - lo)) * 30;
       meterColor = 'var(--warning)';
     } else {
-      verdict = 'Low offer'; verdictRight = _money(total,cur)+' total -- significantly below market'; cls = 'low';
-      meterPct = Math.max(5, (total / lo) * 20);
+      verdict = 'Base below market'; verdictRight = _money(base,cur)+' base -- below 25th percentile'; cls = 'low';
+      meterPct = Math.max(5, (base / Math.max(1, lo)) * 20);
       meterColor = 'var(--danger)';
     }
     meterPct = Math.max(5, Math.min(100, meterPct));
+    var totalLine = extra > 0
+      ? '<div class="sw-offer-detail" style="margin-top:6px;">Total package (base + bonus + equity): <strong>'+_money(total,cur)+'</strong>. The market range shown is <strong>base pay only</strong>; comparing total comp against it would overstate the fit.</div>'
+      : '';
     resultEl.style.display = 'block';
     resultEl.className = 'sw-offer-result ' + cls;
     resultEl.innerHTML = '<div class="sw-offer-verdict '+cls+'">'
       + '<span><span class="ico ico-sm" style="display:inline-flex;">'+_svgCheck+'</span> '+verdict+'</span>'
       + '<span style="font-weight:600; font-size:12px;">'+verdictRight+'</span></div>'
       + '<div class="sw-offer-meter"><div class="sw-offer-meter-fill" style="width:'+Math.round(meterPct)+'%; background:'+meterColor+';"></div></div>'
-      + '<div class="sw-offer-detail">Your total of '+_money(total,cur)+' is '+(pctDiff>=0?'+':'')+pctStr+'% vs the median of '+_money(median,cur)+'.'
-      + (total < p75 ? ' There\'s room to negotiate toward the 75th percentile ('+_moneyK(p75,cur)+').' : '')
-      + '</div>';
+      + '<div class="sw-offer-detail">Your base of '+_money(base,cur)+' is '+(basePctDiff>=0?'+':'')+basePctStr+'% vs the base median of '+_money(median,cur)+'.'
+      + (base < p75 ? ' Room to negotiate toward the 75th-percentile base ('+_moneyK(p75,cur)+').' : '')
+      + '</div>'
+      + totalLine;
   }
 
   baseEl.addEventListener('input', update);

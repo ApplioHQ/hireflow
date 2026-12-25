@@ -57,14 +57,25 @@
   var MASS = 0.1, STIFFNESS = 150, DAMPING = 12;
 
   var css =
-    // Reserve space below any content for the fixed dock, AND reserve
-    // scroll-padding so focus/scrollIntoView lands ABOVE the dock, not under
-    // it. action-row and .btn get scroll-margin so the Continue button and
-    // keyboard focus are never obscured by the dock on narrow viewports.
+    // Reserve space below any content for the fixed dock. The editor's scroll
+    // container is .main-area, NOT the body, so body padding alone does
+    // nothing there -- the Continue button renders under the dock and is
+    // never reachable. Pad .main-area AND give it scroll-padding so focus
+    // scrolling lands above the dock, and give action-row + focusables a
+    // scroll-margin so programmatic scrollIntoView does the same.
     'body.has-dock{padding-bottom:88px;scroll-padding-bottom:110px;}' +
     'html.has-dock{scroll-padding-bottom:110px;}' +
+    'body.has-dock .main-area,body.has-dock #main{padding-bottom:110px!important;scroll-padding-bottom:110px;}' +
     'body.has-dock .action-row{scroll-margin-bottom:110px;}' +
     'body.has-dock .btn,body.has-dock input,body.has-dock textarea,body.has-dock select,body.has-dock [tabindex="0"]{scroll-margin-bottom:110px;}' +
+    // Delay the slim sidebar's hover-expand by 180ms so pointer-over during a
+    // click does not shift items under the cursor mid-press. Hover-out is
+    // instant so collapse still feels responsive. Also: pointer-events:none
+    // on the growing section headers makes sure a stray click lands on the
+    // visible target (the collapsed icon) rather than on a half-animated row.
+    '.app-slim .sidebar{transition:width .26s var(--ease-out) .18s,box-shadow .26s ease .18s!important;}' +
+    '.app-slim .sidebar:not(:hover){transition-delay:0s!important;}' +
+    '.app-slim .sidebar .sidebar-section{pointer-events:none;}' +
     // Wrapper pins the dock to the bottom edge; the reference uses bottom-2 (8px).
     '.app-dock{position:fixed;bottom:8px;left:50%;transform:translateX(-50%);z-index:70;max-width:100%;' +
       'pointer-events:none;}' +
@@ -74,8 +85,17 @@
     // has to overflow upward, past its rounded top edge, to produce the "pops out
     // of the dock" look. Clipping the y-axis here would hide that entirely.
     '.dock-scroll{margin:0 8px;display:flex;align-items:flex-end;max-width:100%;overflow-x:auto;' +
-      'scrollbar-width:none;scroll-snap-type:x proximity;pointer-events:auto;}' +
+      'scrollbar-width:none;scroll-snap-type:x proximity;pointer-events:auto;' +
+      // Make horizontal overflow visible with fade-edges so a user can see
+      // there are more icons off-screen. mask-image creates fade edges on
+      // both sides; scroll-snap-type (already set) keeps swipes smooth.
+      '-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 14px,#000 calc(100% - 14px),transparent 100%);' +
+      'mask-image:linear-gradient(90deg,transparent 0,#000 14px,#000 calc(100% - 14px),transparent 100%);' +
+      '}' +
     '.dock-scroll::-webkit-scrollbar{display:none;}' +
+    // Max-width so the panel never stretches past the viewport, which is what
+    // lets icons at the edge render clipped on narrow screens.
+    '.app-dock{max-width:calc(100vw - 16px);}' +
     // Panel (mx-auto flex w-fit gap-4 rounded-2xl px-4 + demo's items-end pb-3).
     // height is fixed at PANEL_H, never animated (only the scroll container's height
     // springs open) -- that mismatch between a growing item and a static panel is

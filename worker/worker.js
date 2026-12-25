@@ -5310,13 +5310,16 @@ async function aiCoverLetter(env, { role, company, jobDescription, tone, highlig
 
 Requirements:
 - Tone: ${toneDesc}.
-- Length: ${lengthDesc}.
+- Length: ${lengthDesc}. If the resume is too thin to justify the longer length honestly, PREFER a shorter letter over padding it with unsupported claims.
 - Structure: (1) a specific hook that connects the candidate to THIS role/company, (2) 1-2 paragraphs of evidence, concrete achievements and skills from the resume that map to the job's needs, with real numbers where the resume has them, (3) a confident closing with a call to action.
 - Address it to "Dear Hiring Manager," unless a name is clearly provided.
 - Sign off with "Sincerely," followed by the candidate's name${name ? ` (${name})` : ""}.
 - Mirror the most important keywords and priorities from the job description naturally.
 - BANNED words/phrases (overused AI clichés, never use): "spearheaded", "leveraged", "utilized", "orchestrated", "pioneered", "championed", "facilitated", "synergized", "results-driven", "dynamic", "passionate", "self-starter". Write like a real person, plain and specific.
 - NO placeholders or brackets like [Company] or [Your achievement], use the real details provided; if a detail is unknown, write around it gracefully.
+- NEVER mention what the resume lacks or apologize for missing detail. Do NOT write phrases like "my tenure and specific accomplishments are not detailed", "while my resume does not show", "despite limited experience with X", or anything that discloses gaps to the reader. If the resume does not support a claim, the claim must not appear in the letter at all. Silence beats self-sabotage.
+- NEVER assert collaboration, leadership, cross-functional work, team size, mentorship, strategy ownership, process creation, or specific tool/technology use unless that exact claim is in the resume. The job description describes what the employer wants; it is not evidence of what the candidate has done. Do not promote wishful alignment to past tense.
+- When the resume has one short experience line ("Tested product workflows and documented defects"), the letter mirrors that same scope. It does NOT add engineers-collaborated-with, test plans maintained, or other adjacent activities that sound plausible for the role.
 - Plain text only. No markdown, no headings, no preamble like "Here's your cover letter". Output ONLY the letter.`;
 
   const userMsg = [

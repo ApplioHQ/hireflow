@@ -57,7 +57,14 @@
   var MASS = 0.1, STIFFNESS = 150, DAMPING = 12;
 
   var css =
-    'body.has-dock{padding-bottom:88px;}' +
+    // Reserve space below any content for the fixed dock, AND reserve
+    // scroll-padding so focus/scrollIntoView lands ABOVE the dock, not under
+    // it. action-row and .btn get scroll-margin so the Continue button and
+    // keyboard focus are never obscured by the dock on narrow viewports.
+    'body.has-dock{padding-bottom:88px;scroll-padding-bottom:110px;}' +
+    'html.has-dock{scroll-padding-bottom:110px;}' +
+    'body.has-dock .action-row{scroll-margin-bottom:110px;}' +
+    'body.has-dock .btn,body.has-dock input,body.has-dock textarea,body.has-dock select,body.has-dock [tabindex="0"]{scroll-margin-bottom:110px;}' +
     // Wrapper pins the dock to the bottom edge; the reference uses bottom-2 (8px).
     '.app-dock{position:fixed;bottom:8px;left:50%;transform:translateX(-50%);z-index:70;max-width:100%;' +
       'pointer-events:none;}' +
@@ -125,6 +132,7 @@
   dock.innerHTML = '<div class="dock-scroll"><div class="dock-panel">' + items + '</div></div>';
   document.body.appendChild(dock);
   document.body.classList.add('has-dock');
+  document.documentElement.classList.add('has-dock');
 
   var scroll = dock.querySelector('.dock-scroll');
   var panel = dock.querySelector('.dock-panel');

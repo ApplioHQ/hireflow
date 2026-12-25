@@ -551,7 +551,9 @@ function _render(d){
 
   // === 5. Negotiation target ===
   if (d.negotiation) {
-    var negoTarget = Math.round(mid * 1.08);
+    // Target = 8% above median, but never beyond p75 (hi) when we know it.
+    var rawTarget = Math.round(mid * 1.08);
+    var negoTarget = hi > 0 ? Math.min(rawTarget, hi) : rawTarget;
     html += '<div class="sw-card">'
       + '<div class="sw-label"><span class="ico ico-sm" style="display:inline-flex;">'+_svgMsg+'</span> Negotiation target</div>'
       + '<div class="sw-nego">'
@@ -560,8 +562,17 @@ function _render(d){
     if (d.trend === 'up' && d.trendPct) {
       html += '<div class="sw-nego-point"><span class="ico ico-sm" style="display:inline-flex;">'+_svgCheck+'</span> <span>Market is trending up '+d.trendPct+'% YoY -- the number will only go higher</span></div>';
     }
-    html += '<div class="sw-nego-point"><span class="ico ico-sm" style="display:inline-flex;">'+_svgCheck+'</span> <span>Counter with total comp framing: "'+_moneyK(negoTarget,cur)+' base + equity = still under 75th percentile"</span></div>'
-      + '</div></div>';
+    // Only make the "under p75" claim if the base target is actually under p75.
+    // Never conflate base pay with total comp against a base-pay percentile.
+    if (hi > 0 && negoTarget < hi) {
+      var gapK = Math.round((hi - negoTarget) / 1000);
+      html += '<div class="sw-nego-point"><span class="ico ico-sm" style="display:inline-flex;">'+_svgCheck+'</span> <span>Base of '+_moneyK(negoTarget,cur)+' sits below the 75th-percentile base of '+_moneyK(hi,cur)+' ('+gapK+'K headroom). Bonus and equity are separate and compared against total-comp data, not this base range.</span></div>';
+    } else if (hi > 0) {
+      html += '<div class="sw-nego-point"><span class="ico ico-sm" style="display:inline-flex;">'+_svgCheck+'</span> <span>This base already meets or exceeds the 75th-percentile base of '+_moneyK(hi,cur)+'. Frame bonus and equity as additive value, not as closing a base-pay gap.</span></div>';
+    } else {
+      html += '<div class="sw-nego-point"><span class="ico ico-sm" style="display:inline-flex;">'+_svgCheck+'</span> <span>Frame bonus and equity as additive value on top of base, not as part of the base-pay range.</span></div>';
+    }
+    html += '</div></div>';
   }
 
   // === 6. Adjacent roles (from levels data) ===

@@ -57,12 +57,21 @@
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
   function daysSince(ts) { return ts ? Math.floor((Date.now() - ts) / DAY) : Infinity; }
+  // The greeting is about the account owner, not whichever resume is currently
+  // open. Switching to a resume that lists a different candidate used to
+  // silently rename the user on the dashboard. Prefer the user record,
+  // then their stored profile name, and only fall back to the active
+  // resume's fullName when no account identity exists at all.
   function firstName() {
+    var u = window.CURRENT_USER || {};
+    var fromAccount = (u.fullName || u.name || PROFILE.fullName || PROFILE.name || '').trim();
+    if (fromAccount) return fromAccount.split(/\s+/)[0];
+    var em = u.email || localStorage.getItem('hf_email') || '';
+    if (em) return em.split('@')[0];
     var r = loadResume();
     var full = (r && r.personal && r.personal.fullName) || '';
     if (full.trim()) return full.trim().split(/\s+/)[0];
-    var em = (window.CURRENT_USER && CURRENT_USER.email) || localStorage.getItem('hf_email') || '';
-    return em ? em.split('@')[0] : '';
+    return '';
   }
   function isActivelyLooking() { return !PROFILE.searchStatus || PROFILE.searchStatus === 'active' || PROFILE.searchStatus === 'casual'; }
 

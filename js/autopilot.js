@@ -12,6 +12,27 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
   function readResume() { try { var r = JSON.parse(localStorage.getItem('hf_resume') || 'null'); return (r && typeof r === 'object') ? r : null; } catch (e) { return null; } }
   function resumeName(r) { return (r && r.personal && r.personal.fullName) || ''; }
+  function _activeResumeId() { try { return localStorage.getItem('hf_active_id') || ''; } catch (e) { return ''; } }
+  // Persist the tailored resume to BOTH the active-slot (hf_resume) AND its
+  // entry in the saved-resumes list (hf_resumes). Without the second write,
+  // switching to another saved resume and back would reload the pre-autopilot
+  // copy from the list and silently throw away the applied changes.
+  function _persistResumeToSlotAndList(r, applyingToId) {
+    try { localStorage.setItem('hf_resume', JSON.stringify(r)); } catch (e) { return false; }
+    try {
+      var list = JSON.parse(localStorage.getItem('hf_resumes') || '[]');
+      if (Array.isArray(list) && applyingToId) {
+        var idx = -1;
+        for (var i = 0; i < list.length; i++) { if (list[i] && String(list[i].id) === String(applyingToId)) { idx = i; break; } }
+        if (idx >= 0) {
+          list[idx].resume = JSON.parse(JSON.stringify(r));
+          list[idx].updatedAt = r.updatedAt || Date.now();
+          localStorage.setItem('hf_resumes', JSON.stringify(list));
+        }
+      }
+    } catch (e) {}
+    return true;
+  }
 
   var els = {
     jd: document.getElementById('ap-jd'),
@@ -52,22 +73,57 @@
   }
 
   // ---------- run ----------
+  // Progressive loading text so a slow run (which the real backend can take
+  // 30-75s for) does not look like a hang, plus a visible elapsed counter.
+  // The Run button stays disabled throughout so a double-click never fires a
+  // second request against the same JD.
+  var _timerId = null, _startedAt = 0;
+  function _tickLoader() {
+    var text = document.getElementById('ap-loading-text'); if (!text) return;
+    var el = Math.max(0, Math.round((Date.now() - _startedAt) / 1000));
+    var phase = el < 15 ? 'Reading the job description...'
+              : el < 30 ? 'Scoring the fit...'
+              : el < 50 ? 'Tailoring your resume...'
+              : el < 70 ? 'Drafting the cover letter...'
+                        : 'Almost done, finalizing...';
+    text.textContent = phase + ' (' + el + 's) Safe to wait on this screen.';
+  }
   function setLoading(on) {
     els.run.disabled = on;
     els.loading.classList.toggle('show', on);
-    if (on) { els.run.textContent = 'Running...'; }
-    else if (typeof ICON === 'function') { els.run.innerHTML = ICON('sparkle') + ' <span>Run Autopilot</span>'; }
-    else { els.run.textContent = 'Run Autopilot'; }
+    if (on) {
+      els.run.textContent = 'Running...';
+      _startedAt = Date.now();
+      _tickLoader();
+      if (_timerId) clearInterval(_timerId);
+      _timerId = setInterval(_tickLoader, 1000);
+    } else {
+      if (_timerId) { clearInterval(_timerId); _timerId = null; }
+      if (typeof ICON === 'function') els.run.innerHTML = ICON('sparkle') + ' <span>Run Autopilot</span>';
+      else els.run.textContent = 'Run Autopilot';
+    }
   }
 
   els.run.addEventListener('click', run);
+  // Which resume was analyzed in the current render. Captured at run-time
+  // so Apply writes to the SAME resume the user saw, even if the active
+  // resume changed between analysis and apply.
+  var _analyzedResumeId = null;
+  var _analyzedResumeName = '';
+  var _runInFlight = false;
   function run() {
     if (IS_ANON) { if (window.promptSignup) promptSignup('run Application Autopilot on your resume'); return; }
+    // Guard against double-clicks and keyboard-repeat firing a second request
+    // (which would silently bill the user an extra AI call and race results).
+    if (_runInFlight) { if (window.toast) toast('Already running, hang tight.', { type: 'info' }); return; }
     var jd = (els.jd.value || '').trim();
     if (jd.length < 40) { if (window.toast) toast('Paste the full job description first', { type: 'warn' }); els.jd.focus(); return; }
     var resume = readResume();
     if (!resume || !Object.keys(resume).length) { refreshResumeNote(); if (window.toast) toast('Build your resume first', { type: 'warn' }); return; }
+    _analyzedResumeId = _activeResumeId();
+    _analyzedResumeName = resumeName(resume);
 
+    _runInFlight = true;
     setLoading(true);
     collapseInput();
     if (typeof skeleton === 'function') {
@@ -89,7 +145,7 @@
       if (data) { render(data); els.results.scrollIntoView({ behavior: 'smooth', block: 'start' }); if (window.HFEngagement) { HFEngagement.trackAI(); HFEngagement.microSurvey(); } }
     }).catch(function (e) {
       if (window.toast) toast(e.message || 'Something went wrong. Please try again.', { type: 'error', duration: 4500 });
-    }).finally(function () { setLoading(false); });
+    }).finally(function () { _runInFlight = false; setLoading(false); });
   }
 
   // ---------- free taste (client-side fit check, zero AI) ----------
@@ -153,7 +209,17 @@
     var _imp = _atsImprove(readResume(), d, (els.jd.value || '').trim());
     var left = scorecardHTML(d, _imp);
     var right = contentHTML(d, _imp);
-    els.results.innerHTML = '<div class="ap-scorecard">' + left + '</div><div class="ap-content">' + right + '</div>';
+    // A persistent, prominent reviewability notice. The AI can and does
+    // pattern-match on the job description and propose achievements the
+    // resume does not actually support. The notice frames the output as a
+    // draft to verify, not as a certified claim. Apply remains manual.
+    var verifyBanner =
+      '<div class="ap-verify" style="margin:0 0 14px;padding:12px 14px;border-radius:10px;background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.3);color:var(--text);font-size:13px;line-height:1.5;">'
+      + '<strong style="color:#f59e0b;">Review before applying.</strong> These are AI suggestions, not verified facts. The model can propose bullets, skills, or cover-letter claims that reflect the job description more than your actual experience. '
+      + 'Every proposed bullet is shown next to your original so you can compare, and nothing is written to your resume until you click Apply.'
+      + ' Where ' + (_analyzedResumeName ? '<strong>' + esc(_analyzedResumeName) + '</strong>' : 'your resume') + ' does not back up a specific claim, remove or rewrite it before you send anything.'
+      + '</div>';
+    els.results.innerHTML = verifyBanner + '<div class="ap-scorecard">' + left + '</div><div class="ap-content">' + right + '</div>';
     els.results.classList.add('show');
     wireActions(d);
     // animate the ring
@@ -280,8 +346,8 @@
 
   function coverCard(text) {
     return '<div class="ap-card">'
-      + '<div class="ap-sec-hd">' + (typeof ICON === 'function' ? ICON('mail','ico ico-sm') : '') + ' Cover letter</div>'
-      + '<div class="ap-sec-sub">Grounded in your real experience</div>'
+      + '<div class="ap-sec-hd">' + (typeof ICON === 'function' ? ICON('mail','ico ico-sm') : '') + ' Cover letter draft</div>'
+      + '<div class="ap-sec-sub" style="color:#f59e0b;">AI draft -- verify every specific claim against your actual experience before sending. The model can infer skills or collaborations from the job posting that are not in your resume.</div>'
       + '<div class="ap-cover" id="ap-cover-text">' + esc(text) + '</div>'
       + '<div class="ap-actions"><button class="btn btn-secondary btn-sm" id="ap-copy-cover">' + (typeof ICON === 'function' ? ICON('copy','ico ico-sm') : '') + ' Copy</button>'
       + '<a class="btn btn-ghost btn-sm" href="cover-letter">Refine in Cover Letter Maker</a></div></div>';
@@ -353,7 +419,28 @@
 
     var applyBtn = document.getElementById('ap-apply-tailor');
     if (applyBtn) applyBtn.addEventListener('click', function () {
-      var r = readResume(); if (!r) return;
+      // Apply has to target the SAME resume we analyzed. If the active
+      // resume changed between Run and Apply (user switched resumes in
+      // another tab, or opened the editor and picked a different one),
+      // we have to pick that saved resume up directly from the list and
+      // write back to its specific entry -- not blindly to the current
+      // hf_resume, which now refers to a different document.
+      var currentActiveId = _activeResumeId();
+      var targetId = _analyzedResumeId || currentActiveId || '';
+      var r = null;
+      var activeChanged = (_analyzedResumeId && currentActiveId && _analyzedResumeId !== currentActiveId);
+      if (activeChanged) {
+        try {
+          var list = JSON.parse(localStorage.getItem('hf_resumes') || '[]');
+          if (Array.isArray(list)) {
+            for (var i = 0; i < list.length; i++) { if (list[i] && String(list[i].id) === String(targetId)) { r = list[i].resume; break; } }
+          }
+        } catch (e) {}
+        if (!r) { if (window.toast) toast('The resume Autopilot analyzed (' + (_analyzedResumeName || 'this document') + ') is no longer available. Re-run Autopilot on the current resume.', { type: 'error', duration: 5500 }); return; }
+      } else {
+        r = readResume();
+      }
+      if (!r) return;
       var changed = [];
       var el = document.getElementById('ap-new-summary');
       if (el && el.textContent.trim()) { r.personal = r.personal || {}; r.personal.summary = el.textContent.trim(); changed.push('summary'); }
@@ -362,11 +449,29 @@
       if (n) changed.push(n + ' bullet' + (n === 1 ? '' : 's'));
       if (!changed.length) { if (window.toast) toast('Nothing matched to apply, edit in the editor instead.', { type: 'warn' }); return; }
       r.updatedAt = Date.now();
-      try { localStorage.setItem('hf_resume', JSON.stringify(r)); } catch (e) { if (window.toast) toast('Could not save', { type: 'error' }); return; }
+      // When the user is no longer on the analyzed resume, only patch its
+      // list entry -- do not clobber the active hf_resume with a different
+      // resume's data.
+      var ok;
+      if (activeChanged) {
+        try {
+          var list2 = JSON.parse(localStorage.getItem('hf_resumes') || '[]');
+          var idx2 = -1;
+          for (var k = 0; k < list2.length; k++) { if (list2[k] && String(list2[k].id) === String(targetId)) { idx2 = k; break; } }
+          if (idx2 >= 0) { list2[idx2].resume = JSON.parse(JSON.stringify(r)); list2[idx2].updatedAt = r.updatedAt; localStorage.setItem('hf_resumes', JSON.stringify(list2)); ok = true; }
+        } catch (e) { ok = false; }
+      } else {
+        ok = _persistResumeToSlotAndList(r, targetId);
+      }
+      if (!ok) { if (window.toast) toast('Could not save', { type: 'error' }); return; }
       applyBtn.textContent = 'Applied'; applyBtn.disabled = true;
       var unmatched = sug.length - n;
-      var msg = 'Applied ' + changed.join(' + ') + '.' + (unmatched > 0 ? ' ' + unmatched + ' rewrite' + (unmatched === 1 ? '' : 's') + " didn't auto-match, add " + (unmatched === 1 ? 'it' : 'them') + ' in the editor.' : ' Open the editor to export.');
-      if (window.toast) toast(msg, { type: unmatched > 0 ? 'warn' : 'success' });
+      var label = _analyzedResumeName ? ' to ' + _analyzedResumeName : '';
+      var openLink = ' <a href="editor" style="color:var(--accent);font-weight:600;text-decoration:underline;">Open ' + (_analyzedResumeName || 'editor') + '</a>';
+      var msg = 'Applied ' + changed.join(' + ') + label + '.'
+        + (unmatched > 0 ? ' ' + unmatched + ' rewrite' + (unmatched === 1 ? '' : 's') + " didn't auto-match, add " + (unmatched === 1 ? 'it' : 'them') + ' in the editor.' : '')
+        + openLink;
+      if (window.toast) toast(msg, { type: unmatched > 0 ? 'warn' : 'success', duration: 6000, html: true });
     });
 
     var copyBtn = document.getElementById('ap-copy-cover');

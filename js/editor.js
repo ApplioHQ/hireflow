@@ -1705,10 +1705,31 @@ function _qfContact() {
   return issues;
 }
 
+// A section entry only counts as filled when it has substantive content,
+// not just a blank row that was added and never completed. Otherwise a
+// blank "Add Experience" click would silently raise the health score
+// and remove the "No work experience" warning without anything changing.
+function _hasSubstance(s) { return String(s == null ? '' : s).trim().length > 0; }
+function _expHasContent(e) {
+  return _hasSubstance(e && e.title) || _hasSubstance(e && e.company)
+      || _hasSubstance(e && e.description) || _hasSubstance(e && e.location)
+      || _hasSubstance(e && e.start) || _hasSubstance(e && e.end);
+}
+function _eduHasContent(e) {
+  return _hasSubstance(e && e.school) || _hasSubstance(e && e.degree)
+      || _hasSubstance(e && e.field) || _hasSubstance(e && e.description)
+      || _hasSubstance(e && e.start) || _hasSubstance(e && e.end);
+}
 function _qfEmptySections() {
   const issues = [];
-  if (!resume.experience.length) issues.push({ level: 'warn', title: 'No work experience', detail: 'Add at least one role, this is the most important section.', action: { type: 'goto', section: 'experience' } });
-  if (!resume.education.length) issues.push({ level: 'info', title: 'No education listed', detail: 'Add your education history.', action: { type: 'goto', section: 'education' } });
+  const exp = (resume.experience || []).filter(_expHasContent);
+  const edu = (resume.education || []).filter(_eduHasContent);
+  const blankExp = (resume.experience || []).length - exp.length;
+  const blankEdu = (resume.education || []).length - edu.length;
+  if (!exp.length) issues.push({ level: 'warn', title: 'No work experience', detail: 'Add at least one role, this is the most important section.', action: { type: 'goto', section: 'experience' } });
+  else if (blankExp) issues.push({ level: 'info', title: blankExp + ' blank experience ' + (blankExp > 1 ? 'entries' : 'entry'), detail: 'Fill in the role or remove the empty entry so it does not render as a gap.', action: { type: 'goto', section: 'experience' } });
+  if (!edu.length) issues.push({ level: 'info', title: 'No education listed', detail: 'Add your education history.', action: { type: 'goto', section: 'education' } });
+  else if (blankEdu) issues.push({ level: 'info', title: blankEdu + ' blank education ' + (blankEdu > 1 ? 'entries' : 'entry'), detail: 'Fill in the school or remove the empty entry.', action: { type: 'goto', section: 'education' } });
   if (!resume.skills.categories.flatMap(c => c.items).length) issues.push({ level: 'warn', title: 'No skills listed', detail: 'Add skills so ATS keyword matching has something to match.', action: { type: 'goto', section: 'skills' } });
   return issues;
 }

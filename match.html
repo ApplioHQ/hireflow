@@ -360,7 +360,11 @@ function _renderResults(scored, paywalled, attempted){
     </div>`;
   }
 
-  html += '<div style="margin-bottom:8px;"><h3 style="font-size:15px; font-weight:800;">Ranked results</h3></div>';
+  html += '<div style="margin-bottom:8px;">'
+    + '<h3 style="font-size:15px; font-weight:800;">Ranked results</h3>'
+    + '<div style="font-size:12px; color:var(--muted); margin-top:4px; line-height:1.5;">'
+    +   'The top score is relevance-weighted against the job description, so a well-formatted resume aimed at a different role can still rank low overall while its Formatting and Completeness bars stay high. Keywords and Experience alignment carry the most weight; Formatting and Completeness describe the resume itself and move independently.'
+    + '</div></div>';
   html += ok.map((s, idx) => _rowHTML(s, idx, idx === 0)).join('');
   html += errored.map(s => `<div class="bm-row"><div class="bm-row-head"><div class="bm-rank">-</div><div style="flex:1;"><strong>${esc(s.label)}</strong><div style="font-size:12px;color:var(--danger);">${esc(s.error||"Couldn't score this resume, please try again.")}</div></div></div></div>`).join('');
 

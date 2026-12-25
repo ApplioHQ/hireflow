@@ -90,13 +90,17 @@
     refresh();
   }
 
-  function analyze(useJD) {
+  function analyze(useJD, opts) {
+    opts = opts || {};
     var role = (document.getElementById('sg-role').value || '').trim();
     var jd = useJD ? (document.getElementById('sg-jd').value || '').trim() : '';
     if (useJD && !jd) { if (window.toast) toast('Paste a job description first.', { type: 'warn' }); return; }
     if (!useJD && !role) { if (window.toast) toast('Enter the role you\'re targeting first.', { type: 'warn' }); return; }
-    // Persist the target role so other tools + the dashboard stay in sync.
-    if (role && profile.targetRole !== role) {
+    // Persist the target role so other tools + the dashboard stay in sync,
+    // but only when the user explicitly typed/targeted this role. A role
+    // picked up from a tracker job is scoped to that analysis -- picking
+    // a tracker row should not silently overwrite the user's career target.
+    if (role && profile.targetRole !== role && !opts.fromJobPick) {
       profile.targetRole = role; profile.updatedAt = Date.now();
       try { localStorage.setItem('hf_profile', JSON.stringify(profile)); } catch (e) {}
       if (API) fetch(API + '/profile', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN }, body: JSON.stringify({ profile: profile }) }).catch(function () {});
@@ -202,11 +206,11 @@
     if (j.jd && j.jd.trim()) {
       document.getElementById('sg-jd-wrap').open = true;
       document.getElementById('sg-jd').value = j.jd;
-      if (hint) hint.textContent = 'Analyzing against this saved posting.';
-      analyze(true);
+      if (hint) hint.textContent = 'Analyzing against this saved posting. Your career target is unchanged.';
+      analyze(true, { fromJobPick: true });
     } else {
-      if (hint) hint.textContent = 'No posting saved for this job, analyzing by role. Add the job description in the tracker for a posting-specific check.';
-      analyze(false);
+      if (hint) hint.textContent = 'No posting saved for this job, analyzing by role. Your career target is unchanged. Add the job description in the tracker for a posting-specific check.';
+      analyze(false, { fromJobPick: true });
     }
   }
   document.getElementById('sg-job').addEventListener('change', function () { selectJob(trackedJobs[+this.value]); });

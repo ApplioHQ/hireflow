@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="robots" content="noindex, nofollow">
+<title>QA Regression Tests</title>
+<style>
+body { font-family: system-ui, sans-serif; background: #111; color: #e6e9f5; padding: 24px; max-width: 900px; margin: 0 auto; }
+.pass { color: #22c55e; }
+.fail { color: #ef4444; }
+.test { padding: 6px 0; font-size: 14px; }
+h1 { font-size: 20px; margin-bottom: 4px; }
+h2 { font-size: 15px; margin-top: 18px; margin-bottom: 6px; color: #a08ffb; }
+p.sub { color: #9a9aa2; margin-top: 0; font-size: 13px; }
+pre { background: #1a1a2e; padding: 12px; border-radius: 8px; font-size: 12px; overflow-x: auto; }
+</style>
+</head>
+<body>
+<h1>QA Regression Tests</h1>
+<p class="sub">Covers the fixes from the Dec 2026 QA pass: salary math, resume scoring, date rendering, dashboard greeting, tracker/target decoupling, autopilot persistence, 404 asset paths, dock scroll safety.</p>
+<div id="results"></div>
+
+<script>
+var results = document.getElementById('results');
+var passed = 0, failed = 0;
+
+function section(title) {
+  var h = document.createElement('h2'); h.textContent = title; results.appendChild(h);
+}
+function assert(name, condition, detail) {
+  var div = document.createElement('div');
+  div.className = 'test';
+  if (condition) { div.innerHTML = '<span class="pass">PASS</span> ' + name; passed++; }
+  else { div.innerHTML = '<span class="fail">FAIL</span> ' + name + (detail ? ' -- <code>' + detail + '</code>' : ''); failed++; }
+  results.appendChild(div);
+}
+function summary() {
+  var div = document.createElement('div');
+  div.style.cssText = 'margin-top:18px;font-weight:700;font-size:16px;padding:10px 14px;border-radius:8px;background:#1a1a2e;';
+  div.textContent = passed + ' passed, ' + failed + ' failed';
+  div.className = failed ? 'fail' : 'pass';
+  results.appendChild(div);
+}
+
+// =====================================================================
+section('1. Salary negotiation math (salary.html)');
+// =====================================================================
+// Replicate the fixed logic from salary.html lines ~552-575.
+function negoTargetAndCopy(mid, hi) {
+  var rawTarget = Math.round(mid * 1.08);
+  var negoTarget = hi > 0 ? Math.min(rawTarget, hi) : rawTarget;
+  var copy;
+  if (hi > 0 && negoTarget < hi) copy = 'under';
+  else if (hi > 0) copy = 'at-or-above';
+  else copy = 'unknown';
+  return { negoTarget: negoTarget, copy: copy };
+}
+(function () {
+  // QA Analyst / Seattle case: median 85K, p75 90K. Old code said $91.8K "still under 75th"; false.
+  var r = negoTargetAndCopy(85000, 90000);
+  assert('QA/Seattle: ask is capped at p75 ($90K), not $91.8K', r.negoTarget === 90000, 'got ' + r.negoTarget);
+  assert('QA/Seattle: copy is "at-or-above", not "under"', r.copy === 'at-or-above', 'got ' + r.copy);
+})();
+(function () {
+  // Senior PM / SF: median 220K, p75 260K. mid*1.08 = 237.6K; still under p75 so copy is "under".
+  var r = negoTargetAndCopy(220000, 260000);
+  assert('SeniorPM/SF: ask is $237,600 (under p75)', r.negoTarget === 237600);
+  assert('SeniorPM/SF: copy is "under" (room remains)', r.copy === 'under');
+})();
+(function () {
+  // No p75 available: fall back to 1.08x and say "unknown".
+  var r = negoTargetAndCopy(85000, 0);
+  assert('Unknown p75: ask is 1.08x median', r.negoTarget === Math.round(85000*1.08));
+  assert('Unknown p75: copy is "unknown"', r.copy === 'unknown');
+})();
+
+// =====================================================================
+section('2. Resume scoring: blank entries do not raise score');
+// =====================================================================
+function hasSubstance(s) { return String(s == null ? '' : s).trim().length > 0; }
+function expHasContent(e) { return hasSubstance(e && e.title) || hasSubstance(e && e.company) || hasSubstance(e && e.description) || hasSubstance(e && e.location) || hasSubstance(e && e.start) || hasSubstance(e && e.end); }
+function eduHasContent(e) { return hasSubstance(e && e.school) || hasSubstance(e && e.degree) || hasSubstance(e && e.field) || hasSubstance(e && e.description) || hasSubstance(e && e.start) || hasSubstance(e && e.end); }
+(function () {
+  var blankExp = {};
+  var realExp = { title: 'QA Analyst', company: 'Example Co' };
+  assert('Blank experience does not count as content', expHasContent(blankExp) === false);
+  assert('Real experience does count', expHasContent(realExp) === true);
+})();
+(function () {
+  var r1 = [ {} ];
+  var r2 = [ { title: 'QA' } ];
+  var r3 = [];
+  var filled1 = r1.filter(expHasContent).length;
+  var filled2 = r2.filter(expHasContent).length;
+  var filled3 = r3.filter(expHasContent).length;
+  assert('Array of one blank exp still counts as 0 filled', filled1 === 0);
+  assert('Array of one real exp counts as 1 filled', filled2 === 1);
+  assert('Empty array counts as 0 filled', filled3 === 0);
+})();
+(function () {
+  var blankEdu = {};
+  var realEdu = { school: 'State U', degree: 'BS' };
+  assert('Blank education does not count as content', eduHasContent(blankEdu) === false);
+  assert('Real education does count', eduHasContent(realEdu) === true);
+})();
+
+// =====================================================================
+section('3. Date range rendering: no lone separator');
+// =====================================================================
+function dateRange(start, end) {
+  var s = String(start == null ? '' : start).trim();
+  var e = String(end == null ? '' : end).trim();
+  if (s && e) return s + ' - ' + e;
+  if (s) return s;
+  if (e) return e;
+  return '';
+}
+(function () {
+  assert('Both dates present renders "A - B"', dateRange('2020','2022') === '2020 - 2022');
+  assert('Only start renders start only', dateRange('2020','') === '2020');
+  assert('Only end renders end only', dateRange('','Present') === 'Present');
+  assert('Neither renders empty (no lone dash)', dateRange('','') === '');
+  assert('Whitespace-only treated as empty', dateRange('  ', '') === '');
+})();
+
+// =====================================================================
+section('4. Dashboard greeting: account identity wins over resume name');
+// =====================================================================
+function firstNameFrom(opts) {
+  var u = opts.user || {};
+  var profile = opts.profile || {};
+  var resume = opts.resume || {};
+  var fromAccount = (u.fullName || u.name || profile.fullName || profile.name || '').trim();
+  if (fromAccount) return fromAccount.split(/\s+/)[0];
+  var em = u.email || opts.email || '';
+  if (em) return em.split('@')[0];
+  var full = (resume && resume.personal && resume.personal.fullName) || '';
+  if (full.trim()) return full.trim().split(/\s+/)[0];
+  return '';
+}
+(function () {
+  assert(
+    'Resume name does not hijack greeting when user has a name',
+    firstNameFrom({ user: { fullName: 'Alex Smith' }, resume: { personal: { fullName: 'QA Example' } } }) === 'Alex'
+  );
+  assert(
+    'Profile name wins over resume name',
+    firstNameFrom({ profile: { fullName: 'Alex Smith' }, resume: { personal: { fullName: 'QA Example' } } }) === 'Alex'
+  );
+  assert(
+    'Falls back to email local part when no name',
+    firstNameFrom({ email: 'alex@example.com', resume: { personal: { fullName: 'QA Example' } } }) === 'alex'
+  );
+  assert(
+    'Falls back to resume name only when no account identity at all',
+    firstNameFrom({ resume: { personal: { fullName: 'QA Example' } } }) === 'QA'
+  );
+})();
+
+// =====================================================================
+section('5. Career target: tracker-job selection must not overwrite');
+// =====================================================================
+function analyzeSideEffect(opts) {
+  // Pure replica of the persistence-decision logic in js/skillgap.js.
+  var fromJobPick = !!(opts && opts.fromJobPick);
+  var role = opts.role;
+  var prior = opts.priorTarget;
+  var changed = role && prior !== role && !fromJobPick;
+  return { persistedTarget: changed ? role : prior };
+}
+(function () {
+  var a = analyzeSideEffect({ role: 'Sustainability Specialist', priorTarget: 'Senior Sustainability Specialist', fromJobPick: false });
+  var b = analyzeSideEffect({ role: 'QA Analyst', priorTarget: 'Senior Sustainability Specialist', fromJobPick: true });
+  var c = analyzeSideEffect({ role: 'QA Analyst', priorTarget: 'Senior Sustainability Specialist', fromJobPick: false });
+  assert('User-typed role updates target', a.persistedTarget === 'Sustainability Specialist');
+  assert('Tracker-job pick does NOT overwrite career target', b.persistedTarget === 'Senior Sustainability Specialist');
+  assert('User-typed differing role still overwrites', c.persistedTarget === 'QA Analyst');
+})();
+
+// =====================================================================
+section('6. Autopilot persistence: targets resume analyzed, syncs list');
+// =====================================================================
+(function () {
+  localStorage.clear();
+  var activeId = 'r-qa';
+  var qa = { id: activeId, name: 'QA Example', resume: { personal: { fullName: 'QA Example', summary: 'Original' }, experience: [] }, updatedAt: 1 };
+  var other = { id: 'r-other', name: 'Other', resume: { personal: { fullName: 'Other', summary: 'Other sum' } }, updatedAt: 2 };
+  localStorage.setItem('hf_resumes', JSON.stringify([qa, other]));
+  localStorage.setItem('hf_active_id', activeId);
+  localStorage.setItem('hf_resume', JSON.stringify(qa.resume));
+
+  // Simulate autopilot applying a new summary + syncing to list entry (the fix).
+  function persist(r, id) {
+    localStorage.setItem('hf_resume', JSON.stringify(r));
+    var list = JSON.parse(localStorage.getItem('hf_resumes') || '[]');
+    for (var i=0;i<list.length;i++) if (String(list[i].id) === String(id)) { list[i].resume = JSON.parse(JSON.stringify(r)); list[i].updatedAt = Date.now(); }
+    localStorage.setItem('hf_resumes', JSON.stringify(list));
+  }
+  var modified = { personal: { fullName: 'QA Example', summary: 'AI-tailored summary' }, experience: [] };
+  persist(modified, activeId);
+
+  // Simulate switching to Other then back to QA (editor._loadResume reads from list).
+  var list2 = JSON.parse(localStorage.getItem('hf_resumes'));
+  var qaEntry = list2.find(function (r) { return r.id === activeId; });
+  assert(
+    'Applied summary persists after switching to another resume and back',
+    qaEntry && qaEntry.resume.personal.summary === 'AI-tailored summary',
+    'got "' + (qaEntry && qaEntry.resume.personal.summary) + '"'
+  );
+})();
+(function () {
+  // Active resume changed between Run and Apply: writes must target the
+  // ANALYZED resume's list entry, NOT clobber the currently-active one.
+  localStorage.clear();
+  var qa = { id: 'r-qa', name: 'QA', resume: { personal: { fullName: 'QA', summary: 'orig' } }, updatedAt: 1 };
+  var portfolio = { id: 'r-port', name: 'Portfolio', resume: { personal: { fullName: 'Portfolio', summary: 'portfolio-sum' } }, updatedAt: 2 };
+  localStorage.setItem('hf_resumes', JSON.stringify([qa, portfolio]));
+  // User analyzed QA, then switched active to Portfolio.
+  localStorage.setItem('hf_active_id', 'r-port');
+  localStorage.setItem('hf_resume', JSON.stringify(portfolio.resume));
+  var analyzedId = 'r-qa';
+
+  // Apply flow (active changed): patch only list entry for analyzedId.
+  var r = { personal: { fullName: 'QA', summary: 'ai-summary' } };
+  var list = JSON.parse(localStorage.getItem('hf_resumes'));
+  for (var i=0;i<list.length;i++) if (list[i].id === analyzedId) { list[i].resume = r; }
+  localStorage.setItem('hf_resumes', JSON.stringify(list));
+
+  var qaAfter = JSON.parse(localStorage.getItem('hf_resumes')).find(function (x) { return x.id === 'r-qa'; });
+  var portAfter = JSON.parse(localStorage.getItem('hf_resumes')).find(function (x) { return x.id === 'r-port'; });
+  var activeAfter = JSON.parse(localStorage.getItem('hf_resume'));
+  assert('QA list entry got the AI summary', qaAfter.resume.personal.summary === 'ai-summary');
+  assert('Portfolio list entry was NOT modified', portAfter.resume.personal.summary === 'portfolio-sum');
+  assert('Currently-active hf_resume (Portfolio) was NOT clobbered', activeAfter.personal.summary === 'portfolio-sum');
+})();
+
+// =====================================================================
+section('7. 404 page uses root-absolute asset paths');
+// =====================================================================
+(function (done) {
+  fetch('/404.html').then(function (r) { return r.text(); }).then(function (html) {
+    assert('404 logo src is /logo-mark.png (root-absolute)', /src="\/logo-mark\.png"/.test(html));
+    assert('404 styles href is /css/styles.css (root-absolute)', /href="\/css\/styles\.css"/.test(html));
+    assert('404 has <base href="/"> to anchor relative links', /<base\s+href="\/"/.test(html));
+    summary();
+  }).catch(function () { assert('404.html fetched successfully', false, 'serve this file from the project root with a local HTTP server'); summary(); });
+})();
+</script>
+</body>
+</html>

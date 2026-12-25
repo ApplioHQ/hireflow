@@ -257,23 +257,47 @@ function bulletHTML(text) {
 // ============ Section block builders ============
 var _dateFmt = '';
 function _d(v) { return _fmtDate(v, _dateFmt); }
+// Build a date range string that suppresses the lone "-" separator when
+// one or both dates are missing. Empty range returns an empty string so
+// callers can drop the whole date span.
+function _dateRange(start, end) {
+  const s = _d(start);
+  const e = _d(end);
+  if (s && e) return esc(s) + ' - ' + esc(e);
+  if (s) return esc(s);
+  if (e) return esc(e);
+  return '';
+}
+// A row that was added but never filled would render as a bare date-separator
+// or empty heading in the preview and exports; drop it instead so the user
+// does not see phantom entries.
+function _nonEmptyExp(e) {
+  return !!(e && (String(e.title||'').trim() || String(e.company||'').trim() || String(e.description||'').trim() || String(e.location||'').trim() || String(e.start||'').trim() || String(e.end||'').trim()));
+}
+function _nonEmptyEdu(e) {
+  return !!(e && (String(e.school||'').trim() || String(e.degree||'').trim() || String(e.field||'').trim() || String(e.description||'').trim() || String(e.start||'').trim() || String(e.end||'').trim()));
+}
 function expBlocks(exp) {
-  return (exp||[]).map(e => {
+  return (exp||[]).filter(_nonEmptyExp).map(e => {
     const sub = [e.company, e.location].filter(Boolean).map(esc).join(' · ');
+    const range = _dateRange(e.start, e.end);
     return `
     <div class="t-entry">
-      <div class="t-entry-head"><span class="t-entry-title">${esc(e.title)}</span><span class="t-entry-date">${esc(_d(e.start))} - ${esc(_d(e.end))}</span></div>
+      <div class="t-entry-head"><span class="t-entry-title">${esc(e.title)}</span>${range ? `<span class="t-entry-date">${range}</span>` : ''}</div>
       ${sub ? `<div class="t-entry-sub">${sub}</div>` : ''}
       ${bulletHTML(e.description)}
     </div>`;
   }).join('');
 }
 function eduBlocks(edu) {
-  return (edu||[]).map(e => `
+  return (edu||[]).filter(_nonEmptyEdu).map(e => {
+    const range = _dateRange(e.start, e.end);
+    return `
     <div class="t-entry">
-      <div class="t-entry-head"><span class="t-entry-title">${esc(e.school)}</span><span class="t-entry-date">${esc(_d(e.start))} - ${esc(_d(e.end))}</span></div>
+      <div class="t-entry-head"><span class="t-entry-title">${esc(e.school)}</span>${range ? `<span class="t-entry-date">${range}</span>` : ''}</div>
       <div class="t-entry-sub">${esc(e.degree)} ${esc(e.field)}${e.gpa?' · GPA '+esc(e.gpa):''}</div>
-    </div>`).join('');
+    </div>`;
+  }).join('');
 }
 function projBlocks(proj) {
   return (proj||[]).map(p => `
@@ -854,7 +878,7 @@ function tIvory(r, accent) {
         ${p.linkedin ? `<div class="item">${esc(p.linkedin)}</div>` : ''}
         ${p.website ? `<div class="item">${esc(p.website)}</div>` : ''}
         ${skillsHTML(r.skills,true) ? `<h3>Skills</h3><div class="item">${skillsHTML(r.skills,true)}</div>` : ''}
-        ${r.education.length ? `<h3>Education</h3>${r.education.map(e => `<div class="item"><strong>${esc(e.school)}</strong><br>${esc(e.degree)} ${esc(e.field)}${e.end ? '<br>' + esc(e.start) + ' - ' + esc(e.end) : ''}</div>`).join('')}` : ''}
+        ${r.education.length ? `<h3>Education</h3>${r.education.map(e => { const dr = _dateRange(e.start, e.end); return `<div class="item"><strong>${esc(e.school)}</strong><br>${esc(e.degree)} ${esc(e.field)}${dr ? '<br>' + dr : ''}</div>`; }).join('')}` : ''}
       </div>
       <div class="main">
         ${p.summary ? `<h2>Summary</h2><div class="summary">${esc(p.summary)}</div>` : ''}
@@ -974,7 +998,7 @@ function tDeedy(r, accent) {
       ${p.summary ? `<div class="summary">${esc(p.summary)}</div>` : ''}
       <div class="cols">
         <div class="col-left">
-          ${r.education.length ? `<h2>Education</h2>${r.education.map(e => `<div class="side-item"><strong>${esc(e.school)}</strong><br>${esc(e.degree)} ${esc(e.field)}${e.end ? '<br>' + esc(e.start) + ' - ' + esc(e.end) : ''}${e.gpa ? '<br>GPA ' + esc(e.gpa) : ''}</div>`).join('')}` : ''}
+          ${r.education.length ? `<h2>Education</h2>${r.education.map(e => { const dr = _dateRange(e.start, e.end); return `<div class="side-item"><strong>${esc(e.school)}</strong><br>${esc(e.degree)} ${esc(e.field)}${dr ? '<br>' + dr : ''}${e.gpa ? '<br>GPA ' + esc(e.gpa) : ''}</div>`; }).join('')}` : ''}
           ${skillsHTML(r.skills,true) ? `<h2>Skills</h2><div class="side-item">${skillsHTML(r.skills,true)}</div>` : ''}
         </div>
         <div class="col-right">

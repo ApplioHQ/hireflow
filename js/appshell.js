@@ -67,8 +67,15 @@
     // Previously tried shrinking .app-shell-inner's height by 96px to end
     // the shell above the dock, but that left a visible 96px black strip
     // below the shell -- worse than the original scroll annoyance.
-    'body.has-dock{padding-bottom:88px;scroll-padding-bottom:110px;}' +
-    'html.has-dock{scroll-padding-bottom:110px;}' +
+    //
+    // Body padding-bottom only applies to pages WITHOUT .app-shell-inner.
+    // On the editor the shell is calc(100vh - 56px) fixed, so body padding
+    // just adds scroll space whose padding area paints body-bg (#111113) --
+    // once the user scrolls even 1px the band appears as a near-black strip
+    // behind the dock. The shell's own .main-area already has padding-bottom:110px
+    // so its scrollable controls stay above the dock without body padding.
+    'body.has-dock:not(:has(.app-shell-inner)){padding-bottom:88px;scroll-padding-bottom:110px;}' +
+    'html.has-dock:not(:has(.app-shell-inner)){scroll-padding-bottom:110px;}' +
     'body.has-dock .main-area,body.has-dock #main{padding-bottom:110px!important;scroll-padding-bottom:110px;}' +
     'body.has-dock .action-row{scroll-margin-bottom:110px;}' +
     'body.has-dock .btn,body.has-dock input,body.has-dock textarea,body.has-dock select,body.has-dock [tabindex="0"]{scroll-margin-bottom:110px;}' +

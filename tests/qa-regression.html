@@ -726,6 +726,33 @@ function autoGroupShim(allResumes, folders, dismissed) {
 })();
 
 // =====================================================================
+section('26. Dock: body padding-bottom gated to pages without app-shell-inner');
+// =====================================================================
+(function () {
+  pending();
+  fetch('/js/appshell.js').then(r => r.text()).then(src => {
+    // On the editor (which has .app-shell-inner, a fixed-height shell) the
+    // body padding-bottom bleeds body-bg below the shell as a near-black
+    // strip once the user scrolls. The gate below keeps the padding for
+    // non-shell pages (cover-letter, salary, dashboard etc.) where body IS
+    // the scroll container and the padding reserves safe space for the dock.
+    assert(
+      'body.has-dock padding is scoped with :not(:has(.app-shell-inner))',
+      /body\.has-dock:not\(:has\(\.app-shell-inner\)\)\{padding-bottom:88px/.test(src)
+    );
+    assert(
+      'html.has-dock scroll-padding scoped the same way',
+      /html\.has-dock:not\(:has\(\.app-shell-inner\)\)\{scroll-padding-bottom:110px/.test(src)
+    );
+    assert(
+      'main-area / #main still reserves 110px for shell pages',
+      /body\.has-dock \.main-area,body\.has-dock #main\{padding-bottom:110px/.test(src)
+    );
+    done();
+  });
+})();
+
+// =====================================================================
 section('24. Test harness: async assertions update final summary');
 // =====================================================================
 (function () {

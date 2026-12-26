@@ -1562,17 +1562,16 @@ class Engine:
                 if not check:
                     raise safe_git.UnsafeChange("Configure a check before auto-commit")
                 if set(files) != lane.claimed:
-                    extra = lane.claimed - set(files)
-                    missing = set(files) - lane.claimed
+                    claimed_only = lane.claimed - set(files)
+                    observed_only = set(files) - lane.claimed
                     parts = []
-                    if extra:
-                        parts.append(f"unreported: {', '.join(sorted(extra)[:3])}")
-                    if missing:
-                        parts.append(f"not on disk: {', '.join(sorted(missing)[:3])}")
+                    if claimed_only:
+                        parts.append(f"claimed but not changed: {', '.join(sorted(claimed_only)[:3])}")
+                    if observed_only:
+                        parts.append(f"changed but unreported: {', '.join(sorted(observed_only)[:3])}")
                     raise safe_git.UnsafeChange(
                         f"File mismatch ({'; '.join(parts)}). "
-                        "The changes are on disk but were not committed. "
-                        "Review the diff panel and commit manually if they look correct")
+                        "Review the diff panel and commit manually if the changes look correct")
                 commit = safe_git.commit_and_push(repo, base, before, checked, files,
                     f"{name(coder)}: update {len(files)} project file(s)", stopped)
                 committed = True

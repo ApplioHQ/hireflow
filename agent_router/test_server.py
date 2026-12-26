@@ -484,6 +484,41 @@ echo unfinished"""})
         self.assertEqual([p["name"] for p in doctor["projects"]], ["Applio", "Stockbot"])
 
 
+    @unittest.skipUnless(server.browser.CHROME and (server.browser.TOOLS / "node_modules/playwright-core").exists(),
+                         "Install browser tools for UI tests")
+    def test_panel_race_models_survives_late_doctor_in_chrome(self):
+        # Open Agents panel (doctor), then immediately switch to Models.
+        # The late doctor response must not overwrite the Models body.
+        steps = [
+            {"action": "wait", "selector": ".welcome"},
+            {"action": "click", "selector": "#panel-agents"},
+            {"action": "wait", "selector": "#panel-title:has-text('Agents')"},
+            {"action": "click", "selector": "#panel-models"},
+            {"action": "wait", "selector": "#panel-title:has-text('models')"},
+            {"action": "sleep", "ms": 2000},
+            {"action": "wait", "selector": "#panel-title:has-text('models')"},
+            {"action": "eval", "script": "!document.querySelector('#panel-body').textContent.includes('Agents and projects')"},
+        ]
+        results = server.browser.run_flow(f"http://127.0.0.1:{self.port}/", steps, self.control)
+        self.assertTrue(all(r["ok"] for r in results), results)
+
+    @unittest.skipUnless(server.browser.CHROME and (server.browser.TOOLS / "node_modules/playwright-core").exists(),
+                         "Install browser tools for UI tests")
+    def test_global_search_finds_content_in_chrome(self):
+        cid = self.store.create_chat("applio", "Signup flow")
+        self.store.add("applio", cid, {"role": "user", "text": "Fix the xyzzy123 bug"})
+        steps = [
+            {"action": "wait", "selector": ".welcome"},
+            {"action": "keyboard", "key": "Meta+Shift+f"},
+            {"action": "wait", "selector": ".global-search input"},
+            {"action": "type", "selector": ".global-search input", "text": "xyzzy123"},
+            {"action": "wait", "selector": ".global-hit:has-text('Signup flow')"},
+            {"action": "click", "selector": ".global-hit"},
+            {"action": "wait", "selector": ".thread .msg.user:has-text('xyzzy123')"},
+        ]
+        results = server.browser.run_flow(f"http://127.0.0.1:{self.port}/", steps, self.control)
+        self.assertTrue(all(r["ok"] for r in results), results)
+
     def test_search_finds_message_content_not_just_titles(self):
         cid = self.store.create_chat("applio", "Generic title")
         self.store.add("applio", cid, {"role": "user", "text": "Fix the signup zxqwk flow"})

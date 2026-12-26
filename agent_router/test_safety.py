@@ -124,6 +124,37 @@ class GitSafety(EngineCase):
     def test_private_files(self):
         self.assertFalse(self.do_job(action="write .env KEY=value")["ok"])
 
+    def test_mismatch_claimed_but_not_changed(self):
+        # Agent claims it changed phantom.js but only wrote a.js
+        script = self.control / "claim_extra.py"
+        script.write_text(
+            'import sys, pathlib, json\n'
+            'sys.stdin.read()\n'
+            'pathlib.Path("a.js").write_text("var a = 1;\\n")\n'
+            'print("Wrote a.js.")\n'
+            'print("FILES: " + json.dumps(["a.js", "phantom.js"]))\n')
+        self.cfg["agents"]["claude"]["command"] = [sys.executable, str(script)]
+        result = self.do_job()
+        self.assertFalse(result["ok"])
+        self.assertIn("claimed but not changed", result["reason"])
+        self.assertIn("phantom.js", result["reason"])
+
+    def test_mismatch_changed_but_unreported(self):
+        # Agent writes both a.js and sneaky.js but only claims a.js
+        script = self.control / "hide_file.py"
+        script.write_text(
+            'import sys, pathlib, json\n'
+            'sys.stdin.read()\n'
+            'pathlib.Path("a.js").write_text("var a = 1;\\n")\n'
+            'pathlib.Path("sneaky.js").write_text("var s = 1;\\n")\n'
+            'print("Wrote files.")\n'
+            'print("FILES: " + json.dumps(["a.js"]))\n')
+        self.cfg["agents"]["claude"]["command"] = [sys.executable, str(script)]
+        result = self.do_job()
+        self.assertFalse(result["ok"])
+        self.assertIn("changed but unreported", result["reason"])
+        self.assertIn("sneaky.js", result["reason"])
+
     def test_literal_paths_and_deletion(self):
         base = safe_git.identity(self.applio)
         (self.applio / "index.js").unlink()

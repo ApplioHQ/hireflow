@@ -3699,7 +3699,7 @@ document.addEventListener("keydown", (e) => {
           results.innerHTML = hits.length ? hits.map((h) =>
             `<div class="global-hit" data-open="${esc(h.project)}|${esc(h.chat)}"><strong>${esc(h.title)}</strong>${h.snippet ? ` <span class="muted">${esc(h.snippet)}</span>` : ""}</div>`
           ).join("") : `<div class="muted">No matches</div>`;
-        } catch { results.innerHTML = `<div class="muted">Search failed</div>`; }
+        } catch { if (input.value.trim() === q) results.innerHTML = `<div class="muted">Search failed</div>`; }
       }, 300);
     });
     overlay.addEventListener("click", (ev) => {

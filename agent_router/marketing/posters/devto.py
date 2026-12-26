@@ -40,7 +40,7 @@ def post(title, body, tags=None, published=True):
     req.add_header("User-Agent", "Applio/1.0")
 
     try:
-        with urlopen(req, context=_CTX) as resp:
+        with urlopen(req, context=_CTX, timeout=30) as resp:
             result = json.loads(resp.read())
             return {"ok": True, "url": result.get("url", ""), "id": result.get("id")}
     except HTTPError as e:

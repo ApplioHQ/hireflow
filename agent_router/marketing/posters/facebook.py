@@ -39,10 +39,10 @@ def post(message, link=None):
     req = Request(url, data=payload, method="POST")
 
     try:
-        with urlopen(req, context=_CTX) as resp:
+        with urlopen(req, context=_CTX, timeout=30) as resp:
             result = json.loads(resp.read())
             post_id = result.get("id", "")
-            return {"ok": True, "id": post_id, "url": f"https://facebook.com/{post_id}"}
+            return {"ok": bool(post_id), "id": post_id, "url": f"https://facebook.com/{post_id}"}
     except HTTPError as e:
         body = e.read().decode()
         return {"ok": False, "error": f"HTTP {e.code}: {body[:300]}"}

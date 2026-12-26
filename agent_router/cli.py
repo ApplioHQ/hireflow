@@ -356,7 +356,7 @@ class Shell:
     def live_partial(self):
         for w in self.watches:
             for text in w.partial.values():
-                if text and not re.match(r"^\W*(DELEGATE|REVIEW|BRIEF|TITLE):", text):
+                if text and not re.match(r"^\W*(DELEGATE|REVIEW|BRIEF|TITLE|FILES):", text):
                     return text
         return ""
 
@@ -397,8 +397,9 @@ class Shell:
         if printed[i] == -1:
             return
         text = m.get("text", "")
-        new = text[printed[i]:]
-        printed[i] = len(text)
+        dropped = m.get("omitted", 0)
+        new = text[max(0, printed[i] - dropped):]
+        printed[i] = len(text) + dropped
         lines = (partial[i] + new).split("\n")
         partial[i] = lines.pop()
         for line in lines:
@@ -408,7 +409,7 @@ class Shell:
             partial[i] = ""
 
     def print_line(self, line):
-        if re.match(r"^\W*(DELEGATE|REVIEW|BRIEF|TITLE):", line):
+        if re.match(r"^\W*(DELEGATE|REVIEW|BRIEF|TITLE|FILES):", line):
             return
         tool = re.match(r"^> (\S+)\s*(.*)$", line)
         if tool:
@@ -613,20 +614,26 @@ class Shell:
         self.out(self.store.memory(self.project()["id"]))
 
     def cost(self, arg):
-        total, per_project = 0.0, {}
-        for p in self.store.projects():
-            for log in (self.store.project_dir(p["id"]) / "logs").glob("*.md"):
-                spent = sum(float(x) for x in re.findall(r"\[cost \$([\d.]+)\]", log.read_text()))
-                per_project[p["name"]] = per_project.get(p["name"], 0) + spent
-                total += spent
-        if not total:
-            self.out("No Claude usage recorded yet. Hermes runs on a free model; ChatGPT uses your ChatGPT plan.")
-            return
-        self.out(f"Estimated Claude usage: ${total:.2f}")
-        for name, spent in sorted(per_project.items(), key=lambda kv: -kv[1]):
-            if spent:
-                self.out(f"  {name:<14} ${spent:.2f}")
-        self.out(dim("On a Claude plan this counts toward your usage limit; it isn't billed per chat."))
+        recorded = False
+        for project in self.store.projects():
+            pid = project["id"]
+            totals = {}
+            for summary in self.store.chats(pid, archived=True):
+                if arg == "chat" and (pid != self.pid or summary["id"] != self.focus):
+                    continue
+                for agent, usage in self.store.chat(pid, summary["id"]).get("usage", {}).items():
+                    bucket = totals.setdefault(agent, {})
+                    for key, value in usage.items():
+                        bucket[key] = bucket.get(key, 0) + value
+            for agent, usage in totals.items():
+                recorded = True
+                tokens = f"{usage['tokens']:,} tokens" if "tokens" in usage else "tokens unavailable"
+                cost = "$" + format(usage["usd"], ".4f") if "usd" in usage else "cost unavailable"
+                self.out(f"{project['name']} / {engine.name(agent)}   {tokens}   {cost}")
+        if not recorded:
+            self.out("No Claude usage or other agent usage recorded yet.")
+        else:
+            self.out(dim("Only reported values from saved chats. Use /cost chat for this chat."))
 
     def search(self, arg):
         if not arg:

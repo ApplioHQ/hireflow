@@ -11,6 +11,11 @@ import datetime as dt
 import json
 import os
 import queue
+import shlex
+import sys
+import hashlib
+import safe_git
+from storage import FileLock, atomic_write
 import re
 import secrets
 import shutil
@@ -33,7 +38,6 @@ DELEGATE = re.compile(r"(?mi)^\W*DELEGATE:\s*(\w+)")
 REVIEW = re.compile(r"(?mi)^\W*REVIEW:\s*(yes|no)")
 BRIEF = re.compile(r"(?mis)^\W*BRIEF:\s*\n?(.*)")
 DECISION = re.compile(r"(?m)^\W*DECISION:\s*(.+)$")
-APPROVED = re.compile(r"(?m)^\W*APPROVED\W*$")
 DELEGATE_BLOCK = re.compile(r"(?mi)^\W*DELEGATE:\s*(\w+)")
 
 
@@ -355,7 +359,7 @@ Read the actual diff below carefully. Check these things:
 3. Is the code clean? No syntax errors, no unclosed tags, no obvious logic bugs.
 4. Git status: committed={committed}. If not committed, flag that changes are NOT live yet.
 
-If everything looks good, tell the user in 1-2 sentences what shipped and confirm it's live.
+Report only verified results. Never infer deployment from a Git push.
 If something is wrong or incomplete, say exactly what's missing or broken so it can be fixed.
 Do not change any files yourself.
 
@@ -399,10 +403,8 @@ def slug(text):
 def detect_check(path):
     """A safe default check for a folder: syntax checks only, nothing that runs the project."""
     path = Path(path)
-    if (path / "package.json").exists() or list(path.glob("*.js"))[:1]:
-        if (path / ".git").exists():
-            return "git ls-files -co --exclude-standard -z '*.js' | xargs -0 -n1 node --check"
-        return "find . -name '*.js' -not -path '*/node_modules/*' -print0 | xargs -0 -n1 node --check"
+    if (path / "package.json").exists() or any(path.glob("*.*js")):
+        return shlex.join([sys.executable, str(Path(__file__).with_name("js_check.py").resolve())])
     if list(path.glob("*.py"))[:1] or (path / "pyproject.toml").exists():
         return "python3 -m compileall -q -x '(venv|\\.venv|node_modules)' ."
     return ""
@@ -418,9 +420,12 @@ class Store:
     """Projects in projects.json; each chat in projects/<project>/chats/<chat>.json."""
 
     def __init__(self, home=HOME):
-        self.home = Path(home)
-        self.lock = threading.RLock()
+        self.home = Path(home).expanduser().resolve()
+        self.lock = FileLock(self.home / ".state.lock")
         self.cache = {}
+        self.versions = {}
+        self.streams = {}
+        self.checkpoints = {}
 
     # projects
 
@@ -430,14 +435,20 @@ class Store:
     def projects(self):
         with self.lock:
             try:
-                return json.loads(self.projects_file().read_text())["projects"]
-            except (OSError, ValueError, KeyError):
+                projects = json.loads(self.projects_file().read_text())["projects"]
+                for project in projects:
+                    check = project.get("check", "")
+                    if check in ("git ls-files -co --exclude-standard -z '*.js' | xargs -0 -n1 node --check",
+                                 "find . -name '*.js' -not -path '*/node_modules/*' -print0 | xargs -0 -n1 node --check") or check.endswith("/js_check.py"):
+                        project["check"] = detect_check(project["path"])
+                return projects
+            except FileNotFoundError:
                 return []
 
     def save_projects(self, projects):
         with self.lock:
             self.home.mkdir(parents=True, exist_ok=True)
-            self.projects_file().write_text(json.dumps({"projects": projects}, indent=1))
+            atomic_write(self.projects_file(), json.dumps({"projects": projects}, indent=1))
 
     def project(self, pid):
         found = next((p for p in self.projects() if p["id"] == pid), None)
@@ -506,8 +517,9 @@ class Store:
             return
         path = self.memory_path(pid)
         path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a") as f:
-            f.write(f"- {dt.date.today()} ({who}): {note}\n")
+        with self.lock:
+            old = path.read_text() if path.exists() else ""
+            atomic_write(path, old + f"- {dt.date.today()} ({who}): {note}\n")
 
     # chats
 
@@ -516,19 +528,72 @@ class Store:
 
     def _load(self, pid, cid):
         key = (pid, cid)
-        if key not in self.cache:
-            path = self.chat_path(pid, cid)
-            if not path.exists():
-                raise ChatError(f"No chat {cid} in {pid}.")
-            self.cache[key] = json.loads(path.read_text())
+        path = self.chat_path(pid, cid)
+        if not path.exists():
+            raise ChatError(f"No chat {cid} in {pid}.")
+        stat = path.stat()
+        version = (stat.st_ino, stat.st_mtime_ns)
+        if self.versions.get(key) != version:
+            chat = json.loads(path.read_text())
+            self.cache[key] = chat
+            self.versions[key] = version
+            owner = chat.get("worker_pid")
+            abandoned = not owner and any(m.get("live") for m in chat["messages"])
+            if owner:
+                try:
+                    os.kill(owner, 0)
+                except ProcessLookupError:
+                    abandoned = True
+                except PermissionError:
+                    pass
+            if abandoned:
+                chat.pop("worker_pid", None)
+                for msg in chat["messages"]:
+                    if msg.get("live"):
+                        msg["live"] = False
+                chat["messages"].append({"role": "result", "ok": False, "time": now(), "files": [],
+                    "reason": "Interrupted. Inspect changes before retrying. No work was replayed."})
+                self._save(pid, cid)
+            if key in self.streams:
+                for msg in reversed(chat["messages"]):
+                    if msg.get("live"):
+                        msg.update(self.streams[key])
+                        break
         return self.cache[key]
 
     def _save(self, pid, cid):
+        key = (pid, cid)
         path = self.chat_path(pid, cid)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.cache[(pid, cid)], indent=1))
-        tmp.replace(path)
+        atomic_write(path, json.dumps(self.cache[key], indent=1))
+        stat = path.stat()
+        self.versions[key] = stat.st_ino, stat.st_mtime_ns
+
+    def claim(self, pid, cid, message):
+        with self.lock:
+            chat = self._load(pid, cid)
+            if chat.get("worker_pid"):
+                raise ChatError("This chat is already working.")
+            chat["worker_pid"] = os.getpid()
+            chat["archived"] = False  # replying brings an archived thread back to the sidebar
+            self.add(pid, cid, message)
+
+    def release(self, pid, cid):
+        with self.lock:
+            chat = self._load(pid, cid)
+            if chat.pop("worker_pid", None):
+                self._save(pid, cid)
+
+    def record_usage(self, pid, cid, agent, step, usage):
+        if not usage:
+            return
+        with self.lock:
+            chat = self._load(pid, cid)
+            totals = chat.setdefault("usage", {}).setdefault(agent, {})
+            for k, v in usage.items():
+                totals[k] = totals.get(k, 0) + v
+            if step != "name" and chat["messages"] and chat["messages"][-1].get("live"):
+                chat["messages"][-1]["usage"] = usage
+            self._save(pid, cid)
 
     def create_chat(self, pid, title, cid=None, auto_title=False):
         cid = cid or f"{dt.datetime.now():%Y%m%d-%H%M%S}-{secrets.token_hex(2)}"
@@ -544,7 +609,7 @@ class Store:
         with self.lock:
             return json.loads(json.dumps(self._load(pid, cid)))
 
-    def chats(self, pid, archived=False):
+    def chats(self, pid, archived=False, saved=None):
         """Chat summaries for a project: pinned first, then most recently updated."""
         folder = self.project_dir(pid) / "chats"
         out = []
@@ -556,15 +621,47 @@ class Store:
                     continue
                 if chat.get("archived") and not archived:
                     continue
-                last = next((m for m in reversed(chat["messages"]) if m["role"] == "result"), None)
-                out.append({"id": chat["id"], "title": chat["title"], "updated": chat["updated"],
-                            "pinned": chat.get("pinned", False), "archived": chat.get("archived", False),
-                            "failed": bool(last and not last.get("ok")), "messages": len(chat["messages"])})
+                # A later plain-text answer has no result record. Only the current
+                # turn can put this chat in the attention list.
+                messages = chat["messages"]
+                result = agent = None
+                for m in reversed(messages):
+                    if m["role"] == "user":
+                        break
+                    if m["role"] == "agent" and agent is None:
+                        agent = m
+                    if m["role"] == "result" and result is None:
+                        result = m
+                reason = (result or {}).get("reason") or ""
+                stopped = reason in ("stopped by you", "cancelled before starting")
+                summary = {"id": chat["id"], "title": chat["title"], "updated": chat["updated"],
+                           "pinned": chat.get("pinned", False), "archived": chat.get("archived", False),
+                           "last_agent": (agent or {}).get("agent") or (result or {}).get("agent"),
+                           "failed": bool(result and not result.get("ok") and not stopped),
+                           "messages": len(messages)}
+                if saved is not None:
+                    def excerpt(text):
+                        return " ".join((text or "")[:600].split())[:180]
+
+                    last = messages[-1] if messages else {}
+                    preview = reason or last.get("text") or last.get("summary") or (agent or {}).get("text")
+                    summary.update(stopped=stopped, preview=excerpt(preview),
+                                   files=len((result or {}).get("files") or []), saved=[])
+                    for i in sorted(saved.get((pid, chat["id"]), ())):
+                        if i >= len(messages):
+                            continue
+                        m = messages[i]
+                        if m["role"] == "agent" and not m.get("live"):
+                            summary["saved"].append({"index": i, "preview": excerpt(m.get("text")),
+                                                     "agent": m.get("agent"), "time": m.get("time")})
+                out.append(summary)
         return sorted(out, key=lambda c: (c["pinned"], c["updated"]), reverse=True)
 
     def update_chat(self, pid, cid, **fields):
         with self.lock:
             chat = self._load(pid, cid)
+            if fields.get("archived") and chat.get("worker_pid"):
+                raise ChatError("Wait for this chat to finish before archiving it.")
             for key in ("title", "pinned", "archived"):
                 if fields.get(key) is not None:
                     chat[key] = " ".join(str(fields[key]).split())[:80] if key == "title" else bool(fields[key])
@@ -583,7 +680,10 @@ class Store:
 
     def delete_chat(self, pid, cid):
         with self.lock:
+            if self._load(pid, cid).get("worker_pid"):
+                raise ChatError("Stop the chat before deleting it.")
             self.cache.pop((pid, cid), None)
+            self.versions.pop((pid, cid), None)
             self.chat_path(pid, cid).unlink(missing_ok=True)
             shutil.rmtree(self.project_dir(pid) / "attachments" / cid, ignore_errors=True)
             shutil.rmtree(self.project_dir(pid) / "scratch" / cid, ignore_errors=True)
@@ -598,12 +698,22 @@ class Store:
 
     def append_text(self, pid, cid, text):
         with self.lock:
-            self._load(pid, cid)["messages"][-1]["text"] += text
+            key = (pid, cid)
+            msg = self._load(pid, cid)["messages"][-1]
+            content = msg["text"] + text
+            msg["text"] = content[-router.MAX_OUTPUT:]
+            msg["omitted"] = msg.get("omitted", 0) + len(content) - len(msg["text"])
+            self.streams[key] = {k: msg[k] for k in ("text", "omitted")}
+            if time.monotonic() - self.checkpoints.get(key, 0) >= 1:
+                self._save(pid, cid)
+                self.checkpoints[key] = time.monotonic()
 
     def finish_live(self, pid, cid, **fields):
         """End the live agent message, optionally replacing fields (text, step, brief)."""
         with self.lock:
             chat = self._load(pid, cid)
+            self.streams.pop((pid, cid), None)
+            self.checkpoints.pop((pid, cid), None)
             for m in reversed(chat["messages"]):
                 if m.get("live"):
                     m["live"] = False
@@ -677,7 +787,6 @@ class Lane:
         key = (job["project"], job["chat"])
         with self.engine.lock:
             self.queued.append(key)
-            self.cancelled.discard(key)
         self.jobs.put(job)
 
     def idle(self):
@@ -692,7 +801,8 @@ class Lane:
                 with self.engine.lock:
                     self.queued.remove(key)
                     if key in self.cancelled:
-                        self.cancelled.discard(key)
+                        if key not in self.queued:
+                            self.cancelled.discard(key)
                         continue
                     self.current, self.control = key, {}
                 try:
@@ -705,6 +815,12 @@ class Lane:
                     with self.engine.lock:
                         self.current, self.control = None, None
             finally:
+                with self.engine.lock:
+                    if not any(lane.current == key or key in lane.queued for lane in self.engine.lanes.values()):
+                        try:
+                            self.engine.store.release(*key)
+                        except (OSError, ChatError, ValueError):
+                            pass
                 self.jobs.task_done()
 
 
@@ -731,11 +847,11 @@ class Engine:
     def _load_models(self):
         try:
             return json.loads(self._models_file().read_text())
-        except (OSError, ValueError):
+        except FileNotFoundError:
             return {}
 
     def _save_models(self):
-        self._models_file().write_text(json.dumps(self.models, indent=1))
+        atomic_write(self._models_file(), json.dumps(self.models, indent=1))
 
     def set_model(self, agent, model):
         spec = self.cfg["agents"].get(agent)
@@ -744,11 +860,13 @@ class Engine:
         allowed = spec.get("models", [])
         if model and model not in allowed:
             raise ChatError(f"Model '{model}' not available for {agent}. Pick from: {', '.join(allowed)}")
-        if model:
-            self.models[agent] = model
-        else:
-            self.models.pop(agent, None)
-        self._save_models()
+        with self.store.lock:
+            self.models = self._load_models()
+            if model:
+                self.models[agent] = model
+            else:
+                self.models.pop(agent, None)
+            self._save_models()
 
     def get_model(self, agent):
         return self.models.get(agent)
@@ -846,7 +964,8 @@ class Engine:
             for c in chats:
                 c["status"] = self.status(p["id"], c["id"])
             projects.append({**p, "exists": Path(p["path"]).is_dir(), "chats": chats})
-        result = {"projects": projects, "agents": list(self.cfg["agents"]), "coders": self.coders,
+        result = {"auto_commit": bool(self.cfg.get("auto_commit", False)),
+                  "projects": projects, "agents": list(self.cfg["agents"]), "coders": self.coders,
                   "orchestrator": self.orchestrator, "running": [list(k) for k in self.running()],
                   "unavailable": {a: r for a, (until, r) in self.unavailable.items() if until > time.time()},
                   "models": self.models_info()}
@@ -854,6 +973,24 @@ class Engine:
         if sched:
             result["marketing"] = sched.status()
         return result
+
+    def activity(self, keys):
+        """On-demand previews. Bookmark and pin selections stay in the browser."""
+        saved = {}
+        for key in keys:
+            if not isinstance(key, str):
+                continue
+            parts = key.split("|")
+            if len(parts) == 3 and re.fullmatch(r"[0-9]{1,9}", parts[2]):
+                saved.setdefault(tuple(parts[:2]), set()).add(int(parts[2]))
+        rows = []
+        for project in self.store.projects():
+            pid = project["id"]
+            if pid == "__marketing__":
+                continue
+            for chat in self.store.chats(pid, archived=True, saved=saved):
+                rows.append({**chat, "project": pid, "status": self.status(pid, chat["id"])})
+        return sorted(rows, key=lambda row: row["updated"], reverse=True)
 
     # ---- actions ----
 
@@ -883,14 +1020,22 @@ class Engine:
     def name_chat(self, pid, cid, text):
         """Ask the naming agent for a short chat name (in the background; the quick name stays if it fails)."""
         self.store.home.mkdir(parents=True, exist_ok=True)
+        usage = {}
         code, output, _ = router.run_agent(self.cfg, self.namer, NAME_CHAT.format(text=" ".join(text.split())[:500]),
-                                           cwd=self.store.home, cmd_extra=["--max-turns", "1"])
+                                           cwd=self.store.home, cmd_extra=["--max-turns", "1"], usage=usage)
+        try:
+            self.store.record_usage(pid, cid, self.namer, "name", usage)
+        except ChatError:
+            return
         lines = [l.strip() for l in output.splitlines()
                  if l.strip() and not l.strip().startswith(("[", ">", "{")) and not l.lower().startswith("session")]
         if code == 0 and lines:
             title = clean_title(lines[0].split("name:", 1)[-1] if lines[0].lower().startswith("name:") else lines[0])
             if 1 <= len(title.split()) <= 6:
-                self.store.name_chat(pid, cid, title)
+                try:
+                    self.store.name_chat(pid, cid, title)
+                except ChatError:
+                    pass
 
     def orchestrator_sees_images(self):
         return self.cfg["agents"][self.orchestrator].get("vision", True)
@@ -903,8 +1048,11 @@ class Engine:
             raise ChatError("Write a message first.")
         if self.busy(pid, cid):
             raise ChatError("This chat is still working. Wait for it, or stop it first.")
-        saved = self.store.save_attachments(pid, cid, files)
-        self.store.add(pid, cid, {"role": "user", "text": text, **({"files": saved} if saved else {})})
+        with self.store.lock:
+            if self.store._load(pid, cid).get("worker_pid"):
+                raise ChatError("This chat is already working.")
+            saved = self.store.save_attachments(pid, cid, files)
+            self.store.claim(pid, cid, {"role": "user", "text": text, **({"files": saved} if saved else {})})
         job = {"project": pid, "chat": cid, "text": text, "files": saved, "agent": agent}
         if not agent and not self.orchestrator_sees_images() \
                 and any(Path(f).suffix.lower() in IMAGE_TYPES for f in saved):
@@ -948,10 +1096,15 @@ class Engine:
                     lane.control["stopped"] = True
                     proc = lane.control.get("proc")
                     if proc and proc.poll() is None:
-                        proc.kill()
+                        router.stop_process(proc)
                     result = "stopping"
         if result is None:
             raise ChatError("Nothing is running in this chat.")
+        if result == "cancelled":
+            self.store.add(pid, cid, {"role": "result", "ok": False, "reason": "cancelled before starting", "files": []})
+            sched = getattr(self, "marketing_scheduler", None)
+            if pid == "__marketing__" and sched:
+                sched.complete(cid, False)
         return result
 
     def delete_chat(self, pid, cid):
@@ -963,7 +1116,21 @@ class Engine:
 
     def run_job(self, lane, job):
         if "coder" in job:
-            return self.run_code(lane, job)
+            repo = self.store.project(job["project"])["path"]
+            key = hashlib.sha256(os.fsencode(Path(repo).resolve())).hexdigest()
+            try:
+                with FileLock(self.store.home / "locks" / key, blocking=False):
+                    return self.run_code(lane, job)
+            except BlockingIOError:
+                raise ChatError("Another router is editing this project. Retry after it finishes.")
+        sched = getattr(self, "marketing_scheduler", None)
+        if sched and job["project"] == "__marketing__" and job.get("hermes_only"):
+            success = False
+            try:
+                success = self.orchestrate(lane, job)
+            finally:
+                sched.complete(job["chat"], success and not lane.control.get("stopped"))
+            return
         return self.orchestrate(lane, job)
 
     def project_notes(self, project):
@@ -1037,21 +1204,26 @@ class Engine:
         self.store.add(pid, chat_id, {"role": "agent", "agent": agent, "step": step, "text": "", "live": True,
                                       **(extra or {})})
         folder = Path(folder or project["path"])
+        if step in ("code", "fix", "consult") and folder == Path(project["path"]):
+            prompt += ('\nLeave staging, commits, pushes and deployment to the router. '
+                       'If you edited files, include a line FILES: ["path/to/file"] with a JSON array '
+                       'of every file you changed, relative to the project root.')
         before = router.snapshot(folder)
         started = time.time()
         att = self.store.attachments_dir(pid, chat_id)
         dirs = [att] if att.is_dir() and any(att.iterdir()) else []  # reach this chat's attachments, past ones too
+        usage = {}
         code, output, new_session = router.run_agent(
             self.cfg, agent, prompt, echo=lambda t: self.store.append_text(pid, chat_id, t),
             session_id=session, control=lane.control, cwd=folder, extra_dirs=dirs,
-            model=self.get_model(agent), cmd_extra=cmd_extra)
+            model=self.get_model(agent), cmd_extra=cmd_extra, usage=usage)
         real_output = any(l.strip() and not re.match(r"^\[.*\]$|^> ", l.strip()) for l in output.splitlines())
-        resume_failed = (session and code != 130
-                         and (code not in (0, 2) and (time.time() - started < 15
-                              or "resume" in output.lower()[:500]
-                              or "session" in output.lower()[:500]))
-                         or (code == 2 and session and not real_output and time.time() - started < 15))
+        resume_failed = (session and code not in (0, 130) and before == router.snapshot(folder)
+                         and (re.search(r"(session|resume).*(not found|invalid|expired|failed|unknown)", output, re.I)
+                              or (code == 2 and not real_output and time.time() - started < 15)))
         if resume_failed:
+            self.store.record_usage(pid, chat_id, agent, step, usage)
+            usage = {}
             self.store.set_session(pid, chat_id, agent, None)
             self.store.finish_live(pid, chat_id, text="")
             self.store.add(pid, chat_id, {"role": "agent", "agent": agent, "step": step, "text": "", "live": True,
@@ -1061,11 +1233,20 @@ class Engine:
             code, output, new_session = router.run_agent(
                 self.cfg, agent, prompt, echo=lambda t: self.store.append_text(pid, chat_id, t),
                 session_id=None, control=lane.control, cwd=folder, extra_dirs=dirs,
-                model=self.get_model(agent), cmd_extra=cmd_extra)
+                model=self.get_model(agent), cmd_extra=cmd_extra, usage=usage)
+        self.store.record_usage(pid, chat_id, agent, step, usage)
         changed = router.changed_files(before, router.snapshot(folder))
+        if step in ("code", "fix", "consult") and hasattr(lane, "claimed"):
+            for row in re.findall(r"(?m)^FILES: *(.*)$", output):
+                try:
+                    items = json.loads(row)
+                except ValueError:
+                    continue
+                if isinstance(items, list) and all(isinstance(f, str) for f in items):
+                    lane.claimed.update(str(Path(f)) for f in items)
         self.store.set_session(pid, chat_id, agent, new_session)
         stopped = code == 130
-        self.write_log(project, chat_id, agent, step, prompt, output, code, changed, started)
+        self.write_log(project, chat_id, agent, step, prompt, output, code, changed, started, usage)
         if code not in (0, 2, 130):
             reason = self.failure_reason(output, code)
             if re.search(r"limit|quota|rate.?limit|usage", reason, re.I):
@@ -1084,11 +1265,11 @@ class Engine:
             return error_lines[-1][:200]
         return (lines[-1][:200] if lines else f"exited with code {code}")
 
-    def write_log(self, project, chat_id, agent, step, prompt, output, code, changed, started):
+    def write_log(self, project, chat_id, agent, step, prompt, output, code, changed, started, usage):
         folder = self.store.project_dir(project["id"]) / "logs"
         folder.mkdir(parents=True, exist_ok=True)
-        path = folder / f"{chat_id}-{int(started)}-{agent}-{step}.md"
-        path.write_text(f"# {agent} {step} in {project['name']}\n\n- Exit code: {code}\n"
+        path = folder / f"{chat_id}-{time.time_ns()}-{agent}-{step}.md"
+        atomic_write(path, f"# {agent} {step} in {project['name']}\n\n- Exit code: {code}\n- Usage: {json.dumps(usage)}\n"
                         f"- Took: {int(time.time() - started)}s\n- Files changed: {', '.join(changed) or 'none'}\n\n"
                         f"## Output\n\n```\n{router.tail(output)}\n```\n\n## Prompt\n\n```\n{prompt}\n```\n")
 
@@ -1131,7 +1312,7 @@ class Engine:
         clean = re.sub(r"\n?Error: session_id:.*\n?", "", clean)
         asks = parse_asks(clean) if turn["code"] in (0, 2) else []
         ask_round = 0
-        while asks and ask_round < 3:
+        while asks and ask_round < 3 and not job.get("hermes_only"):
             ask_round += 1
             for ask in asks:
                 asked = ask["agent"]
@@ -1164,12 +1345,13 @@ class Engine:
         has_output = any(l.strip() and not re.match(r"^\[.*\]$|^> ", l.strip()) for l in clean.splitlines())
         if job.get("hermes_only"):
             self.store.finish_live(pid, cid, step="answer")
-            return
+            return turn["code"] == 0
         delegations = parse_delegations(clean) if turn["code"] in (0, 2) or has_output else []
         if not delegations and turn["code"] not in (0, 2, 130):
             # Hermes failed or tried to edit itself: delegate to default coder.
             self.store.finish_live(pid, cid, step="delegate", text=f"Handing this to {name(default)}.",
                                    brief=job["text"], coder=default, review=False)
+            self.store.add(pid, cid, {"role": "note", "text": f"Hermes failed. Sending this straight to {name(default)}."})
             job.update(coder=default, brief=job["text"], review=False)
             return self.lane(pid, "code").submit(job)
         if not delegations and turn["files"]:
@@ -1239,6 +1421,16 @@ class Engine:
     def run_code(self, lane, job):
         pid, cid = job["project"], job["chat"]
         project = self.store.project(pid)
+        repo = Path(project["path"])
+        auto = self.cfg.get("auto_commit", False) and (repo / ".git").exists()
+        base = None
+        if auto:
+            try:
+                base = safe_git.identity(repo)
+            except safe_git.UnsafeChange:
+                pass
+        before = router.snapshot(repo)
+        lane.claimed = set()
         order = [job["coder"]] + [c for c in project.get("coders", self.coders) + self.coders
                                   if c != job["coder"] and c in self.coders]
         order = list(dict.fromkeys(order))
@@ -1299,40 +1491,61 @@ class Engine:
             return self.store.add(pid, cid, {"role": "result", "ok": False, "files": sorted(set(files)),
                                              "reason": "no coder could finish this", "agent": coder})
 
-        check_code, check_out = router.run_check(project.get("check"), project["path"],
-                                                 self.cfg.get("check_timeout", 600))
-        if check_code not in (0, 130):
+        def stopped():
+            return bool(lane.control.get("stopped"))
+
+        timeout = self.cfg.get("check_timeout", 600)
+        check = project.get("check", "").strip()
+        checked = router.snapshot(repo)
+        check_code, check_out = router.run_check(check, repo, timeout, lane.control)
+        failure = ""
+        if check_code not in (0, 130) and not stopped():
             self.store.add(pid, cid, {"role": "note", "text": f"The check failed. Asking {name(coder)} to fix it."})
             session = self.store.chat(pid, cid).get("sessions", {}).get(coder)
             fix = self.run_agent(lane, project, cid, coder, FIX.format(check=router.tail(check_out, 3000)), "fix",
                                  session=session)
             self.store.finish_live(pid, cid)
             files += fix["files"]
-            if fix["stopped"]:
-                return self.store.add(pid, cid, {"role": "result", "ok": False, "reason": "stopped by you",
-                                                 "files": sorted(set(files)), "agent": coder})
-            turn = fix if fix["code"] == 0 else turn
-            check_code, check_out = router.run_check(project.get("check"), project["path"],
-                                                     self.cfg.get("check_timeout", 600))
-
+            if fix["code"] or BLOCKED.search(fix["output"]):
+                failure = "The fix did not complete"
+            else:
+                turn = fix
+                checked = router.snapshot(repo)
+                check_code, check_out = router.run_check(check, repo, timeout, lane.control)
+        if check_code:
+            failure = failure or "the check still fails"
+        if checked != router.snapshot(repo):
+            failure = "Files changed during the check. Verify the new changes before committing."
         reviewer = next((c for c in self.coders if c != coder and self.available(c)), None)
-        if job.get("review") and reviewer and check_code == 0:
-            review = self.run_agent(lane, project, cid, reviewer, REVIEWER.format(
-                reviewer=name(reviewer), author=name(coder), project=project["name"], path=project["path"],
-                brief=job["brief"], check="passed", output=router.tail(turn["output"], 3000),
-                diff=self.review_diff(project), notes=self.project_notes(project)), "review")
-            self.store.finish_live(pid, cid)
-            files += review["files"]
-            if review["files"]:
-                check_code, check_out = router.run_check(project.get("check"), project["path"],
-                                                         self.cfg.get("check_timeout", 600))
-            approved = review["code"] == 0 and not review["files"] and APPROVED.search(review["output"])
-            self.store.add(pid, cid, {"role": "note", "text": f"{name(reviewer)} approved the changes." if approved
-                                      else f"{name(reviewer)} reviewed and made fixes." if review["files"]
-                                      else f"{name(reviewer)} reviewed without approving."})
-
-        files = sorted(set(files))
-        ok = check_code == 0
+        if job.get("review") and not failure and not stopped():
+            failure = "Required reviewer unavailable"
+            if reviewer:
+                review = self.run_agent(lane, project, cid, reviewer, REVIEWER.format(
+                    reviewer=name(reviewer), author=name(coder), project=project["name"], path=project["path"],
+                    brief=job["brief"], check="passed" if check else "not configured",
+                    output=router.tail(turn["output"], 3000), diff=self.review_diff(project),
+                    notes=self.project_notes(project)), "review")
+                self.store.finish_live(pid, cid)
+                files += review["files"]
+                verdict = [line.strip() for line in review["output"].splitlines()
+                           if line.strip() and not re.fullmatch(r"\[(?:cost .*|\d+ tokens)\]", line.strip())]
+                approved = (review["code"] == 0 and not review["files"] and verdict[-1:] == ["APPROVED"]
+                            and not BLOCKED.search(review["output"]) and checked == router.snapshot(repo))
+                failure = "" if approved else "Required review did not approve the checked changes"
+                if review["files"]:
+                    check_code, check_out = router.run_check(check, repo, timeout, lane.control)
+                    failure = "Review changed files. A fresh approval is required."
+                self.store.add(pid, cid, {"role": "note", "text": failure or f"{name(reviewer)} approved the changes."})
+        if auto and base:
+            try:
+                if safe_git.identity(repo) != base:
+                    failure = "The agent or another process changed the Git branch, commit or remote"
+            except safe_git.UnsafeChange as exc:
+                failure = str(exc)
+        if stopped() or check_code == 130:
+            failure = "stopped by you"
+        files = sorted(set(files) & safe_git.paths(before ^ router.snapshot(repo)))
+        ok = not failure
         for decision in DECISION.findall(turn["output"]):
             self.store.remember(pid, name(coder), decision)
         if ok and files:
@@ -1343,38 +1556,54 @@ class Engine:
                 summary += f" ({' '.join(user_msg.split()[:8])})"
             self.store.remember(pid, name(coder), summary)
         committed = False
-        if ok and files and self.cfg.get("auto_commit", False):
-            has_git = (Path(project["path"]) / ".git").exists()
-            if has_git:
-                chat = self.store.chat(pid, cid)
-                user_msg = next((m["text"] for m in reversed(chat["messages"]) if m["role"] == "user"), "")
-                short = " ".join(user_msg.split()[:12]) if user_msg else "agent changes"
-                commit_msg = f"{name(coder)}: {short}\n\nFiles: {', '.join(files[:10])}"
-                committed, commit_out = router.git_commit_and_push(project["path"], files, commit_msg)
-                if committed:
-                    self.store.add(pid, cid, {"role": "note", "text": f"Auto-committed and pushed ({', '.join(files[:5])})."})
-                else:
-                    self.store.add(pid, cid, {"role": "note", "text": f"Auto-commit failed: {commit_out[:200]}"})
+        deployed = False
+        if ok and files and auto:
+            try:
+                if not check:
+                    raise safe_git.UnsafeChange("Configure a check before auto-commit")
+                if set(files) != lane.claimed:
+                    extra = lane.claimed - set(files)
+                    missing = set(files) - lane.claimed
+                    parts = []
+                    if extra:
+                        parts.append(f"unreported: {', '.join(sorted(extra)[:3])}")
+                    if missing:
+                        parts.append(f"not on disk: {', '.join(sorted(missing)[:3])}")
+                    raise safe_git.UnsafeChange(
+                        f"File mismatch ({'; '.join(parts)}). "
+                        "The changes are on disk but were not committed. "
+                        "Review the diff panel and commit manually if they look correct")
+                commit = safe_git.commit_and_push(repo, base, before, checked, files,
+                    f"{name(coder)}: update {len(files)} project file(s)", stopped)
+                committed = True
+                self.store.add(pid, cid, {"role": "note", "text": f"Committed and pushed {commit[:10]}."})
+            except (safe_git.UnsafeChange, OSError, subprocess.TimeoutExpired) as exc:
+                failure = f"Automatic Git update stopped. {exc}"
+                ok = False
         if ok and files and project.get("deploy"):
-            deploy_code, deploy_out = router.run_check(project["deploy"], project["path"],
-                                                       self.cfg.get("check_timeout", 600))
-            if deploy_code == 0:
-                self.store.add(pid, cid, {"role": "note", "text": "Auto-deploy ran successfully."})
+            if not committed or before or stopped() or router.snapshot(repo) or safe_git.identity(repo) != (base[0], commit, base[2]):
+                failure = "Deployment skipped. It requires a confirmed push and a clean, unchanged checkout."
             else:
-                self.store.add(pid, cid, {"role": "note", "text": f"Auto-deploy failed: {deploy_out[:200]}"})
+                code, detail = router.run_check(project["deploy"], repo, timeout, lane.control)
+                deployed = code == 0
+                if not deployed:
+                    failure = "Deploy failed. " + router.tail(detail, 300)
+                else:
+                    self.store.add(pid, cid, {"role": "note", "text": "Deployment command succeeded."})
+            ok = not failure
 
         agent_summary = router.tail(turn["output"], 800).strip().split("\n")
         agent_summary = " ".join(l.strip() for l in agent_summary[-6:] if l.strip())[:400]
         self.store.add(pid, cid, {"role": "result", "ok": ok, "files": files, "agent": coder,
-                                  "check": "" if ok else router.tail(check_out, 2000),
+                                  "check": router.tail(check_out, 2000) if check_code else "",
                                   "checked": bool(project.get("check")),
                                   "committed": committed,
                                   "summary": agent_summary,
-                                  "reason": "" if ok else "the check still fails"})
+                                  "reason": failure, "deployed": deployed})
         if ok and files and project.get("preview_url"):
             self.auto_screenshot(project, cid, files)
-        if self.report_enabled and (not ok or files):
-            self.report(lane, project, cid, coder, files, ok, check_out, turn["output"], committed)
+        if self.report_enabled and not stopped() and (not ok or files):
+            self.report(lane, project, cid, coder, files, ok, failure or check_out, turn["output"], committed)
 
     def auto_screenshot(self, project, cid, files):
         """Take screenshots of the project's preview URL after a coder finishes."""
@@ -1404,7 +1633,7 @@ class Engine:
         if not session:
             prompt = f'You are Hermes, the orchestrator for the "{project["name"]}" project.\n\n' + prompt
         turn = self.run_agent(lane, project, cid, hermes, prompt, "report", session=session,
-                              folder=project["path"], cmd_extra=["--max-turns", "1"])
+                              folder=self.hermes_folder(project, cid), cmd_extra=["--max-turns", "1"])
         self.store.finish_live(project["id"], cid)
         if turn["code"] not in (0, 130):
             with self.store.lock:  # a failed report is noise; drop it
@@ -1448,7 +1677,7 @@ class Engine:
             installed = bool(shutil.which(binary) or Path(binary).exists())
             login = ""
             if installed and agent == "claude":
-                login = self._run_json(["claude", "auth", "status"], lambda d: "signed in" if d.get("loggedIn")
+                login = self._run_json([binary, "auth", "status"], lambda d: "signed in" if d.get("loggedIn")
                                        else "NOT signed in (run: claude auth login)")
             elif installed and agent == "chatgpt":
                 out = self._run([binary, "login", "status"])

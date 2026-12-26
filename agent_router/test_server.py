@@ -55,7 +55,264 @@ class ServerTest(EngineCase):
         self.assertIn(b"Agents", body)
         self.assertEqual(self.request("GET", "/icon-192.png")[0], 200)  # served from the static folder
         self.assertEqual(self.request("GET", "/logo.svg")[0], 200)
+        for name in ("nous-girl.png", "nous-girl-dark.png", "nous-girl-app.png"):
+            self.assertEqual(self.request("GET", "/" + name)[0], 200)
         self.assertEqual(self.request("GET", "/../engine.py")[0], 404)
+
+    def test_activity_tracks_latest_turn_and_saved_replies(self):
+        cid = self.store.create_chat("applio", "Fix signup")
+        add = lambda **m: self.store.add("applio", cid, m)
+        add(role="user", text="Fix signup")
+        add(role="agent", agent="claude", text="Checking the form")
+        add(role="result", agent="claude", ok=False, reason="Check failed", files=["form.js"])
+        add(role="agent", agent="hermes", step="report", text="Here is the report")
+        keys = [f"applio|{cid}|{i}" for i in (0, 1, 1, 2, 99, -1)]
+        keys.extend([None, "bad", "a|b|x"])
+        def activity():
+            status, response = self.post("/api/activity", {"saved": keys})
+            self.assertEqual(status, 200)
+            return next(c for c in response["chats"] if c["id"] == cid)
+
+        row = activity()
+        self.assertTrue(row["failed"])
+        self.assertEqual(row["preview"], "Check failed")
+        self.assertEqual(row["files"], 1)
+        self.assertEqual([m["index"] for m in row["saved"]], [1])
+        self.assertEqual(row["saved"][0]["preview"], "Checking the form")
+        add(role="user", text="Explain")
+        add(role="agent", agent="hermes", step="answer", text="abc" * 300)
+        row = activity()
+        self.assertFalse(row["failed"])
+        self.assertEqual(len(row["preview"]), 180)
+        self.assertEqual(row["files"], 0)
+        self.assertEqual(row["messages"], 6)
+        self.assertNotIn("preview", self.store.chats("applio")[0])
+        add(role="result", ok=False, reason="stopped by you")
+        self.assertTrue(activity()["stopped"])
+        self.assertFalse(activity()["failed"])
+        self.assertEqual(self.post("/api/activity", {"saved": 1})[0], 400)
+
+    def test_archiving_while_busy_and_replying_to_archive(self):
+        cid = self.store.create_chat("applio", "Keep this thread")
+        update = {"project": "applio", "chat": cid, "archived": True}
+        self.assertEqual(self.post("/api/chats/update", update)[0], 200)
+        self.assertFalse(self.store.chats("applio"))
+        self.assertTrue(self.post("/api/activity")[1]["chats"][0]["archived"])
+        self.store.claim("applio", cid, {"role":"user", "text":"Continue"})
+        try:
+            self.assertEqual(self.post("/api/chats/update", update)[0], 400)
+            self.assertFalse(self.store.chats("applio")[0]["archived"])
+        finally:
+            self.store.release("applio", cid)
+
+    @unittest.skipUnless(server.browser.CHROME and (server.browser.TOOLS / "node_modules/playwright-core").exists(),
+                         "Install browser tools for UI tests")
+    def test_activity_navigation_and_command_output_in_chrome(self):
+        cid = self.store.create_chat("applio", "Check signup")
+        self.store.add("applio", cid, {"role": "note", "text": "Earlier note"})
+        self.store.add("applio", cid, {"role": "agent", "agent": "hermes", "step": "answer",
+            "text": "Try this example.\n```bash\necho example-error >&2\nexit 2\n```"})
+        self.store.add("applio", cid, {"role": "result", "ok": False, "reason": "Signup failed"})
+        self.store.add("applio", cid, {"role": "agent", "agent": "hermes", "step": "report",
+            "text": "Final status"})
+        steps = [
+            {"action": "wait", "selector": ".msg-focused:has-text('Try this example')"},
+            {"action": "click", "selector": ".run-btn"},
+            {"action": "wait", "selector": ".run-output.run-error:has-text('example-error')"},
+            {"action": "click", "selector": ".run-ask"},
+            {"action": "wait", "selector": "#send-btn:enabled"},
+            {"action": "click", "selector": ".msg-focused .bookmark-btn"},
+            {"action": "click", "selector": "#activity-open"},
+            {"action": "click", "selector": "[data-activity-tab=attention]"},
+            {"action": "wait", "selector": ".activity-link:has-text('Signup failed')"},
+            {"action": "click", "selector": "[data-activity-tab=saved]"},
+            {"action": "click", "selector": ".activity-link:has-text('Try this example')"},
+            {"action": "wait", "selector": ".msg-focused .run-output.run-error"},
+            {"action": "click", "selector": ".edit-code"},
+            {"action": "type", "selector": ".snippet-editor", "text": "echo edited"},
+            {"action": "click", "selector": ".run-btn"},
+            {"action": "wait", "selector": ".run-output.run-ok:text-is('edited')"},
+            {"action": "click", "selector": ".edit-code"},
+            {"action": "wait", "selector": ".code-block pre:has-text('example-error')"},
+            {"action": "click", "selector": "#activity-open"},
+            {"action": "click", "selector": "[data-archive]"},
+            {"action": "wait", "selector": ".welcome"},
+            {"action": "click", "selector": "#activity-open"},
+            {"action": "click", "selector": "[data-activity-tab=archived]"},
+            {"action": "click", "selector": "[data-archive]:has-text('Restore')"},
+            {"action": "wait", "selector": ".activity-empty:has-text('No archived chats')"},
+            {"action": "click", "selector": "[data-activity-tab=saved]"},
+            {"action": "click", "selector": ".activity-link"},
+            {"action": "wait", "selector": ".msg-focused:has-text('Try this example')"},
+            {"action": "wait", "selector": "#send-btn:enabled"},
+        ]
+        url = f"http://127.0.0.1:{self.port}/#/applio/{cid}?msg=1"
+        results = server.browser.run_flow(url, steps, self.control)
+        self.assertTrue(all(r["ok"] for r in results), results)
+        self.assertEqual(len(self.get_chat("applio", cid)["messages"]), 4)
+        self.assertFalse(self.store.chats("applio")[0]["archived"])
+
+    def test_exec_rejects_unknown_language_and_checks_whole_script(self):
+        marker = self.applio / "should-not-exist.txt"
+        code = f"echo premature > {marker.name}"
+        response, _ = self.post("/api/exec", {"project": "applio", "lang": "markdown", "code": code})
+        self.assertEqual(response, 400)
+        self.assertFalse(marker.exists())
+        response, result = self.post("/api/exec", {"project": "applio", "lang": "bash",
+                                                   "code": code + "\necho 'unclosed"})
+        self.assertEqual(response, 200)
+        self.assertFalse(result["ok"])
+        self.assertIn("No commands ran", result["stderr"])
+        self.assertFalse(marker.exists())
+
+    @unittest.skipUnless(server.browser.CHROME and (server.browser.TOOLS / "node_modules/playwright-core").exists(),
+                         "Install browser tools for UI tests")
+    def test_chat_fences_and_runnable_source_in_chrome(self):
+        # Reproduce a closing fence attached to the command and a missing newline
+        # between the language and the command in a later block.
+        cid = self.store.create_chat("applio", "Formatting")
+        self.store.add("applio", cid, {"role": "agent", "agent": "hermes", "step": "answer",
+            "text": """```bash
+echo first```
+Follow-up instructions.
+- Use `example` for details.
+**Next step**
+```bash
+value='hello'
+echo "$value"
+echo '<span>safe</span>'
+echo done
+```
+```bashecho recovered
+```
+```bash
+- A list, not a command
+```
+```
+echo no language
+```
+```bash
+echo unfinished"""})
+        steps = [
+            {"action": "wait", "selector": ".body .list-item:has-text('for details')"},
+            {"action": "wait", "selector": ".body strong:has-text('Next step')"},
+            {"action": "wait", "selector": ".code-block:has-text('echo recovered'):not(:has(.run-btn))"},
+            {"action": "wait", "selector": ".code-block:has-text('A list'):not(:has(.run-btn))"},
+            {"action": "wait", "selector": ".code-block:has-text('no language'):not(:has(.run-btn))"},
+            {"action": "wait", "selector": ".code-block:has-text('unfinished'):not(:has(.run-btn))"},
+            {"action": "click", "selector": ".code-block:has-text('echo first') .run-btn"},
+            {"action": "wait", "selector": ".run-output.run-ok:text-is('first')"},
+            {"action": "click", "selector": ".code-block:has-text('echo done') .run-btn"},
+            {"action": "wait", "selector": ".run-output.run-ok:text-is('hello <span>safe</span> done')"},
+        ]
+        results = server.browser.run_flow(f"http://127.0.0.1:{self.port}/#/applio/{cid}", steps, self.control)
+        self.assertTrue(all(r["ok"] for r in results), results)
+
+    @unittest.skipUnless(server.browser.CHROME and (server.browser.TOOLS / "node_modules/playwright-core").exists(),
+                         "Install browser tools for UI tests")
+    def test_mobile_chat_draft_isolation_in_chrome(self):
+        self.plan({"hermes": ["say Done"]})
+        steps = [
+            {"action": "wait", "selector": ".welcome"},
+            {"action": "type", "selector": "#input", "text": "First project draft"},
+            {"action": "click", "selector": "#menu-btn"},
+            {"action": "click", "selector": "[data-new=stockbot]"},
+            {"action": "wait", "selector": ".welcome em:text('Stockbot')"},
+            {"action": "wait", "selector": "#send-btn:disabled"},
+            {"action": "click", "selector": "#starters .tip:first-child"},
+            {"action": "wait", "selector": "#send-btn:enabled"},
+            {"action": "click", "selector": "#menu-btn"},
+            {"action": "click", "selector": "[data-new=applio]"},
+            {"action": "wait", "selector": ".welcome em:text('Applio')"},
+            {"action": "click", "selector": "#send-btn"},
+            {"action": "wait", "selector": ".thread .msg.user .msg-time"},
+            {"action": "click", "selector": "#menu-btn"},
+            {"action": "click", "selector": "#new-chat"},
+            {"action": "wait", "selector": ".welcome"},
+            {"action": "wait", "selector": "#send-btn:disabled"},
+        ]
+        results = server.browser.run_flow(f"http://127.0.0.1:{self.port}/", steps, self.control, width=390, height=844)
+        self.assertTrue(all(r["ok"] for r in results), results)
+        self.assertEqual(self.store.chats("stockbot"), [])
+        [created] = self.store.chats("applio")
+        self.assertEqual(self.get_chat("applio", created["id"])["messages"][0]["text"], "First project draft")
+
+    @unittest.skipUnless(server.browser.CHROME and (server.browser.TOOLS / "node_modules/playwright-core").exists(),
+                         "Install browser tools for UI tests")
+    def test_marketing_viewer_in_chrome(self):
+        scheduler = server.MarketingScheduler(self.engine, {"schedule": {"linkedin": {"times": ["10:00"]}}})
+        scheduler.has_credentials = lambda channel: False
+        self.engine.marketing_scheduler = scheduler
+        self.plan({"hermes": ["say ---POST---\\nReal test content\\n---END---"]})
+        steps = [{"action":"click","selector":"#topbar-mkt-btn"},
+                 {"action":"click","selector":"[data-mkt-trigger=linkedin]"},
+                 {"action":"wait","selector":".mkt-draft-text"},
+                 {"action":"click","selector":"#mkt-edit-post"},
+                 {"action":"type","selector":".mkt-edit-area","text":"Edited sample draft"},
+                 {"action":"click","selector":"#mkt-approve-post"},
+                 {"action":"wait","selector":"[data-mkt-tab=drafts]:has-text('0')"},
+                 {"action":"click","selector":"[data-mkt-tab=approved]"},
+                 {"action":"click","selector":".mkt-open:has-text('Edited sample draft')"},
+                 {"action":"wait","selector":".mkt-draft-text:has-text('Edited sample draft')"},
+                 {"action":"click","selector":"#mkt-viewer-back"},
+                 {"action":"click","selector":"[data-mkt-tab=drafts]"},
+                 {"action":"wait","selector":".mkt-empty"}]
+        results = server.browser.run_flow(f"http://127.0.0.1:{self.port}/", steps, self.control)
+        self.assertTrue(all(r["ok"] for r in results), results)
+        entry = scheduler.history.all_entries()[0]
+        self.assertEqual(entry["status"], "approved")
+        self.assertEqual(entry["content"], "Edited sample draft")
+
+    @unittest.skipUnless(server.browser.CHROME and (server.browser.TOOLS / "node_modules/playwright-core").exists(),
+                         "Install browser tools for UI tests")
+    def test_article_media_in_chrome(self):
+        from test_article_media import COVER, BODY
+        sched = server.MarketingScheduler(self.engine, {"schedule": {"devto":{"times":["10:00"]}}})
+        sched.has_credentials = lambda ch: False
+        self.engine.marketing_scheduler = sched
+        sched.history.add("devto", "demo", "Example", content=BODY)
+        self.plan({"hermes":["say " + json.dumps(COVER)]})
+        steps = [
+            {"action":"click","selector":"#topbar-mkt-btn"},
+            {"action":"click","selector":"[data-mkt-view=demo]"},
+            {"action":"type","selector":"#article-focus","text":"Explain the stack"},
+            {"action":"click","selector":"#article-generate"},
+            {"action":"wait","selector":".article-media img"},
+            {"action":"wait","selector":".article-actions a[download$='.png']"},
+            {"action":"click","selector":"#mkt-approve-post"},
+            {"action":"click","selector":"[data-mkt-tab=approved]"},
+            {"action":"click","selector":"[data-mkt-view=demo]"},
+            {"action":"wait","selector":".article-media figcaption:has-text('desktop computer')"},
+        ]
+        results = server.browser.run_flow(f"http://127.0.0.1:{self.port}/", steps, self.control)
+        self.assertTrue(all(r["ok"] for r in results), results)
+        entry = sched.history.get_entry("demo")
+        self.assertEqual(entry["status"], "approved")
+        self.assertEqual(entry["content"], BODY)
+        self.assertEqual(entry["media"]["theme"], "paper")
+        self.assertIn(COVER["excerpt"], entry["media"]["alt"])
+        path = "/api/marketing/media?chat_id=demo&id="
+        self.assertEqual(self.request("GET", path + "wrong")[0], 404)
+        status, data = self.request("GET", path + entry["media"]["id"])
+        self.assertEqual(status, 200)
+        self.assertTrue(data.startswith(b"\x89PNG"))
+
+    def test_media_ranges_and_matching_attachment(self):
+        from marketing.media import asset_path
+        sched = server.MarketingScheduler(self.engine, {"schedule":{}})
+        self.engine.marketing_scheduler = sched
+        asset = {"id":"f"*32, "format":"mp4"}
+        path = asset_path(sched._workspace(), asset)
+        path.parent.mkdir()
+        path.write_bytes(b"abcdefghij")
+        sched.history.add("indiehackers", "sample", "Demo", content="Sample", media=asset)
+        url = "/api/marketing/media?chat_id=sample&id=" + asset["id"]
+        for span, expected in [("0-1", b"ab"), ("4-6", b"efg"), ("7-", b"hij"), ("-2", b"ij")]:
+            status, actual = self.request("GET", url, headers={"Range":"bytes=" + span})
+            self.assertEqual(status, 206)
+            self.assertEqual(actual, expected)
+        self.assertEqual(self.request("GET", url, headers={"Range":"bytes=10-11"})[0], 416)
+        self.assertEqual(self.request("GET", url.replace("sample","other"))[0], 404)
 
     def test_security(self):
         self.assertEqual(self.request("GET", "/api/state", host="evil.com")[0], 403)
@@ -69,6 +326,7 @@ class ServerTest(EngineCase):
         self.assertEqual(status, 200)
         self.assertEqual([p["id"] for p in state["projects"]], ["applio", "stockbot"])
         self.assertEqual(state["orchestrator"], "hermes")
+        self.assertFalse(state["auto_commit"])
         self.assertEqual(state["coders"], ["claude", "chatgpt"])
 
     def test_chat_flow(self):
@@ -224,6 +482,30 @@ class ServerTest(EngineCase):
         roles = {a["agent"]: a["role"] for a in doctor["agents"]}
         self.assertEqual((roles["hermes"], roles["claude"], roles["chatgpt"]), ("orchestrator", "coder", "coder"))
         self.assertEqual([p["name"] for p in doctor["projects"]], ["Applio", "Stockbot"])
+
+
+    def test_search_finds_message_content_not_just_titles(self):
+        cid = self.store.create_chat("applio", "Generic title")
+        self.store.add("applio", cid, {"role": "user", "text": "Fix the signup zxqwk flow"})
+        self.store.add("applio", cid, {"role": "agent", "agent": "claude", "text": "Updated the form"})
+        status, data = self.request("GET", "/api/search?q=zxqwk")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(data["results"]), 1)
+        self.assertEqual(data["results"][0]["chat"], cid)
+        self.assertIn("zxqwk", data["results"][0]["snippet"])
+        _, empty = self.request("GET", "/api/search?q=nonexistent_xyz")
+        self.assertEqual(empty["results"], [])
+
+    def test_deploy_requires_committed_push(self):
+        project = self.store.project("applio")
+        self.store.update_project("applio", deploy="echo deployed")
+        self.plan({"hermes": ["delegate claude"], "claude": ["write a.js var a = 1;"]})
+        self.post("/api/chats", {"project": "applio", "text": "Deploy this"})
+        self.wait()
+        chats = self.store.chats("applio")
+        chat = self.store.chat("applio", chats[0]["id"])
+        result = next(m for m in chat["messages"] if m.get("role") == "result")
+        self.assertFalse(result.get("deployed", False))
 
 
 if __name__ == "__main__":

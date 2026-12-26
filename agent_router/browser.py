@@ -1,23 +1,15 @@
-"""Browser automation for Agents: screenshots, interactive browsing, test flows, visual diffs.
-
-Uses Chrome's headless mode and DevTools Protocol (CDP) -- no external Python dependencies.
-Chrome must be installed at the standard macOS path or on $PATH.
-"""
+"""Run each flow in one isolated headless Chrome session."""
 import base64
-import hashlib
-import http.client
 import json
 import os
 import shutil
-import signal
 import subprocess
-import tempfile
-import threading
-import time
 from pathlib import Path
 from urllib.parse import urlparse
 
+TOOLS = Path(__file__).resolve().parent / "browser_tools"
 CHROME_PATHS = [
+    os.environ.get("CHROME_BIN"),
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "/Applications/Chromium.app/Contents/MacOS/Chromium",
     shutil.which("google-chrome") or "",
@@ -26,250 +18,50 @@ CHROME_PATHS = [
 CHROME = next((p for p in CHROME_PATHS if p and Path(p).is_file()), None)
 
 
-def screenshot(url, dest, width=1280, height=800, wait=2, full_page=False):
-    """Take a screenshot of a URL using Chrome headless. Returns the path to the PNG."""
-    if not CHROME:
-        return None, "Chrome not found"
-    dest = Path(dest)
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    args = [CHROME, "--headless=new", f"--screenshot={dest}", f"--window-size={width},{height}",
-            "--disable-gpu", "--no-sandbox", "--disable-software-rasterizer",
-            "--hide-scrollbars", "--disable-extensions"]
-    if full_page:
-        args.append("--full-page-screenshot")
-    args.append(url)
+def _run(**request):
+    if not (TOOLS / "node_modules" / "pngjs").is_dir():
+        raise RuntimeError("Install browser tools with npm ci --prefix agent_router/browser_tools")
     try:
-        p = subprocess.run(args, capture_output=True, text=True, timeout=30)
-        if dest.is_file() and dest.stat().st_size > 0:
-            return str(dest), None
-        return None, p.stderr.strip()[:300] or "screenshot failed"
-    except subprocess.TimeoutExpired:
-        return None, "Chrome timed out"
-    except Exception as e:
-        return None, str(e)
+        p = subprocess.run(["node", str(TOOLS / "run.cjs")], input=json.dumps(request), text=True,
+                           capture_output=True, timeout=120)
+        result = json.loads(p.stdout)
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        raise RuntimeError(f"Browser helper failed: {exc}") from exc
+    if result.get("error"):
+        raise RuntimeError(result["error"])
+    return result
 
 
-# ---- CDP-based interactive browser ----
+def screenshot(url, dest, width=1280, height=800, wait=2, full_page=False):
+    dest = Path(dest).resolve()
+    result = run_flow(url, [{"action": "screenshot", "wait": wait, "full_page": full_page}],
+                      dest.parent, width, height, single=str(dest))[0]
+    return result.get("screenshot"), result.get("error")
 
-class BrowserSession:
-    """A Chrome instance controlled via the DevTools Protocol for interactive browsing."""
 
-    def __init__(self, url="about:blank", width=1280, height=800):
-        self.width = width
-        self.height = height
-        self.proc = None
-        self.ws_url = None
-        self.port = None
-        self.msg_id = 0
-        self._sock = None
-        self._start(url)
-
-    def _start(self, url):
+def run_flow(url, steps, dest_dir, width=1280, height=800, single=None):
+    try:
         if not CHROME:
-            raise RuntimeError("Chrome not found")
-        self.tmp_dir = tempfile.mkdtemp(prefix="agents-browser-")
-        args = [CHROME, "--headless=new", f"--remote-debugging-port=0",
-                f"--window-size={self.width},{self.height}",
-                "--disable-gpu", "--no-sandbox", "--disable-software-rasterizer",
-                "--disable-extensions", f"--user-data-dir={self.tmp_dir}", url]
-        self.proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        # Read the debugging port from stderr
-        deadline = time.time() + 10
-        port_line = ""
-        while time.time() < deadline:
-            line = self.proc.stderr.readline().decode("utf-8", errors="replace")
-            if "DevTools listening on" in line:
-                self.ws_url = line.split("DevTools listening on")[-1].strip()
-                break
-            if "port" in line.lower():
-                port_line = line
-            if self.proc.poll() is not None:
-                raise RuntimeError(f"Chrome exited: {port_line}")
-        if not self.ws_url:
-            self.close()
-            raise RuntimeError("Could not get Chrome DevTools URL")
-        # Extract HTTP port from ws URL: ws://127.0.0.1:PORT/...
-        parsed = urlparse(self.ws_url)
-        self.port = parsed.port
+            raise RuntimeError("Set CHROME_BIN to a Chrome or Chromium executable")
+        if not isinstance(steps, list) or not 1 <= len(steps) <= 30:
+            raise RuntimeError("Supply between 1 and 30 steps")
+        if not all(isinstance(n, int) and 1 <= n <= 4096 for n in (width, height)):
+            raise RuntimeError("Invalid viewport")
+        folder = Path(dest_dir).resolve()
+        folder.mkdir(parents=True, exist_ok=True)
+        return _run(chrome=CHROME, url=url, steps=steps, dir=str(folder), width=width,
+                    height=height, single=single)["results"]
+    except RuntimeError as exc:
+        return [{"step": 0, "ok": False, "error": str(exc)}]
 
-    def _cdp_http(self, path):
-        """Make an HTTP request to the CDP endpoint."""
-        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
-        conn.request("GET", path)
-        resp = conn.getresponse()
-        data = json.loads(resp.read())
-        conn.close()
-        return data
-
-    def _cdp_send(self, method, params=None):
-        """Send a CDP command via HTTP (using the /json/protocol endpoint isn't enough for commands,
-        so we use the page's own HTTP endpoint via fetch-based approach).
-        Actually, we'll use a simpler approach: pipe commands through Chrome's stdin isn't possible,
-        so we use the websocket. But stdlib has no websocket client.
-
-        Fallback: use subprocess to run a small script that talks CDP via the ws URL.
-        """
-        # For simplicity, we use Chrome's built-in endpoints where possible
-        pass
-
-    def _get_page_id(self):
-        pages = self._cdp_http("/json")
-        for p in pages:
-            if p.get("type") == "page":
-                return p["id"]
-        return None
-
-    def screenshot_cdp(self, dest):
-        """Take a screenshot using CDP's Page.captureScreenshot via /json/protocol workaround."""
-        # Since we can't do websocket from stdlib easily, use Chrome's --screenshot on the current page
-        page_id = self._get_page_id()
-        if not page_id:
-            return None, "no page found"
-        pages = self._cdp_http("/json")
-        current_url = next((p["url"] for p in pages if p["id"] == page_id), "about:blank")
-        return screenshot(current_url, dest, self.width, self.height)
-
-    def navigate(self, url):
-        """Navigate to a URL. Uses CDP HTTP endpoint."""
-        page_id = self._get_page_id()
-        if page_id:
-            # Activate and navigate
-            self._cdp_http(f"/json/navigate?url={url}&id={page_id}")
-            time.sleep(1)
-            return True
-        return False
-
-    def current_url(self):
-        pages = self._cdp_http("/json")
-        for p in pages:
-            if p.get("type") == "page":
-                return p.get("url", "about:blank")
-        return "about:blank"
-
-    def close(self):
-        if self.proc:
-            try:
-                self.proc.terminate()
-                self.proc.wait(timeout=5)
-            except Exception:
-                try:
-                    self.proc.kill()
-                except Exception:
-                    pass
-        if hasattr(self, "tmp_dir") and Path(self.tmp_dir).exists():
-            shutil.rmtree(self.tmp_dir, ignore_errors=True)
-
-    def __del__(self):
-        self.close()
-
-
-# ---- Test flows ----
-
-def run_flow(url, steps, dest_dir, width=1280, height=800):
-    """Run a test flow: a list of steps like navigate, click, type, wait, screenshot.
-
-    Each step is a dict: {"action": "navigate|click|type|wait|screenshot", ...}
-    Steps run sequentially using Chrome headless screenshots between actions.
-
-    Since we can't easily do CDP interactions from stdlib, we use a simpler approach:
-    generate a Puppeteer-like script that runs in Chrome via --run-js (not available in headless).
-
-    Instead, we take a practical approach: for each step, we take a screenshot and use
-    JavaScript injection via the page itself to simulate interactions.
-
-    Returns a list of {"step": i, "action": ..., "screenshot": path, "ok": bool, "error": ...}
-    """
-    dest_dir = Path(dest_dir)
-    dest_dir.mkdir(parents=True, exist_ok=True)
-    results = []
-
-    for i, step in enumerate(steps):
-        action = step.get("action", "screenshot")
-        shot_path = dest_dir / f"step-{i:02d}-{action}.png"
-
-        if action == "navigate":
-            url = step.get("url", url)
-            path, err = screenshot(url, shot_path, width, height, wait=step.get("wait", 2))
-            results.append({"step": i, "action": action, "url": url,
-                            "screenshot": path, "ok": path is not None, "error": err})
-        elif action == "screenshot":
-            path, err = screenshot(url, shot_path, width, height, wait=step.get("wait", 1))
-            results.append({"step": i, "action": action, "screenshot": path,
-                            "ok": path is not None, "error": err})
-        elif action == "wait":
-            time.sleep(step.get("seconds", 2))
-            results.append({"step": i, "action": action, "ok": True})
-        else:
-            results.append({"step": i, "action": action, "ok": False,
-                            "error": f"Action '{action}' requires CDP (interactive session)"})
-
-    return results
-
-
-# ---- Visual diff ----
 
 def visual_diff(img1_path, img2_path, out_path):
-    """Create a visual diff between two PNG screenshots.
-
-    Uses pure Python pixel comparison. Outputs a diff image where:
-    - Unchanged pixels are dimmed
-    - Changed pixels are highlighted in red/green
-
-    Returns (changed_percent, out_path) or (None, error).
-    """
     try:
-        img1 = _read_png_pixels(img1_path)
-        img2 = _read_png_pixels(img2_path)
-    except Exception as e:
-        return None, str(e)
-
-    if img1 is None or img2 is None:
-        return None, "Could not read one or both images"
-
-    w1, h1, pixels1 = img1
-    w2, h2, pixels2 = img2
-
-    if (w1, h1) != (w2, h2):
-        return None, f"Images differ in size: {w1}x{h1} vs {w2}x{h2}"
-
-    total = w1 * h1
-    changed = 0
-    diff_pixels = bytearray(total * 4)  # RGBA
-
-    for i in range(total):
-        r1, g1, b1 = pixels1[i*3], pixels1[i*3+1], pixels1[i*3+2]
-        r2, g2, b2 = pixels2[i*3], pixels2[i*3+1], pixels2[i*3+2]
-        if abs(r1-r2) + abs(g1-g2) + abs(b1-b2) > 30:
-            changed += 1
-            diff_pixels[i*4] = 255  # red highlight
-            diff_pixels[i*4+1] = 50
-            diff_pixels[i*4+2] = 50
-            diff_pixels[i*4+3] = 255
-        else:
-            gray = (r2 * 30 + g2 * 59 + b2 * 11) // 100
-            diff_pixels[i*4] = gray // 2
-            diff_pixels[i*4+1] = gray // 2
-            diff_pixels[i*4+2] = gray // 2
-            diff_pixels[i*4+3] = 255
-
-    pct = round(changed / total * 100, 1) if total else 0
-    _write_png(out_path, w1, h1, diff_pixels, has_alpha=True)
-    return pct, str(out_path)
-
-
-def _read_png_pixels(path):
-    """Minimal PNG reader -- extracts raw RGB pixels from an uncompressed/deflated PNG.
-    For simplicity, shells out to Python's own image handling or falls back to reading raw data.
-    """
-    # Use sips (macOS built-in) to convert to raw bitmap, or just compare file hashes
-    # Actually, for a practical diff we can use Chrome to render both side-by-side
-    # For now, return a hash-based comparison
-    return None  # Will use the side-by-side approach instead
-
-
-def _write_png(path, w, h, pixels, has_alpha=False):
-    """Minimal PNG writer."""
-    pass  # Placeholder -- we'll use the side-by-side HTML approach instead
+        Path(out_path).parent.mkdir(parents=True, exist_ok=True)
+        result = _run(before=str(img1_path), after=str(img2_path), output=str(out_path))
+        return result["percent"], str(out_path)
+    except RuntimeError as exc:
+        return None, str(exc)
 
 
 def diff_side_by_side(img1_path, img2_path, out_html):
@@ -284,6 +76,10 @@ def diff_side_by_side(img1_path, img2_path, out_html):
     url1 = to_data_url(img1_path) if Path(img1_path).is_file() else ""
     url2 = to_data_url(img2_path) if Path(img2_path).is_file() else ""
 
+    percent, result = visual_diff(img1_path, img2_path, out_html.with_suffix(".png"))
+    if percent is None:
+        raise RuntimeError(result)
+    pixels = to_data_url(result)
     html = f"""<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Visual Diff</title>
 <style>
@@ -303,6 +99,7 @@ h2 {{ font-size: 14px; margin: 0 0 8px; color: #888; }}
 </style></head><body>
 <div class="tabs">
   <button class="active" onclick="show('side')">Side by Side</button>
+  <button onclick="show('pixels')">Changed pixels ({percent:.3f}%)</button>
   <button onclick="show('slider')">Slider</button>
   <button onclick="show('before')">Before Only</button>
   <button onclick="show('after')">After Only</button>
@@ -313,6 +110,7 @@ h2 {{ font-size: 14px; margin: 0 0 8px; color: #888; }}
     <div class="panel"><h2>AFTER</h2><img src="{url2}"></div>
   </div>
 </div>
+<div id="pixels" class="view"><img src="{pixels}" style="max-width:100%"></div>
 <div id="slider" class="view">
   <div class="slider" onmousemove="slide(event)" ontouchmove="slide(event)">
     <img src="{url2}">

@@ -23,6 +23,8 @@ class ParseTest(unittest.TestCase):
 
     def test_hermes_events(self):
         self.assertEqual(router.parse_line(json.dumps({"type": "text", "text": "ap"}), self.repo), "ap")
+        html = '<span class="hl-kw">example</span>'
+        self.assertEqual(router.parse_line(json.dumps({"type": "text", "text": html}), self.repo), html)
         tool = json.dumps({"type": "tool_use", "name": "read_file", "input": {"path": "/repo/x"}})
         self.assertEqual(router.parse_line(tool, self.repo), "\n> read_file x\n")
         self.assertEqual(router.parse_line(json.dumps({"type": "result", "tokens": {"total": 9}}), self.repo), "\n[9 tokens]\n")

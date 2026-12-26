@@ -21,6 +21,7 @@ from pathlib import Path
 import cli
 import engine
 import router
+from storage import FileLock, atomic_write
 
 ESC = "\x1b"
 TL, TR, BL, BR, H, V = "╭", "╮", "╰", "╯", "─", "│"
@@ -359,6 +360,7 @@ class TUI:
         self.show_shortcuts = False
         self.history_path = history_path
         self.history = self.load_history()
+        self.history_saved = len(self.history)
         self.hist_index = None
         self.hist_draft = ""
         self.pastes = {}
@@ -788,7 +790,11 @@ class TUI:
 
     def save_history(self):
         try:
-            self.history_path.write_text("".join(json.dumps(h) + "\n" for h in self.history[-500:]))
+            with FileLock(self.history_path.with_suffix(".lock")):
+                prior = self.load_history()
+                entries = prior + self.history[self.history_saved:]
+                atomic_write(self.history_path, "".join(json.dumps(h) + "\n" for h in entries[-500:]))
+                self.history_saved = len(self.history)
         except OSError:
             pass
 
@@ -1129,6 +1135,7 @@ class TUI:
             count += 1
             if count <= limit:
                 self.commit(("  " + ELBOW + " " if count == 1 else "    ") + line.rstrip("\n"))
+        proc.stdout.close()
         code = proc.wait()
         if count > limit:
             self.commit(dim(f"    {ELLIPSIS} {count - limit} more lines"))

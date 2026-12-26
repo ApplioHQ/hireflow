@@ -14,13 +14,12 @@ import json
 import os
 import pty
 import select
-import signal
+import subprocess
+import sys
 import struct
 import termios
 import threading
-import time
 from collections import deque
-from pathlib import Path
 
 WS_MAGIC = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 SCROLLBACK = 200_000  # bytes of recent output replayed to a tab when it attaches
@@ -35,29 +34,34 @@ class Shell:
         self.history = deque(maxlen=SCROLLBACK)
         self.lock = threading.Lock()
         self.alive = True
-        self.pid, self.fd = pty.fork()
-        if self.pid == 0:             # child: its stdio is the slave side of the pty
-            try:
-                os.chdir(self.cwd)
-            except OSError:
-                pass
-            os.environ["TERM"] = "xterm-256color"
-            os.environ["AGENTS_TERMINAL"] = "1"
-            sh = shell or os.environ.get("SHELL") or "/bin/zsh"
-            os.execvp(sh, [sh, "-i"])
-            os._exit(1)               # unreachable unless exec fails
+        self.fd, slave = pty.openpty()
+        sh = shell or os.environ.get("SHELL") or "/bin/sh"
+        # Acquire the controlling terminal in a fresh interpreter, never in a forked server thread.
+        child = ("import fcntl, os, sys, termios; fcntl.ioctl(0, termios.TIOCSCTTY, 0); "
+                 "os.execvp(sys.argv[1], [sys.argv[1], '-i'])")
+        try:
+            self.process = subprocess.Popen([sys.executable, "-I", "-S", "-c", child, sh],
+                stdin=slave, stdout=slave, stderr=slave, start_new_session=True, cwd=self.cwd,
+                env=dict(os.environ, TERM="xterm-256color", AGENTS_TERMINAL="1"))
+        except OSError:
+            os.close(self.fd)
+            raise
+        finally:
+            os.close(slave)
         self.resize(80, 24)
         threading.Thread(target=self._pump, daemon=True).start()
 
     def _pump(self):
         """Read the shell's output forever and fan it out to attached clients."""
-        while True:
+        while self.alive:
             try:
                 ready, _, _ = select.select([self.fd], [], [], 0.5)
             except (OSError, ValueError):
                 break
+            if not self.alive:
+                break
             if not ready:
-                if not self._still_running():
+                if self.process.poll() is not None:
                     break
                 continue
             try:
@@ -75,13 +79,6 @@ class Shell:
                 except Exception:
                     pass
         self.close()
-
-    def _still_running(self):
-        try:
-            done, _ = os.waitpid(self.pid, os.WNOHANG)
-            return done == 0
-        except ChildProcessError:
-            return False
 
     def write(self, data):
         try:
@@ -109,21 +106,18 @@ class Shell:
             self.clients.discard(send)
 
     def close(self):
-        if not self.alive:
-            return
-        self.alive = False
-        for sig in (signal.SIGHUP, signal.SIGKILL):
-            try:
-                os.kill(self.pid, sig)
-            except ProcessLookupError:
-                break
-        try:
-            os.close(self.fd)
-        except OSError:
-            pass
         with self.lock:
+            if not self.alive:
+                return
+            self.alive = False
             clients = list(self.clients)
             self.clients.clear()
+        os.close(self.fd)
+        try:
+            self.process.wait(timeout=0.5)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            self.process.wait()
         for send in clients:
             try:
                 send(b"\r\n\x1b[31m[shell exited]\x1b[0m\r\n", closing=True)

@@ -1841,10 +1841,11 @@ function renderModels(data) {
 }
 
 async function setModel(agent, model) {
+  const request = panelRequest;
   try {
     const res = await api("/api/models/set", { agent, model: model || null });
     state.models = res.models;
-    if ($("#panel").dataset.kind === "models") {
+    if (request === panelRequest && $("#panel").dataset.kind === "models") {
       $("#panel-body").innerHTML = renderModels(res.models);
     }
     toast(`${nameOf(agent)} model ${model ? "set to " + shortModel(model) : "reset to default"}`);
@@ -1853,7 +1854,9 @@ async function setModel(agent, model) {
   }
 }
 
+let panelRequest = 0;
 async function openPanel(kind, pid) {
+  const request = ++panelRequest;
   $(".app").classList.remove("nav-open");
   $("#env-panel").classList.remove("open");
   const p = project(pid) || (chat ? project(route().pid) : currentProject());
@@ -1863,12 +1866,16 @@ async function openPanel(kind, pid) {
   $("#panel").hidden = false;
   $("#panel").dataset.kind = kind;
   try {
-    if (kind === "diff") $("#panel-body").innerHTML = p ? renderDiff(await api(`/api/diff?project=${encodeURIComponent(p.id)}`)) : "";
-    else if (kind === "memory") $("#panel-body").innerHTML = p ? `<pre>${esc((await api(`/api/memory?project=${encodeURIComponent(p.id)}`)).text)}</pre>` : "";
-    else if (kind === "doctor") $("#panel-body").innerHTML = renderDoctor(await api("/api/doctor"));
-    else if (kind === "settings") $("#panel-body").innerHTML = p ? renderSettings(p) : "";
-    else if (kind === "models") $("#panel-body").innerHTML = renderModels(state.models || {});
+    let html = "";
+    if (kind === "diff") html = p ? renderDiff(await api(`/api/diff?project=${encodeURIComponent(p.id)}`)) : "";
+    else if (kind === "memory") html = p ? `<pre>${esc((await api(`/api/memory?project=${encodeURIComponent(p.id)}`)).text)}</pre>` : "";
+    else if (kind === "doctor") html = renderDoctor(await api("/api/doctor"));
+    else if (kind === "settings") html = p ? renderSettings(p) : "";
+    else if (kind === "models") html = renderModels(state.models || {});
+    if (request !== panelRequest) return;
+    $("#panel-body").innerHTML = html;
   } catch (e) {
+    if (request !== panelRequest) return;
     $("#panel-body").innerHTML = `<p class="muted">${esc(e.message)}</p>`;
   }
 }
@@ -3678,20 +3685,22 @@ document.addEventListener("keydown", (e) => {
     document.body.appendChild(overlay);
     const input = overlay.querySelector("input");
     const results = overlay.querySelector(".global-search-results");
+    let globalSearchTimer;
     input.addEventListener("input", () => {
-      const q = input.value.trim().toLowerCase();
+      clearTimeout(globalSearchTimer);
+      const q = input.value.trim();
       if (!q || q.length < 2) { results.innerHTML = ""; return; }
-      const hits = [];
-      for (const p of (state.projects || [])) {
-        for (const c of (p.chats || [])) {
-          if ((c.title || "").toLowerCase().includes(q)) {
-            hits.push({ pid: p.id, cid: c.id, title: c.title, match: "title" });
-          }
-        }
-      }
-      results.innerHTML = hits.length ? hits.slice(0, 20).map((h) =>
-        `<div class="global-hit" data-open="${esc(h.pid)}|${esc(h.cid)}"><strong>${esc(h.title)}</strong> <span class="muted">(${esc(h.match)})</span></div>`
-      ).join("") : `<div class="muted">No matches</div>`;
+      results.innerHTML = `<div class="muted">Searching...</div>`;
+      globalSearchTimer = setTimeout(async () => {
+        try {
+          const data = await api(`/api/search?q=${encodeURIComponent(q)}`);
+          if (input.value.trim() !== q) return;
+          const hits = data.results || [];
+          results.innerHTML = hits.length ? hits.map((h) =>
+            `<div class="global-hit" data-open="${esc(h.project)}|${esc(h.chat)}"><strong>${esc(h.title)}</strong>${h.snippet ? ` <span class="muted">${esc(h.snippet)}</span>` : ""}</div>`
+          ).join("") : `<div class="muted">No matches</div>`;
+        } catch { results.innerHTML = `<div class="muted">Search failed</div>`; }
+      }, 300);
     });
     overlay.addEventListener("click", (ev) => {
       const hit = ev.target.closest("[data-open]");

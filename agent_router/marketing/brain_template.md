@@ -292,6 +292,9 @@
 - **November 2026**: autopilot redesign, 6 blog posts, engagement system (micro-surveys, NPS, streaks), resume folders, 8-screen onboarding, ATS keyword heatmap, JD red flags, version diff, 6-second recruiter scan simulator.
 - **December 2026**: SEO overhaul (fonts, preloads, OG tags, CSS minification), title/meta rewrites on 26 pages, BLS v2 salary API, removed email verification requirement, cleaned up AI-looking gradients site-wide, agent router with marketing automation.
 
+## Applio logo
+The official mark is a stylized A with a four-point star. The article renderer uses the homepage asset bundled as `marketing/applio-mark.png`, with the Applio name beside it. It appears in the upper left of Dev.to and Indie Hackers images and every frame of their GIFs and videos. Use white on dark backgrounds and dark ink on light backgrounds. Leave logo placement to the renderer and keep logos out of the post text. The Hermes portrait belongs to the agent interface.
+
 ## Brand voice
 - Direct, honest, no fluff
 - Speak like a smart friend who knows hiring, not a corporate marketer

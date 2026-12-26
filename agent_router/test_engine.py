@@ -41,6 +41,7 @@ FAKE_AGENT = textwrap.dedent("""\
         path, _, content = rest.partition(" ")
         pathlib.Path(path).write_text(content + "\\n")
         print(f"Wrote {path}.")
+        print("FILES: " + json.dumps([path]))
     elif kind == "decide":
         pathlib.Path("d.js").write_text("var d = 1;\\n")
         print(f"Done.\\nDECISION: {rest}")
@@ -412,7 +413,7 @@ class StoreTest(EngineCase):
             self.store.add_project(Path(self.tmp.name) / "missing")
 
     def test_detect_check(self):
-        self.assertIn("node --check", engine.detect_check(self.applio))
+        self.assertIn("js_check.py", engine.detect_check(self.applio))
         self.assertIn("compileall", engine.detect_check(self.stockbot))
         empty = Path(self.tmp.name) / "empty"
         empty.mkdir()

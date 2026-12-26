@@ -20,6 +20,9 @@ import engine  # noqa: E402
 import terminal  # noqa: E402
 import router  # noqa: E402
 
+from marketing.scheduler import MarketingScheduler
+from safe_git import sensitive
+
 STATIC = HERE / "static"
 PORT = 4747
 MAX_BODY = 200_000
@@ -29,41 +32,6 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
          ".png": "image/png", ".svg": "image/svg+xml"}
 IMAGE_TYPES = engine.IMAGE_TYPES
 name = engine.name
-
-
-import re as _re
-_TOKEN_RE = _re.compile(r"\[[\d,]+\s*tokens?\]", _re.I)
-_POST_DELIM_RE = _re.compile(r"^---(?:POST|END)---\s*$", _re.M)
-_DOMAIN_LINE_RE = _re.compile(r"^\s*\S+\.\w{2,}\s*$", _re.M)
-
-
-def _clean_post_text(text):
-    """Strip agent metadata from post content."""
-    text = _TOKEN_RE.sub("", text)
-    text = _POST_DELIM_RE.sub("", text)
-    text = _DOMAIN_LINE_RE.sub("", text)
-    return text.strip()
-
-
-def _extract_post_content(chat):
-    """Extract the post content from a marketing chat's messages."""
-    post_block = ""
-    fallback = ""
-    for msg in chat.get("messages", []):
-        text = msg.get("text", "")
-        if "---POST---" in text:
-            start = text.index("---POST---") + len("---POST---")
-            end = text.index("---END---") if "---END---" in text else len(text)
-            extracted = text[start:end].strip()
-            if extracted and extracted != "(your content here)":
-                post_block = extracted
-        elif msg.get("role") == "agent" and text.strip():
-            step = msg.get("step", "")
-            if step != "orchestrate":
-                fallback = text.strip()
-            elif len(text.strip()) > 100:
-                fallback = text.strip()
-    return _clean_post_text(post_block or fallback)
 
 
 class ApiError(Exception):
@@ -78,6 +46,12 @@ class Handler(BaseHTTPRequestHandler):
     port = PORT
     server_version = "ApplioAgents"
     protocol_version = "HTTP/1.1"  # needed for the WebSocket (101) upgrade; every response sets Content-Length
+
+    def handle(self):
+        try:
+            super().handle()
+        except (ConnectionResetError, BrokenPipeError):
+            pass  # A browser closed a tab before the next request.
 
     def log_message(self, fmt, *args):
         pass
@@ -103,6 +77,20 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/ws/terminal" and terminal.is_upgrade(self.headers):
             return self.open_terminal(query)
         try:
+            if url.path == "/api/marketing/media":
+                sched = getattr(self.engine, "marketing_scheduler", None)
+                if not sched:
+                    raise ApiError(404, "Media unavailable")
+                try:
+                    asset = sched.attachment(query.get("chat_id"), query.get("id"))
+                    payload = asset.read_bytes()
+                except (ValueError, OSError):
+                    raise ApiError(404, "Media unavailable")
+                from marketing.media import TYPES as MEDIA_TYPES
+                ctype = MEDIA_TYPES[asset.suffix[1:]]
+                if asset.suffix == ".mp4" and self.headers.get("Range"):
+                    return self.video_range(payload, ctype)
+                return self.send(200, payload, ctype)
             if url.path == "/api/attachment":
                 return self.attachment(query)
             if url.path == "/api/screenshot/view":
@@ -116,6 +104,24 @@ class Handler(BaseHTTPRequestHandler):
             self.send(e.status, {"error": str(e)})
         except engine.ChatError as e:
             self.send(400, {"error": str(e)})
+
+    def video_range(self, payload, ctype):
+        """Serve single byte ranges for video metadata and scrubbing."""
+        size = len(payload)
+        match = re.fullmatch(r"bytes=(\d{0,16})-(\d{0,16})", self.headers["Range"])
+        first, last = match.groups() if match else ("", "")
+        start = int(first) if first else max(0, size - int(last or 0))
+        end = min(int(last), size - 1) if first and last else size - 1
+        valid = start <= end
+        data = payload[start:end + 1] if valid else b""
+        self.send_response(206 if valid else 416)
+        self.send_header("Content-Range", f"bytes {start}-{end}/{size}" if valid else f"bytes */{size}")
+        self.send_header("Content-Type", ctype)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
 
     def get_api(self, path, q):
         eng = self.engine
@@ -169,7 +175,7 @@ class Handler(BaseHTTPRequestHandler):
         suffix = file.suffix.lower()
         blocked = {".env", ".pem", ".key", ".p12", ".pfx"}
         if (root not in file.parents or ".git" in file.parts or not file.is_file()
-                or suffix in blocked or file.name == ".env" or file.name.startswith(".env")
+                or suffix in blocked or sensitive(file.relative_to(root))
                 or file.stat().st_size > 15_000_000):
             return self.send(404, b"not found", "text/plain")
         ctype = {".html": "text/html; charset=utf-8", ".htm": "text/html; charset=utf-8",
@@ -280,6 +286,11 @@ class Handler(BaseHTTPRequestHandler):
         eng = self.engine
         pid, cid = str(b.get("project", "")), str(b.get("chat", ""))
         agent = b.get("agent") or None
+        if path == "/api/activity":
+            keys = b.get("saved", [])
+            if not isinstance(keys, list):
+                raise ApiError(400, "Expected a list of saved messages.")
+            return {"chats": eng.activity(keys)}
         if path == "/api/chats":
             files = self.uploaded_files(b)
             chat = eng.new_chat(pid, str(b.get("text", "")), files, agent=agent)
@@ -349,11 +360,16 @@ class Handler(BaseHTTPRequestHandler):
             dest_dir.mkdir(parents=True, exist_ok=True)
             before_path = dest_dir / "before.png"
             after_path = dest_dir / "after.png"
-            browser.screenshot(before_url, before_path)
-            browser.screenshot(after_url, after_path)
+            for url, dest in ((before_url, before_path), (after_url, after_path)):
+                _, error = browser.screenshot(url, dest)
+                if error:
+                    raise ApiError(400, error)
             diff_html = dest_dir / "diff.html"
-            browser.diff_side_by_side(before_path, after_path, diff_html)
-            return {"diff_url": f"/api/screenshot/view?path=diff-{token}/diff.html",
+            try:
+                browser.diff_side_by_side(before_path, after_path, diff_html)
+            except RuntimeError as exc:
+                raise ApiError(400, str(exc)) from exc
+            return {"pixels_url": f"/api/screenshot/view?path=diff-{token}/diff.png", "diff_url": f"/api/screenshot/view?path=diff-{token}/diff.html",
                     "before_url": f"/api/screenshot/view?path=diff-{token}/before.png",
                     "after_url": f"/api/screenshot/view?path=diff-{token}/after.png"}
         if path == "/api/test-flow":
@@ -369,24 +385,34 @@ class Handler(BaseHTTPRequestHandler):
                     r["view_url"] = f"/api/screenshot/view?path=flow-{token}/{Path(r['screenshot']).name}"
             return {"results": results}
         if path == "/api/exec":
-            code_text = b.get("code", "").strip()
-            lang = b.get("lang", "").lower()
+            code_text = b.get("code")
+            lang = str(b.get("lang") or "").lower()
             pid = b.get("project")
-            if not code_text:
+            if not isinstance(code_text, str) or not code_text.strip():
                 raise ApiError(400, "code is required")
             project = eng.store.project(pid) if pid else None
             cwd = project["path"] if project else str(eng.store.home)
             if lang in ("python", "py"):
                 cmd = ["python3", "-c", code_text]
-            elif lang in ("sh", "bash", "shell", "zsh", ""):
-                cmd = ["bash", "-c", code_text]
+            elif lang in ("sh", "bash", "shell", "zsh"):
+                shell = ["zsh", "-f"] if lang == "zsh" else ["sh" if lang == "sh" else "bash"]
+                cmd = [*shell, "-c", code_text]
             else:
-                cmd = ["bash", "-c", code_text]
+                raise ApiError(400, "Choose a supported code language before running a snippet.")
             import subprocess as _sp
             try:
+                if lang not in ("python", "py"):
+                    # Parse the whole script first. Otherwise a valid first line can run
+                    # before a malformed closing fence or quote is detected further down.
+                    check = _sp.run([*shell, "-n", "-c", code_text], cwd=cwd,
+                                    capture_output=True, text=True, timeout=5)
+                    if check.returncode:
+                        return {"ok": False, "code": check.returncode, "stdout": "",
+                                "stderr": "Syntax check failed. No commands ran.\n" + check.stderr[-3800:]}
                 result = _sp.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=30)
                 return {"ok": result.returncode == 0, "code": result.returncode,
-                        "stdout": result.stdout[-4000:], "stderr": result.stderr[-2000:]}
+                        "stdout": result.stdout[-4000:], "stderr": result.stderr[-2000:],
+                        "truncated": len(result.stdout) > 4000 or len(result.stderr) > 2000}
             except _sp.TimeoutExpired:
                 return {"ok": False, "code": 124, "stdout": "", "stderr": "timed out after 30s"}
             except Exception as exc:
@@ -395,7 +421,7 @@ class Handler(BaseHTTPRequestHandler):
             sched = getattr(eng, "marketing_scheduler", None)
             if not sched:
                 return {"enabled": False, "error": "Marketing mode not configured"}
-            return sched.status()
+            return sched.status(dashboard=True)
         if path == "/api/marketing/trigger":
             sched = getattr(eng, "marketing_scheduler", None)
             if not sched:
@@ -403,7 +429,12 @@ class Handler(BaseHTTPRequestHandler):
             channel = str(b.get("channel", ""))
             if not channel:
                 raise ApiError(400, "channel is required")
-            chat_id = sched.trigger_now(channel, topic=b.get("topic") or None)
+            if channel not in sched.config["schedule"]:
+                raise ApiError(400, "Unknown channel")
+            chat_id = sched.trigger_now(channel, topic=b.get("topic") or None,
+                                        draft_only=b.get("draft_only") is True)
+            if not chat_id:
+                raise ApiError(500, "Could not start a draft")
             return {"ok": True, "channel": channel, "chat_id": chat_id}
         if path == "/api/marketing/toggle":
             sched = getattr(eng, "marketing_scheduler", None)
@@ -411,79 +442,32 @@ class Handler(BaseHTTPRequestHandler):
                 raise ApiError(400, "Marketing mode not configured")
             sched.enabled = not sched.enabled
             return {"enabled": sched.enabled}
-        if path == "/api/marketing/post":
-            chat_id = str(b.get("chat_id", ""))
-            if not chat_id:
-                raise ApiError(400, "chat_id is required")
-            from marketing.scheduler import MARKETING_PROJECT_ID
-            sched = getattr(eng, "marketing_scheduler", None)
-            try:
-                chat = eng.store.chat(MARKETING_PROJECT_ID, chat_id)
-            except Exception:
-                raise ApiError(404, "Post not found")
-            content = _extract_post_content(chat)
-            entry = sched.history.get_entry(chat_id) if sched else None
-            channel = entry.get("channel", "") if entry else ""
-            status = entry.get("status", "") if entry else ""
-            url = entry.get("url", "") if entry else ""
-            return {"chat_id": chat_id, "content": content, "channel": channel,
-                    "status": status, "url": url}
-        if path == "/api/marketing/approve":
-            chat_id = str(b.get("chat_id", ""))
-            if not chat_id:
-                raise ApiError(400, "chat_id is required")
-            from marketing.scheduler import MARKETING_PROJECT_ID
+        if path in ("/api/marketing/post", "/api/marketing/approve", "/api/marketing/reject",
+                    "/api/marketing/credentials", "/api/marketing/media"):
             sched = getattr(eng, "marketing_scheduler", None)
             if not sched:
-                raise ApiError(500, "Marketing scheduler not running")
+                raise ApiError(400, "Marketing mode not configured")
+            if path.endswith("/credentials"):
+                return {"connected": {ch: sched.has_credentials(ch) for ch in sched.config["schedule"]}}
+            chat_id = str(b.get("chat_id", ""))
             entry = sched.history.get_entry(chat_id)
             if not entry:
-                raise ApiError(404, "Post not found in history")
-            channel = entry["channel"]
+                raise ApiError(404, "Unknown draft")
             try:
-                chat = eng.store.chat(MARKETING_PROJECT_ID, chat_id)
-            except Exception:
-                raise ApiError(404, "Chat not found")
-            content = _extract_post_content(chat)
-            edited = str(b.get("edited_content", "")).strip()
-            if edited:
-                content = edited
-            if not content:
-                raise ApiError(400, "No content found in draft")
-            if not sched.has_credentials(channel):
-                sched.history.update_status(chat_id, "approved")
-                return {"ok": True, "chat_id": chat_id, "status": "approved",
-                        "posted": False, "reason": f"No credentials for {channel}. Post manually."}
-            from marketing.publish import publish
-            result = publish(channel, content)
-            if result.get("ok"):
-                url = result.get("url", "")
-                sched.history.update_status(chat_id, "posted", url=url)
-                return {"ok": True, "chat_id": chat_id, "status": "posted",
-                        "posted": True, "url": url, "channel": channel}
-            else:
-                sched.history.update_status(chat_id, "approved")
-                return {"ok": True, "chat_id": chat_id, "status": "approved",
-                        "posted": False, "reason": result.get("error", "Unknown error")}
-        if path == "/api/marketing/reject":
-            chat_id = str(b.get("chat_id", ""))
-            if not chat_id:
-                raise ApiError(400, "chat_id is required")
-            sched = getattr(eng, "marketing_scheduler", None)
-            if not sched:
-                raise ApiError(500, "Marketing scheduler not running")
-            sched.history.update_status(chat_id, "rejected")
-            return {"ok": True, "chat_id": chat_id, "status": "rejected"}
-        if path == "/api/marketing/credentials":
-            creds_path = HERE.parent / "marketing" / "credentials.json"
-            connected = {}
-            try:
-                data = json.loads(creds_path.read_text())
-                for ch, vals in data.items():
-                    connected[ch] = all(v and v != f"your-{k}" for k, v in vals.items())
-            except (OSError, ValueError):
-                pass
-            return {"connected": connected}
+                if path.endswith("/media"):
+                    return sched.change_media(chat_id, b.get("media_id"), str(b.get("format", "")),
+                                              str(b.get("theme", "paper")), str(b.get("focus", "")).strip(),
+                                              str(b.get("subject", "auto")))
+                if path.endswith("/approve"):
+                    return sched.approve(chat_id, str(b.get("edited_content") or ""),
+                                         publish_if_connected=b.get("publish", True) is True,
+                                         media_id=b.get("media_id"), upload_media=b.get("upload_media") is True)
+                if path.endswith("/reject"):
+                    sched.reject(chat_id)
+                    return {"ok": True}
+                return sched.article(entry)
+            except ValueError as exc:
+                raise ApiError(409, str(exc)) from exc
         raise ApiError(404, "not found")
 
 
@@ -491,10 +475,6 @@ def make_server(cfg, port=PORT, store=None):
     eng = engine.Engine(cfg, store)
     eng.ensure_defaults()
     marketing_cfg = cfg.get("marketing", {})
-    if marketing_cfg.get("enabled"):
-        from marketing.scheduler import MarketingScheduler
-        eng.marketing_scheduler = MarketingScheduler(eng, marketing_cfg)
-        eng.marketing_scheduler.start()
     stale = eng.store.home / "uploads"
     for folder in stale.glob("*") if stale.exists() else []:  # attachments that were never sent
         if time.time() - folder.stat().st_mtime > 86400:
@@ -502,6 +482,9 @@ def make_server(cfg, port=PORT, store=None):
     handler = type("BoundHandler", (Handler,), {"engine": eng, "port": port, "terminals": terminal.Terminals()})
     server = ThreadingHTTPServer(("127.0.0.1", port), handler)
     handler.port = server.server_address[1]
+    if marketing_cfg.get("enabled"):
+        eng.marketing_scheduler = MarketingScheduler(eng, marketing_cfg)
+        eng.marketing_scheduler.start()
     return server
 
 
@@ -524,6 +507,8 @@ def main(argv=None):
         server.serve_forever()
     except KeyboardInterrupt:
         eng = server.RequestHandlerClass.engine
+        if getattr(eng, "marketing_scheduler", None):
+            eng.marketing_scheduler.stop()
         for pid, cid in eng.running():
             print(f"\nStopping {pid}/{cid}...")
             try:

@@ -487,17 +487,19 @@ echo unfinished"""})
     @unittest.skipUnless(server.browser.CHROME and (server.browser.TOOLS / "node_modules/playwright-core").exists(),
                          "Install browser tools for UI tests")
     def test_panel_race_models_survives_late_doctor_in_chrome(self):
-        # Open Agents panel (doctor), then immediately switch to Models.
-        # The late doctor response must not overwrite the Models body.
+        # Delay /api/doctor by 2s, open doctor panel, immediately switch to models.
+        # Without the panelRequest guard the late doctor body would overwrite models.
         steps = [
             {"action": "wait", "selector": ".welcome"},
-            {"action": "click", "selector": "#panel-agents"},
-            {"action": "wait", "selector": "#panel-title:has-text('Agents')"},
-            {"action": "click", "selector": "#panel-models"},
+            {"action": "delay_route", "pattern": "**/api/doctor", "ms": 2000},
+            {"action": "click", "selector": "[data-panel=doctor]"},
+            {"action": "click", "selector": "[data-panel=models]"},
             {"action": "wait", "selector": "#panel-title:has-text('models')"},
-            {"action": "sleep", "ms": 2000},
-            {"action": "wait", "selector": "#panel-title:has-text('models')"},
-            {"action": "eval", "script": "!document.querySelector('#panel-body').textContent.includes('Agents and projects')"},
+            {"action": "wait", "seconds": 3},
+            {"action": "evaluate", "script":
+                "document.querySelector('#panel-title').textContent.includes('models')"
+                " && !document.querySelector('#panel-body').textContent.includes('Role')"},
+            {"action": "unroute", "pattern": "**/api/doctor"},
         ]
         results = server.browser.run_flow(f"http://127.0.0.1:{self.port}/", steps, self.control)
         self.assertTrue(all(r["ok"] for r in results), results)
@@ -509,9 +511,9 @@ echo unfinished"""})
         self.store.add("applio", cid, {"role": "user", "text": "Fix the xyzzy123 bug"})
         steps = [
             {"action": "wait", "selector": ".welcome"},
-            {"action": "keyboard", "key": "Meta+Shift+f"},
-            {"action": "wait", "selector": ".global-search input"},
-            {"action": "type", "selector": ".global-search input", "text": "xyzzy123"},
+            {"action": "press", "key": "Meta+Shift+f"},
+            {"action": "wait", "selector": ".global-search-input"},
+            {"action": "type", "selector": ".global-search-input", "text": "xyzzy123"},
             {"action": "wait", "selector": ".global-hit:has-text('Signup flow')"},
             {"action": "click", "selector": ".global-hit"},
             {"action": "wait", "selector": ".thread .msg.user:has-text('xyzzy123')"},

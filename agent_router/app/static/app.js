@@ -3685,21 +3685,22 @@ document.addEventListener("keydown", (e) => {
     document.body.appendChild(overlay);
     const input = overlay.querySelector("input");
     const results = overlay.querySelector(".global-search-results");
-    let globalSearchTimer;
+    let globalSearchTimer, searchSeq = 0;
     input.addEventListener("input", () => {
       clearTimeout(globalSearchTimer);
       const q = input.value.trim();
-      if (!q || q.length < 2) { results.innerHTML = ""; return; }
+      if (!q || q.length < 2) { ++searchSeq; results.innerHTML = ""; return; }
       results.innerHTML = `<div class="muted">Searching...</div>`;
       globalSearchTimer = setTimeout(async () => {
+        const seq = ++searchSeq;
         try {
           const data = await api(`/api/search?q=${encodeURIComponent(q)}`);
-          if (input.value.trim() !== q) return;
+          if (seq !== searchSeq) return;
           const hits = data.results || [];
           results.innerHTML = hits.length ? hits.map((h) =>
             `<div class="global-hit" data-open="${esc(h.project)}|${esc(h.chat)}"><strong>${esc(h.title)}</strong>${h.snippet ? ` <span class="muted">${esc(h.snippet)}</span>` : ""}</div>`
           ).join("") : `<div class="muted">No matches</div>`;
-        } catch { if (input.value.trim() === q) results.innerHTML = `<div class="muted">Search failed</div>`; }
+        } catch { if (seq === searchSeq) results.innerHTML = `<div class="muted">Search failed</div>`; }
       }, 300);
     });
     overlay.addEventListener("click", (ev) => {

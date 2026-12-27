@@ -47,6 +47,23 @@ async function flow({chrome, url, width, height, steps, dir, single}) {
             if (step.selector) await page.locator(step.selector).waitFor();
             else await page.waitForTimeout(1000 * Math.max(0, Math.min(15, Number(step.seconds ?? 1))));
             break;
+          case "press": await page.keyboard.press(String(step.key)); break;
+          case "evaluate": {
+            const ok = await page.evaluate(step.script);
+            if (!ok) throw Error("evaluate returned falsy");
+            break;
+          }
+          case "delay_route": {
+            const pattern = step.pattern;
+            const ms = Math.max(0, Math.min(10000, Number(step.ms ?? 2000)));
+            await page.route(pattern, async route => {
+              const response = await route.fetch();
+              await new Promise(r => setTimeout(r, ms));
+              await route.fulfill({response});
+            });
+            break;
+          }
+          case "unroute": await page.unroute(step.pattern); break;
           case "screenshot": break;
           default: throw Error("Unsupported action");
         }

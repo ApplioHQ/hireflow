@@ -199,7 +199,7 @@ test('user list omits referral codes, provider data and full geo', async () => {
   assert.equal('referralCode' in u, false);
   assert.equal('studentUntil' in u, false);
   assert.equal(u.oauth, 'google');
-  assert.deepEqual(u.geo, { country: 'US', city: 'Springfield' });
+  assert.deepEqual(u.geo, { country: 'US' }, 'country only: city, coordinates and IP stay server-side');
 });
 
 test('delete needs the typed email, refuses unknown accounts, and writes an audit row without the raw email', async () => {
@@ -322,4 +322,66 @@ test('export variants are accepted as aggregate-only counters', async () => {
   assert.deepEqual(d.templateExports, { harvard: 1 });
   const u = JSON.parse(env.HIREFLOW_KV.m.get('user:t@example.test'));
   assert.equal('download_pdf:print_fallback' in (u.features || {}), false, 'variant never stored per user');
+});
+
+// ---- Outcome coverage and onboarding display buckets (synthetic data only) ----
+test('outcomes: coverage counts only exporters in the cohort; no respondents gives null rates, never 0%', async (t) => {
+  Date.now = () => NOW;
+  t.after(() => { Date.now = realNow; });
+  // e1 exported and answered; e2 exported, no answer; r1 answered without exporting (counts as a
+  // respondent, not in the coverage numerator); old answered but signed up before the outcomes cohort.
+  const env = envWith({
+    ...user('e1@example.test', { createdAt: at('2026-12-01T15:00:00Z'), features: { download_pdf: 1 }, interviewWins: [{ outcome: 'interview' }, { outcome: 'offer' }] }),
+    ...user('e2@example.test', { createdAt: at('2026-12-02T15:00:00Z'), features: { download_pdf: 2 } }),
+    ...user('r1@example.test', { createdAt: at('2026-12-03T15:00:00Z'), interviewWins: [{ outcome: 'no' }] }),
+    ...user('old@example.test', { createdAt: at('2026-07-01T15:00:00Z'), features: { download_pdf: 1 }, interviewWins: [{ outcome: 'no' }] }),
+  });
+  const o = (await call(env, '/admin/analytics')).body.quality.outcomes;
+  assert.equal(o.exportersSince, 2, 'e1 and e2; old is before the cohort start');
+  assert.equal(o.respondentsAmongExporters, 1, 'only e1 is both an exporter in the cohort and a respondent');
+  assert.equal(o.respondents, 3, 'all-time respondents include r1 and old');
+  assert.ok(o.respondentsAmongExporters <= o.exportersSince);
+  assert.equal(o.responseRateProxy, 50);
+  assert.equal(o.respondentsWithWin, 1);
+  assert.equal(o.winShareOfRespondents, 33.3);
+
+  const none = (await call(envWith({ ...user('n@example.test', { createdAt: at('2026-12-01T15:00:00Z'), features: { download_pdf: 1 } }) }), '/admin/analytics')).body.quality.outcomes;
+  assert.equal(none.respondents, 0);
+  assert.equal(none.exportersSince, 1);
+  assert.equal(none.responseRateProxy, 0, 'a real 0 of 1 exporters answered');
+  assert.equal(none.winShareOfRespondents, null, 'no respondents: no win share, not 0%');
+
+  const empty = (await call(envWith({}), '/admin/analytics')).body.quality.outcomes;
+  assert.equal(empty.exportersSince, 0);
+  assert.equal(empty.responseRateProxy, null, 'no exporters: coverage unknown, not 0%');
+});
+
+test('onboarding: "other" splits by when it was sent; stage aliases merge for display only, raw stage kept', async (t) => {
+  Date.now = () => NOW;
+  t.after(() => { Date.now = realNow; });
+  const env = envWith({
+    ...user('o1@example.test', { createdAt: at('2026-11-01T15:00:00Z'), category: 'other' }),
+    ...user('o2@example.test', { createdAt: at('2026-12-10T15:00:00Z'), category: 'other' }),
+    ...user('t1@example.test', { createdAt: at('2026-12-10T15:00:00Z'), category: 'tech' }),
+    ...user('none@example.test', { createdAt: at('2026-12-10T15:00:00Z') }),
+    'onboarding:o1@example.test': { stage: 'Actively applying now' },
+    'onboarding:o2@example.test': { stage: 'Actively applying' },
+    'onboarding:t1@example.test': { stage: 'Starting to look' },
+  });
+  const ob = (await call(env, '/admin/analytics')).body.onboarding;
+  assert.deepEqual(ob.category, { other_or_default: 1, not_asked: 1, tech: 1 }, 'no category is not counted as "other"');
+  assert.deepEqual(ob.stage, { 'Actively applying now': 1, 'Actively applying': 1, 'Starting to look': 1 }, 'raw answers unchanged');
+  assert.deepEqual(ob.stageNormalized, { 'Actively applying': 2, 'Starting to look (retired option)': 1 });
+  assert.deepEqual(ob.stageAliasesMerged, { 'Actively applying now': 1 });
+  assert.equal(JSON.parse(env.HIREFLOW_KV.m.get('user:o1@example.test')).category, 'other', 'stored value untouched');
+});
+
+test('delete scope: only the confirmed account and its own keys are removed; other users stay', async () => {
+  const env = envWith({ ...user('gone@example.test', {}), 'resume:gone@example.test': '{}', ...user('keep@example.test', {}), 'resume:keep@example.test': '{}', 'resume:gone@example.test.bak': '{}' });
+  const kv = env.HIREFLOW_KV.m;
+  const r = await call(env, '/admin/users/delete', { method: 'POST', body: { email: 'gone@example.test', confirm: 'gone@example.test' } });
+  assert.equal(r.status, 200);
+  assert.equal(kv.has('user:gone@example.test'), false);
+  assert.ok(kv.has('user:keep@example.test') && kv.has('resume:keep@example.test'), 'another user is untouched');
+  assert.ok(kv.has('resume:gone@example.test.bak'), 'a key that only starts with the same text is not in scope');
 });

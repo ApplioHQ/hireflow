@@ -1152,7 +1152,7 @@ async function adminListUsers(req, env) {
   await requireAdmin(req, env);
   const records = await _readAllUserRecords(env);
   // Only what the directory shows or filters on. Referral codes, provider data,
-  // plan/student fields and full geo objects stay server-side.
+  // plan/student fields, city and full geo objects stay server-side.
   const users = records.map(u => ({
     email: u.email,
     createdAt: u.createdAt || null,
@@ -1160,7 +1160,7 @@ async function adminListUsers(req, env) {
     category: u.category || null,
     oauth: u.oauth ? "google" : null,
     name: u.name || null,
-    geo: u.geo ? { country: u.geo.country || null, city: u.geo.city || null } : null,
+    geo: u.geo ? { country: u.geo.country || null } : null,   // country only; city stays server-side
     downloadsUsed: u.downloadsUsed || 0,
     attribution: u.attribution || null,
     // Additive: true only when the key the delete endpoint builds from this email
@@ -1480,17 +1480,22 @@ function _analyticsQuality({ records, profiles, onboardingRecs, consentDocs, now
 
   // ---- Outcomes: responses, not just wins ----
   const out = { since: _cohortStart("outcomes", now), respondents: 0, responses: 0, interview: 0, offer: 0, no: 0,
-    exportersSince: 0, respondentsWithWin: 0 };
+    exportersSince: 0, respondentsAmongExporters: 0, respondentsWithWin: 0 };
   for (const u of records) {
-    if (since(u, "outcomes") && _hasExported(u)) out.exportersSince++;
+    const inDenominator = since(u, "outcomes") && _hasExported(u);
+    if (inDenominator) out.exportersSince++;
     const w = Array.isArray(u.interviewWins) ? u.interviewWins : [];
     if (!w.length) continue;
     out.respondents++; out.responses += w.length;
+    if (inDenominator) out.respondentsAmongExporters++;
     let win = false;
     for (const x of w) { if (x && ["interview", "offer", "no"].includes(x.outcome)) out[x.outcome]++; if (x && (x.outcome === "interview" || x.outcome === "offer")) win = true; }
     if (win) out.respondentsWithWin++;
   }
-  out.responseRateProxy = _rate(out.respondents, out.exportersSince);
+  // Numerator and denominator are the same population, so the rate cannot pass 100%.
+  out.responseRateProxy = _rate(out.respondentsAmongExporters, out.exportersSince);
+  // Win share among people who answered; null (not 0%) when nobody has answered.
+  out.winShareOfRespondents = _rate(out.respondentsWithWin, out.respondents);
   out.note = "Asked after an export. Times the question was shown are not recorded, so exporters are the denominator proxy. No response is unknown, not a loss.";
 
   // ---- Consent (authoritative consent:<email> docs) vs profile mirrors ----
@@ -1618,7 +1623,9 @@ async function adminAnalytics(req, env) {
       if (in7) attributionLast7[u.attribution] = (attributionLast7[u.attribution] || 0) + 1;
       if (in30) attributionLast30[u.attribution] = (attributionLast30[u.attribution] || 0) + 1;
     }
-    if (u.category) onbCategory[u.category] = (onbCategory[u.category] || 0) + 1;
+    // "other" splits into chosen-or-defaulted vs a hidden form default (not asked);
+    // the stored value is unchanged.
+    if (u.category) { const b = u.category === "other" ? _categoryBucket(u) : u.category; onbCategory[b] = (onbCategory[b] || 0) + 1; }
     if (u.firstTouch && u.firstTouch.ch) {
       channels[u.firstTouch.ch] = (channels[u.firstTouch.ch] || 0) + 1;
       usersWithChannel++;
@@ -1953,6 +1960,11 @@ async function adminAnalytics(req, env) {
     location: onbLocation,
     template: onbTemplate,
     hasRole: onbHasRole,
+    // Display-only merge of renamed stage options; `stage` above stays raw.
+    stageNormalized: Object.entries(onbStage).reduce((o, [k, v]) => {
+      const label = STAGE_ALIASES[k] || k, key = STAGE_RETIRED.has(label) ? label + " (retired option)" : label;
+      o[key] = (o[key] || 0) + v; return o; }, {}),
+    stageAliasesMerged: Object.fromEntries(Object.entries(onbStage).filter(([k]) => STAGE_ALIASES[k])),
     // Profile onboarding (company, role, aggregate opt-in, email consent)
     profile: {
       totalUsers: total,

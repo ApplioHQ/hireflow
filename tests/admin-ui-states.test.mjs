@@ -658,7 +658,7 @@ test('AI and feature counters: absent, valid zero, invalid and legacy states ren
   assert.equal(r.aiSeg, true);
   assert.equal(r.ftSeg, false, 'all-zero valid totals draw no bar');
   assert.match(r.pay, /7 actions counted/);
-  assert.match(r.rep, /50%.*1 of 2 users with a recorded AI count had 2\+ AI actions\. 1 users marked as AI users have no count and are excluded/);
+  assert.match(r.rep, /^Repeat AI use \(2\+ AI actions, all time\)50%.*1 of 2 users with a recorded AI count had 2\+ AI actions, all time\. Not a return-visit measure: both actions can happen in one session\. 1 users marked as AI users have no count and are excluded/);
 
   // New meta, nothing at all: genuine empty states, and an aiCounted of 0 is unknown, not 0%.
   r = await render({ counterMeta: { aiTotal: 'absent', aiActions: {}, features: {} }, aiUses: 0, usedAi: 0, aiByAction: {}, usersByFeature: {}, featureUsage: {}, usersByNonAiFeature: {}, aiCounted: 0, aiRepeat: 0, aiRepeatRate: null });
@@ -894,28 +894,28 @@ test('activation, return and WAU/MAU rates: valid, empty, contradictory, missing
   await page.waitForSelector('#return-card');
   const render = (d) => page.evaluate((d) => {
     d = Object.assign({ dailyBreakdown: [], reportTimezone: 'America/New_York', activityCodeDate: '2026-07-12' }, d);
-    renderActivation(d); renderWAU(d); renderGoals(d); renderRetention(d);
+    renderActivation(d); renderRetention(d);
     const t = (sel) => document.querySelector(sel).textContent.replace(/\s+/g, ' ').trim();
-    return { act: t('#alloc .center'), wau: t('#cash'), goals: t('#goals'), ret: t('#return-card'), stick: t('#stick-card'), wcard: t('#wau-card') };
+    return { act: t('#alloc .center'), ret: t('#return-card'), stick: t('#stick-card'), wcard: t('#wau-card'),
+      // The duplicate WAU card and the uncalibrated-target card were removed from the Overview.
+      removed: ['#cash', '#goals'].filter(q => document.querySelector(q)), target: /dashboard target|uncalibrated/.test(document.body.textContent) };
   }, d);
   // Valid.
   let r = await render({ total: 141, activated: 109, activationRate: 77.3, returning: 110, returnObserved: 141, returnEligible: 141, returnUntracked: 0, returnLegacy: 0, returnRate: 78, wau: 55, mau: 91, stickiness: 60.4, activeToday: 12, usedAi: 80, exportedUsers: 75, dormant: 25 });
   // No activationSignals in this payload: the legacy source, labeled as such.
   assert.match(r.act, /^77\.3%109 of 141 with recorded AI or export \(legacy count\)$/);
-  assert.match(r.ret, /^Recorded return rate78%.*110 of 141 tracked users have 2\+ recorded active days, all time\. Not complete retention: tracking may have started after signup and writes can be lost, so users below 2 days are not proven non-returners.*users created since 2026-07-12, the git date the day tracker was added \(not a verified deploy date\)/);
+  assert.deepEqual(r.removed, []);
+  assert.equal(r.target, false, 'no uncalibrated activation target anywhere on the page');
+  assert.match(r.ret, /^Recorded return rate78%.*110 of 141 tracked users have 2\+ recorded active days, all time\. Not complete retention\..*Tracking may have started after signup and writes can be lost, so users below 2 days are not proven non-returners.*users created since 2026-07-12, the git date the day tracker was added \(not a verified deploy date\)/);
   assert.doesNotMatch(r.ret, /Excluded/);
   assert.match(r.stick, /60\.4%.*55 weekly of 91 monthly active users: a recorded active day or last-seen time in the last 7 and 30 America\/New_York days, today partial/);
-  assert.match(r.wau, /55.*60\.4%.*America\/New_York days, today partial/);
-  assert.match(r.goals, /Rates and targets1 target, uncalibrated.*Activation rate77\.3% \/ 80% dashboard target.*no documented basis.*Recorded return rate78% no target for this definition.*not complete retention/);
-  assert.doesNotMatch(r.goals, /25%/, 'old return target is not applied to the recorded rate');
   assert.match(r.wcard, /55.*last 7 America\/New_York days \(today partial\)\. 12 active today/);
   // (0,0): empty cohort, unknown not 0%.
   r = await render({ total: 0, activated: 0, activationRate: null, returning: 0, returnObserved: 0, returnRate: null, wau: 0, mau: 0, stickiness: null, activeToday: 0 });
   assert.match(r.act, /unknown.*no users yet/);
   assert.match(r.ret, /unknown.*Unknown: no tracked users/);
   assert.match(r.stick, /unknown.*no monthly active users/);
-  assert.match(r.goals, /Activation rateunknown \/ 80% dashboard target.*no users yet.*Recorded return rateunknown no target for this definition.*no tracked users/);
-  assert.doesNotMatch(r.act + r.ret + r.stick + r.goals, /\b0%/);
+  assert.doesNotMatch(r.act + r.ret + r.stick, /\b0%/);
   // (1,0): contradictory.
   r = await render({ total: 0, activated: 1, activationRate: 0, returning: 1, returnObserved: 0, returnRate: 0, wau: 1, mau: 0, stickiness: 0 });
   for (const k of ['act', 'ret', 'stick']) assert.match(r[k], /inconsistent fields in the response/, k);
@@ -1145,8 +1145,9 @@ test('overview KPI strip and 7-day feature/export cards: valid, absent, invalid,
   assert.match(r.kpi[1], /^New signups, 7 days \| 1 \| Dated current accounts/, 'no delta without a prior count');
   // Daily traffic: only valid days are plotted; absent, invalid and unknown days are gaps and named.
   const axis = (rows) => page.evaluate(async (rows) => { renderTraffic({ dailyBreakdown: rows }); await new Promise(r => requestAnimationFrame(() => r())); const f = document.getElementById('flow');
-    const n = f.querySelector('#flow-note');
-    return { ticks: [...f.querySelectorAll('svg text')].map(x => x.textContent).filter(x => /^\d+$/.test(x)).slice(0, 5), note: n && n.textContent,
+    // The full note sits in the disclosure body; the visible summary carries the window counts.
+    const n = f.querySelector('#flow-note .cav-body'), ns = f.querySelector('#flow-note .cav-sum');
+    return { ticks: [...f.querySelectorAll('svg text')].map(x => x.textContent).filter(x => /^\d+$/.test(x)).slice(0, 5), note: n && n.textContent, noteSum: ns && ns.textContent,
       vDots: f.querySelectorAll('.dot-v').length, aDots: f.querySelectorAll('.dot-a').length, vLines: f.querySelectorAll('.line-v').length }; }, rows);
   const day = (i) => '2026-12-' + String(i + 1).padStart(2, '0');
   const row = (i, v, vs, a, as) => ({ day: day(i), visitors: v, aiUses: a, status: { visitors: vs, aiUses: as } });
@@ -1155,6 +1156,7 @@ test('overview KPI strip and 7-day feature/export cards: valid, absent, invalid,
   assert.deepEqual(ax.ticks, ['4', '3', '2', '1', '0']);
   assert.equal(ax.vDots, 30); assert.equal(ax.vLines, 1);
   assert.match(ax.note, /^Every day has a recorded count of 0\. Counts are what the daily counters stored: a valid value has the right format, but writes can be lost and counting only began once the counter code was deployed\.$/);
+  assert.equal(ax.noteSum, 'Valid counters: visitors 30 of 30 days, AI uses 30 of 30. Counts are lower bounds.');
   // All absent: nothing plotted, no claim of zero.
   ax = await axis(Array.from({ length: 30 }, (_, i) => row(i, 0, 'absent', 0, 'absent')));
   assert.equal(ax.vDots + ax.aDots, 0);
@@ -1343,7 +1345,7 @@ test('signup scope and growth chart: dated current accounts only, undated/unread
   assert.match(k.note, /New users: Dated signups among current accounts; deleted accounts are not counted\. 3 accounts have no usable creation date/);
   const us = await page.evaluate((d) => { LAST_ANALYTICS = d; renderUsers(); return document.getElementById('user-stats-row').innerText.replace(/\s+/g, ' ').trim(); },
     { ...base, signupsToday: 0, last7Signups: 2, last30Signups: undefined, activated: 1, activationRate: 100, total: 1, reportTimezone: 'America/New_York' });
-  assert.match(us, /^Signups today 0 Signups, 7 days 2 Signups, 30 days unknown Activation 100% Calendar days in America\/New_York, today partial\. Dated signups among current accounts; deleted accounts are not counted\. 3 accounts have no usable creation date and are in no day; 1 user record was unreadable\.$/i);
+  assert.match(us, /^Signups today 0 Signups, 30 days unknown Calendar days in America\/New_York, today partial\. Dated signups among current accounts; deleted accounts are not counted\. 3 accounts have no usable creation date and are in no day; 1 user record was unreadable\.$/i);
   assert.deepEqual(errors, []);
 });
 
@@ -1598,6 +1600,8 @@ test('keyboard focus indicator on search and ctrl-row controls: rendered ring sa
 // ---- activation, KPI recovery, KPI values, 7-day pairing, narrow Engagement, sticky nav ----
 const SIG0 = { recordedAi: 0, recordedExport: 0, recordedAny: 0, recordedBoth: 0, recordedWithMalformed: 0, signalMalformed: 0, noSignalOld: 0, noSignalRecent: 0, noSignalUndated: 0 };
 const actRender = (page, d) => page.evaluate((d) => { renderActivation(d); renderKpiStrip(d);
+  // The full breakdown sits in the "How this is counted" disclosure: open it as a user would, then read visible text.
+  document.querySelectorAll('#act-rel details').forEach(x => { x.open = true; });
   const t = s => document.querySelector(s).innerText.replace(/\s+/g, ' ').trim();
   return { card: t('#alloc'), kpi: [...document.querySelectorAll('#kpi-list .kpi')][3].innerText.replace(/\s+/g, ' ').trim() }; }, d);
 
@@ -1653,6 +1657,8 @@ test('activation worker -> renderer: mixed recorded, malformed, legacy-truthy an
     ...U('e', { createdAt: old }), ...U('f', {}) };
   const { page, errors } = await openAdmin(t, seed, {});
   await page.waitForFunction(() => /with recorded AI or export/.test(document.getElementById('alloc').textContent), null, { timeout: 15000 });
+  assert.match((await page.innerText('#alloc')).replace(/\s+/g, ' '), /1 have both, so the two rows overlap\. 1 unknown \(malformed signal\)\./, 'overlap and unknown stay visible while collapsed');
+  await page.click('#act-rel details > summary');   // open the definitions by click, as a user would
   const card = (await page.innerText('#alloc')).replace(/\s+/g, ' ');
   assert.match(card, /50% ?3 of 6 with recorded AI or export/, 'a, b, d; c ("false" string) is malformed, not activated');
   assert.match(card, /Used AI \(recorded\) 33\.3% 2 Exported \(recorded\) 33\.3% 2 No recorded AI or export 33\.3% 2 Signal unknown \(malformed\) 16\.7% 1/);
@@ -2300,4 +2306,154 @@ test('delete dialog against the real worker: the clicked row ref succeeds and de
   assert.equal(await env.HIREFLOW_KV.get('user:two@example.test'), null);
   assert.notEqual(await env.HIREFLOW_KV.get('user:one@example.test'), null, 'the other row untouched');
   assert.deepEqual(errors, []);
+});
+
+// ---- Caveat disclosures, outcomes semantics, display buckets, responsive tables ----
+test('outcomes: missing fields, no responses, a genuine zero and real answers render distinctly; never 0% without respondents', { skip }, async (t) => {
+  const { page, errors } = await openAdmin(t, { ...U('a', { createdAt: FAKE_NOW - 86400000 }) }, {});
+  await page.waitForSelector('#outcomes-grid .mini-stat');
+  const r = (o, q) => page.evaluate(([o, q]) => {
+    renderOutcomes({ outcomes: o, quality: q === undefined ? undefined : { outcomes: q } });
+    _dl('q-out', _outcomeRows(q || {}));
+    const t = (sel) => document.querySelector(sel).textContent.replace(/\s+/g, ' ').trim();
+    return { win: t('#win-share'), grid: t('#outcomes-grid'), rows: t('#q-out') };
+  }, [o, q]);
+  const full = { interviewEvents: 0, offerEvents: 0, winsTotal: 0, winsLast30: 0 };
+  // Missing quality.outcomes entirely: unknown, not "no responses", not 0%.
+  let x = await r({}, undefined);
+  assert.match(x.win, /unknown/);
+  assert.doesNotMatch(x.win, /0%|no responses/);
+  assert.match(x.grid, /Interview reports\s*unknown/, 'a missing event count is unknown, not 0');
+  assert.match(x.rows, /Exporters since unknown date \(denominator\)\s*unknown in this response/);
+  assert.match(x.rows, /Reported an interview or offer\s*unknown in this response/);
+  // No respondents yet (exporters exist): a real 0 of N coverage, and no win share at all.
+  x = await r(full, { since: '2026-08-29', exportersSince: 75, respondentsAmongExporters: 0, responseRateProxy: 0, respondents: 0, respondentsWithWin: 0, winShareOfRespondents: null, responses: 0, interview: 0, offer: 0, no: 0 });
+  assert.match(x.win, /no responses.*Not evidence of zero wins/);
+  assert.doesNotMatch(x.win, /\d%/);
+  assert.match(x.rows, /Response coverage \(answered, of those exporters\)\s*0 of 75 \(0%\)/);
+  assert.match(x.rows, /Reported an interview or offer\s*no responses yet/);
+  assert.match(x.grid, /Interview reports\s*0\s*answers logged; none yet/);
+  // Genuine zero wins among respondents: 0% is now true and shown.
+  x = await r(full, { since: '2026-08-29', exportersSince: 10, respondentsAmongExporters: 4, responseRateProxy: 40, respondents: 4, respondentsWithWin: 0, winShareOfRespondents: 0, responses: 4, interview: 0, offer: 0, no: 4 });
+  assert.match(x.win, /^Wins among respondents\s*0%\s*of 4 who answered.*Coverage: 4 of 10 exporters since 2026-08-29 answered/);
+  assert.match(x.rows, /0 of 4 \(0%\)/);
+  // Real answers, and an impossible win count (more wins than respondents) is unknown.
+  x = await r({ ...full, interviewEvents: 3, offerEvents: 1, winsTotal: 4 }, { since: '2026-08-29', exportersSince: 10, respondentsAmongExporters: 5, responseRateProxy: 50, respondents: 6, respondentsWithWin: 3, winShareOfRespondents: 50, responses: 7, interview: 3, offer: 1, no: 3 });
+  assert.match(x.win, /50%\s*of 6 who answered/);
+  assert.match(x.rows, /Answers logged \(7\)/);
+  x = await r(full, { since: '2026-08-29', exportersSince: 2, respondentsAmongExporters: 3, respondents: 2, respondentsWithWin: 5 });
+  assert.match(x.win, /unknown.*missing or inconsistent/);
+  assert.match(x.rows, /Response coverage \(answered, of those exporters\)\s*unknown in this response/, 'coverage over 100% is not shown');
+  assert.deepEqual(errors, []);
+});
+
+test('caveats: concise summary stays visible; full definitions sit in keyboard-operable disclosures', { skip }, async (t) => {
+  const { page, errors } = await openAdmin(t, { ...U('a', { createdAt: FAKE_NOW - 86400000, aiUsed: true }), ...U('b', { createdAt: FAKE_NOW - 2 * 86400000 }) }, {});
+  await page.waitForSelector('#act-rel details.cav');
+  await page.waitForSelector('#daily-note details.cav');
+  const vis = (sel) => page.$eval(sel, e => e.innerText.replace(/\s+/g, ' ').trim());
+  // Collapsed: windows, denominators and lower-bound warnings are in the visible summary.
+  assert.match(await vis('#act-rel'), /Share of all 2 current accounts, all time\. Recorded signals only, so a lower bound of real use\./);
+  assert.match(await vis('#daily-note'), /Valid daily counters: visitors \d+, AI uses \d+, exports \d+ of 30 days; "no counter" is not a zero\./);
+  assert.match(await vis('#sentry-rules'), /^Status rules and freshness$/, 'collapsed: only the summary line');
+  // Every disclosure summary is focusable and toggles with the keyboard.
+  const sums = await page.$$eval('details.cav > summary', s => s.map(x => x.textContent.trim()));
+  assert.ok(sums.length >= 8, 'disclosures present: ' + sums.length);
+  assert.ok(sums.every(s => s.length > 0));
+  await page.focus('#daily-note details.cav > summary');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.$eval('#daily-note details.cav', d => d.open), true);
+  assert.match(await vis('#daily-note'), /New users: /, 'full text revealed');
+  await page.keyboard.press('Space');
+  assert.equal(await page.$eval('#daily-note details.cav', d => d.open), false);
+  // Focus ring is visible on a summary.
+  await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab');
+  assert.notEqual(await page.$eval('#daily-note details.cav > summary', s => getComputedStyle(s).outlineStyle), 'none');
+  // Sentry thresholds match the worker constants.
+  assert.match(await page.textContent('#sentry-rules'), /2,000 ms.*KV, Resend, Google OAuth, Workers AI, static site.*older than 15 minutes \(3 missed runs\) is shown as Status unknown/s);
+  // Removed duplicates stay removed; no paid-plan labels in the admin page.
+  assert.equal(await page.$('#cash, #goals'), null);
+  assert.doesNotMatch(await page.textContent('body'), /\b(premium|lifetime|free plan|paid plan|upgrade)\b/i);
+  assert.deepEqual(errors, []);
+});
+
+test('display buckets: stage merge note, category labels, top-10 bars with an accessible "show all", template empty state, map colors from one scale, country-only directory', { skip }, async (t) => {
+  const seed = { ...U('a', { createdAt: FAKE_NOW - 86400000, geo: { country: 'US', city: 'Springfield' } }), ...U('b', { createdAt: FAKE_NOW - 86400000, geo: { country: 'GB' } }) };
+  const { page, errors } = await openAdmin(t, seed, {});
+  await page.waitForSelector('#user-dir-body tr');
+  assert.match(await page.textContent('#user-dir-body'), /United States/);
+  assert.doesNotMatch(await page.textContent('#user-dir-body'), /Springfield/, 'no city in the directory');
+  const r = await page.evaluate(() => {
+    const t = (sel) => document.querySelector(sel).textContent.replace(/\s+/g, ' ').trim();
+    renderOnboarding({ totalUsers: 4, answered: 3, hasRole: 0, category: { other_or_default: 1, not_asked: 2, other: 1 },
+      stage: { 'Actively applying now': 1, 'Actively applying': 1 }, stageNormalized: { 'Actively applying': 2 }, stageAliasesMerged: { 'Actively applying now': 1 } });
+    const out = { stage: t('#onb-stage-bars'), cat: t('#onb-category-bars'), sub: t('#onb-sub') };
+    renderOnboarding({ totalUsers: 0, answered: 0 });
+    out.emptySub = t('#onb-sub');
+    const many = {}; for (let i = 0; i < 13; i++) many['k' + i] = 20 - i;
+    _renderHBars('onb-heard-bars', many, '#fff');
+    const box = document.getElementById('onb-heard-bars'), more = box.querySelector('details.hbars-more');
+    out.visibleRows = [...box.children].filter(e => e.matches('.row')).length;
+    out.moreSummary = more && more.querySelector('summary').textContent;
+    out.moreOpen = more && more.open;
+    renderTemplateBars({});
+    out.tplEmpty = !!document.getElementById('template-empty');
+    out.tplEmptyText = t('#template-empty');
+    renderGeoMap({ US: 9, GB: 4, DE: 1 }, 20);
+    const max = 9;
+    out.swatches = [...document.querySelectorAll('.geo-top i')].map(i => i.style.background);
+    out.expected = [9, 4, 1].map(c => { const d = document.createElement('i'); d.style.background = _geoFill(c, max); return d.style.background; });
+    const g = document.querySelector('.geo-legend div').style.background;
+    out.legendOk = [.02, 1].every(f => { const d = document.createElement('i'); d.style.background = _geoFill(f * max, max); return g.includes(d.style.background); });
+    return out;
+  });
+  assert.match(r.stage, /Actively applying\s*100%\s*2/);
+  assert.match(r.stage, /Older wording merged for display \(stored answers unchanged\): "Actively applying now" \(1\)/);
+  assert.match(r.cat, /Other \(older response, unsplit\)/, 'unsplit legacy "other" is not called a choice');
+  assert.match(r.sub, /3 of 4 current accounts saved onboarding answers \(75%, all time\)\. 0 of those 3 gave a target role/);
+  assert.match(r.emptySub, /0 of 0 current accounts saved onboarding answers \(no accounts, all time\)\. No onboarding answers yet\./);
+  assert.equal(r.visibleRows, 10);
+  assert.match(r.moreSummary, /^Show all 13 \(3 more\)$/);
+  assert.equal(r.moreOpen, false);
+  assert.equal(r.tplEmpty, true);
+  assert.match(r.tplEmptyText, /either none happened or nothing was recording/);
+  assert.deepEqual(r.swatches, r.expected, 'top-country swatches use the map scale');
+  assert.equal(r.legendOk, true, 'legend gradient spans the same scale');
+  assert.deepEqual(errors, []);
+});
+
+test('tables at 1280 and 390: no nested vertical scroll for tables that fit; header sticks under the nav; daily fits a phone; text >= 12px outside charts', { skip }, async (t) => {
+  for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+    const days = {}; for (let i = 0; i < 30; i++) Object.assign(days, U('u' + i, { createdAt: FAKE_NOW - i * 86400000 }));
+    const { page, errors } = await openAdmin(t, days, {}, { viewport });
+    await page.waitForSelector('#daily-tbody tr:nth-child(20)');
+    await page.waitForSelector('#q-cohorts tbody tr th');
+    // Reveal transitions translate cards for 0.9s; measure the settled layout.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const m = await page.evaluate(() => {
+      const nav = document.querySelector('.admin-nav').getBoundingClientRect().height;
+      const box = document.getElementById('daily-table').closest('.table-scroll');
+      const out = { navH: nav, xOverflow: box.hasAttribute('data-x-overflow'), nested: box.scrollHeight > box.clientHeight + 1, pageX: document.documentElement.scrollWidth - innerWidth };
+      // Scroll the page so the table's top is above the viewport: the header must sit just under the nav, uncovered.
+      window.scrollTo(0, scrollY + box.getBoundingClientRect().top + 300);
+      const th = document.querySelector('#daily-table thead th').getBoundingClientRect();
+      out.thTop = th.top;
+      const hit = document.elementFromPoint(th.left + 8, th.top + th.height / 2);
+      out.thVisible = !!hit && !!hit.closest('#daily-table thead');
+      out.noteOutside = !box.contains(document.getElementById('daily-note'));
+      out.small = [...document.querySelectorAll('.ab *')].filter(e => e.offsetParent && !e.closest('svg') && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 12).map(e => e.tagName + ':' + e.textContent.trim().slice(0, 20));
+      return out;
+    });
+    const tag = viewport.width + 'px';
+    assert.equal(m.pageX <= 0, true, tag + ' no page horizontal overflow');
+    assert.equal(m.xOverflow, false, tag + ' daily table fits its width');
+    assert.equal(m.nested, false, tag + ' no nested vertical scroll in the daily table');
+    assert.ok(Math.abs(m.thTop - m.navH) <= 2, tag + ' header sticks under the nav: ' + m.thTop + ' vs ' + m.navH);
+    assert.equal(m.thVisible, true, tag + ' header not covered');
+    assert.equal(m.noteOutside, true, tag + ' caveat is outside the scroll region');
+    assert.deepEqual(m.small, [], tag + ' no text under 12px outside charts');
+    // The region is still reachable and scrollable by keyboard when needed.
+    assert.equal(await page.getAttribute('#daily-table >> xpath=..', 'tabindex'), '0');
+    assert.deepEqual(errors, []);
+  }
 });

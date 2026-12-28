@@ -16,13 +16,7 @@
 </script>
 <script src="js/templates.js"></script>
 <style>
-  html, body { margin:0; padding:0; background:#fff; color:#111; font-family:-apple-system,BlinkMacSystemFont,Inter,"Segoe UI",Roboto,sans-serif; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
-  * { box-sizing:border-box; }
-  @page { size:letter; margin:0; }
-  .t-entry { break-inside:avoid; page-break-inside:avoid; }
-  h2, h3, h4 { break-after:avoid; page-break-after:avoid; }
-  .sidebar, .main { break-inside:avoid; page-break-inside:avoid; }
-  #resume-root > div[class^="t-"] { height:auto !important; min-height:0 !important; }
+  html, body { margin:0; padding:0; background:#fff; }
 </style>
 <link rel="canonical" href="https://appliohq.com/resume-pdf">
 </head>
@@ -39,11 +33,19 @@
     }
     var resume = payload.resume;
     var paper = resume.customize && resume.customize.paperSize === 'A4' ? 'A4' : 'Letter';
-    var width = paper === 'A4' ? 794 : 816;
-    var page = document.createElement('style');
-    page.textContent = '@page{size:' + (paper === 'A4' ? 'A4' : 'letter') + ';margin:0}body{width:' + width + 'px}';
-    document.head.appendChild(page);
-    root.innerHTML = renderTemplate(resume.template || 'modern', resume, false, resume.customize && resume.customize.accent);
+    var dims = HFPaginate.dims(paper);
+    // Same document the editor/export preview and browser print use (shared print
+    // CSS, @page size, tabular figures, skill pills), then the same fit + page
+    // breaks, so the server PDF paginates like the preview.
+    var html = renderTemplate(resume.template || 'modern', resume, false, resume.customize && resume.customize.accent,
+      resume.customize && resume.customize.margins);
+    var full = new DOMParser().parseFromString(resumeDocHTML(html, dims.w), 'text/html');
+    Array.prototype.forEach.call(full.head.querySelectorAll('style'), function (st) { document.head.appendChild(st); });
+    var heading = document.body.querySelector('h1');
+    document.body.replaceChildren();
+    if (heading) document.body.appendChild(heading);
+    Array.prototype.slice.call(full.body.childNodes).forEach(function (n) { document.body.appendChild(document.adoptNode(n)); });
+    prepareResumeDocForPrint(document, resume, dims.h, document.body);
     document.title = ((resume.personal && resume.personal.fullName) || 'Resume') + ' Resume';
     document.body.dataset.renderReady = '1';
   })();

@@ -1785,6 +1785,19 @@ if (typeof window !== 'undefined') window.fitDocToOnePage = fitDocToOnePage;
     return Math.max(28, Math.min(96, Math.round(pt || 40)));
   }
 
+  // Page margin for a doc that may have "Fit to one page" on. A successful fit
+  // crams to the full sheet (margin 0, or reserving one would force a second
+  // page). If the content still overflows after fitting, continuation pages get
+  // the normal margin instead of printing flush against the top edge.
+  function marginFor(measured, pageH, fitOn, flow, col) {
+    if (fitOn) {
+      var bottom = 0;
+      for (var i = 0; i < measured.length; i++) bottom = Math.max(bottom, measured[i].top + measured[i].h);
+      if (bottom <= pageH + TAIL) return 0;
+    }
+    return pageMargin(flow, col);
+  }
+
   // Convenience: reset any prior pagination artifacts a surface left behind.
   function reset(doc) {
     doc.querySelectorAll('.hf-sheet, .hf-pagebreak').forEach(function (e) { e.remove(); });
@@ -1795,7 +1808,34 @@ if (typeof window !== 'undefined') window.fitDocToOnePage = fitDocToOnePage;
 
   window.HFPaginate = {
     DIMS: DIMS, GAP: GAP, PAD: PAD, MAX_SHEETS: MAX_SHEETS, TAIL: TAIL,
-    dims: dims, isHeading: isHeading, flowRoot: flowRoot, pageMargin: pageMargin,
+    dims: dims, isHeading: isHeading, flowRoot: flowRoot, pageMargin: pageMargin, marginFor: marginFor,
     breakUnits: breakUnits, contentEls: contentEls, measure: measure, decide: decide, reset: reset,
   };
 })();
+
+// Shared print preparation for every surface that produces a file: the browser
+// print fallback (export.html) and the server PDF page (resume-pdf.html). Applies
+// "Fit to one page", then forces the same page breaks the preview shows and pads
+// continuation pages by the page margin; with @page margin:0 they would otherwise
+// print flush against the top edge. `container` is the element holding the
+// template (its first child's padding is the margin fallback). Returns the decision.
+function prepareResumeDocForPrint(doc, resume, pageH, container) {
+  var fit = !!(resume && resume.customize && resume.customize.fitOnePage);
+  if (fit && typeof fitDocToOnePage === 'function') { try { fitDocToOnePage(doc, pageH); } catch (_) {} }
+  var P = window.HFPaginate;
+  var flow = P.flowRoot(doc.body);
+  var units = P.breakUnits(flow, pageH);
+  // Measure from the physical page top (doc.body) so the header band is counted.
+  var measured = P.measure(units, doc.body);
+  var margin = P.marginFor(measured, pageH, fit, flow, container || doc.body);
+  var dec = P.decide(measured, pageH, margin);
+  dec.breaks.forEach(function (b) {
+    b.el.style.breakBefore = 'page';
+    b.el.style.pageBreakBefore = 'always';
+    var pt = parseFloat(doc.defaultView.getComputedStyle(b.el).paddingTop) || 0;
+    b.el.style.paddingTop = (pt + margin) + 'px';
+    b.el.dataset.hfBreakPad = '1';
+  });
+  dec.margin = margin;
+  return dec;
+}

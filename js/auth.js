@@ -133,7 +133,7 @@ document.getElementById('form-signup').addEventListener('submit', async (e) => {
     const data = await apiPost('/auth/signup', {
       email: f.get('email'),
       password: f.get('password'),
-      category: f.get('category'),
+      category: f.get('category') || undefined,   // only if a form ever asks again
       referralCode: refCode,
       firstTouch: signupFt || undefined,
       consent: (function () {

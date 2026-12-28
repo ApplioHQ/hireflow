@@ -92,7 +92,7 @@
       </div>
       <div class="form-field" data-paged-only>
         <label for="margins">Margins</label>
-        <select id="margins" onchange="render()">
+        <select id="margins" onchange="setMargins()">
           <option>Normal</option><option>Narrow</option><option>Wide</option>
         </select>
       </div>
@@ -131,13 +131,17 @@
 <script>
 const TOKEN = localStorage.getItem('hf_token');
 if (!TOKEN) { try { localStorage.setItem('hf_after_signup','export'); } catch(_){} location.href = 'login?mode=signup'; }
-function _trackExport(name) {
+// Aggregate counters only. `variant` says which path produced the file (a server
+// PDF vs the print dialog, where we cannot know whether the user saved).
+function _trackExport(name, variant) {
   if (!TOKEN) return;
-  fetch(window.HIREFLOW_CONFIG.API_URL + '/track', {
+  const send = (n, v) => fetch(window.HIREFLOW_CONFIG.API_URL + '/track', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN },
-    body: JSON.stringify({ name }),
+    body: JSON.stringify(v ? { name: n, meta: { variant: v } } : { name: n }),
   }).catch(() => {});
+  send(name, variant);
+  send('export_template', resume.template || 'modern');
 }
 const resume = (function () {
   try {
@@ -234,7 +238,7 @@ function _expPaginate(doc) {
   const flow = HFPaginate.flowRoot(col), units = HFPaginate.breakUnits(flow, pageH), step = pageH + EXP_GAP;
   // Shared decision (same code the editor preview uses) → identical breaks = true WYSIWYG.
   const measured = HFPaginate.measure(units, col);
-  const MARGIN = resume.customize?.fitOnePage ? 0 : HFPaginate.pageMargin(flow, col);
+  const MARGIN = HFPaginate.marginFor(measured, pageH, !!resume.customize?.fitOnePage, flow, col);
   const dec = HFPaginate.decide(measured, pageH, MARGIN);
   // Push each break unit to its sheet, a MARGIN below the top edge (Google-Docs-style
   // page margin, matching the editor preview and the printed PDF).
@@ -285,33 +289,9 @@ function _renderClean() {
   const doc = writeResumeFrame(_exportFrame, html, _expPageW());
   try { doc.title = _resumeFilename(''); } catch (_) {}
   _exportFrame.style.transform = 'none';
-  // "Fit to one page": compress font/spacing/margins to one sheet before we
-  // compute breaks, so the exported PDF matches the editor's fit-to-one-page preview.
-  if (resume.customize?.fitOnePage && typeof fitDocToOnePage === 'function') {
-    try { fitDocToOnePage(doc, _expPageH()); } catch (_) {}
-  }
-  // WYSIWYG: force the PDF to break at the SAME units the preview shows, rather
-  // than relying on the browser's native heuristics (which can disagree by a block
-  // near a boundary). Resume fonts are system fonts, so this fresh doc measures
-  // accurately and synchronously, matching what _expPaginate computed.
-  try {
-    const pageH = _expPageH();
-    const flow = HFPaginate.flowRoot(doc.body);
-    const units = HFPaginate.breakUnits(flow, pageH);
-    const MARGIN = resume.customize?.fitOnePage ? 0 : HFPaginate.pageMargin(flow, doc.body);
-    // Measure from the PHYSICAL page top (doc.body) so the header band is counted,
-    // matching the on-screen preview exactly and keeping page 1 from overflowing.
-    const dec = HFPaginate.decide(HFPaginate.measure(units, doc.body), pageH, MARGIN);
-    dec.breaks.forEach(b => {
-      b.el.style.breakBefore = 'page';
-      b.el.style.pageBreakBefore = 'always';
-      // Google-Docs-style top margin on continuation pages: with @page margin:0 the
-      // break element would otherwise print flush against the top edge.
-      const pt = parseFloat(doc.defaultView.getComputedStyle(b.el).paddingTop) || 0;
-      b.el.style.paddingTop = (pt + MARGIN) + 'px';
-      b.el.dataset.hfBreakPad = '1';
-    });
-  } catch (_) {}
+  // "Fit to one page" + the preview's page breaks, shared with the server PDF page
+  // (resume-pdf.html) so a browser-printed and a server-rendered PDF paginate alike.
+  try { prepareResumeDocForPrint(doc, resume, _expPageH(), doc.body); } catch (_) {}
   return doc;
 }
 function render() {
@@ -463,12 +443,12 @@ async function tryExport(fmt) {
         if (typeof toast === 'function') toast('Saving via your browser. Choose "Save as PDF" as the destination.', { type: 'info', duration: 5000 });
         printFrame();
       }
-      _trackExport('download_pdf');
+      _trackExport('download_pdf', rendered ? 'server' : 'print_fallback');
     } catch (e) {
       if (e && e.code === 'resume_too_large') {
         if (typeof toast === 'function') toast('Resume is large. Choose "Save as PDF" in the print dialog to save it.', { type: 'info', duration: 5000 });
         printFrame();
-        _trackExport('export_print');
+        _trackExport('export_print', 'too_large');
       } else {
         if (typeof toast === 'function') toast(e.message || 'PDF export failed. Please try again.', { type: 'error' });
         return;
@@ -819,6 +799,15 @@ function updatePageSize() {
   render();
 }
 
+// Saved on the resume (like page size and fit) so the server PDF, which renders
+// from the resume alone, uses the same margins as this preview and browser print.
+function setMargins() {
+  if (!resume.customize) resume.customize = {};
+  resume.customize.margins = document.getElementById('margins').value || 'Normal';
+  try { localStorage.setItem('hf_resume', JSON.stringify(resume)); } catch (_) {}
+  render();
+}
+
 function toggleFitOnePage() {
   if (!resume.customize) resume.customize = {};
   resume.customize.fitOnePage = !!document.getElementById('fit-one-page').checked;
@@ -949,6 +938,8 @@ function updatePills() {
   if (fitBox) fitBox.checked = !!(resume.customize && resume.customize.fitOnePage);
   const psSel = document.getElementById('page-size');
   if (psSel) psSel.value = (resume.customize && resume.customize.paperSize === 'A4') ? 'a4' : 'letter';
+  const mSel = document.getElementById('margins');
+  if (mSel && resume.customize && ['Normal', 'Narrow', 'Wide'].includes(resume.customize.margins)) mSel.value = resume.customize.margins;
   render();
   await loadCurrentUser();
   // The guard at the top of this file only catches a MISSING token. An expired or

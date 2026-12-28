@@ -1,0 +1,15 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>print fixture</title><meta name="robots" content="noindex"><script src="../js/templates.js"></script></head>
+<body>
+<script>
+// Mirrors export.html _renderClean (the browser-print PDF path) so tests can
+// compare it with resume-pdf.html (the server PDF path). Synthetic data only:
+// the test injects window.__APPLIO_RENDER_SOURCE__ before load.
+var resume = window.__APPLIO_RENDER_SOURCE__.resume;
+var d = HFPaginate.dims(resume.customize && resume.customize.paperSize === 'A4' ? 'A4' : 'Letter');
+var html = renderTemplate(resume.template, resume, false, resume.customize && resume.customize.accent, resume.customize && resume.customize.margins);
+document.open(); document.write(resumeDocHTML(html, d.w)); document.close();
+prepareResumeDocForPrint(document, resume, d.h, document.body);
+document.body.dataset.renderReady = '1';
+</script>
+</body></html>

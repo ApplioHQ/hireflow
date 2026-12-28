@@ -187,7 +187,7 @@ export default {
       if (path === "/feedback/list" && req.method === "GET") return json(await listFeedback(req, env), 200, cors);
       if (path === "/admin/analytics")         return json(await adminAnalytics(req, env), 200, cors);
       if (path === "/admin/users")             return json(await adminListUsers(req, env), 200, cors);
-      if (path === "/admin/users/delete")      return json(await adminDeleteUser(req, env), 200, cors);
+      if (path === "/admin/users/delete" && req.method === "POST") return json(await adminDeleteUser(req, env), 200, cors);
       if (path === "/admin/ai-disable")        return json(await adminSetAIDisabled(req, env), 200, cors);
       if (path === "/admin/maintenance")       return json(await adminSetMaintenance(req, env), 200, cors);
       if (path === "/admin/admin-access")      return json(await adminSetAdminAccess(req, env), 200, cors);
@@ -210,7 +210,7 @@ export default {
       if (path.startsWith("/ai/"))             return json(await ai(req, env, path.slice(4)), 200, cors);
       return json({ error: "Not found" }, 404, cors);
     } catch (e) {
-      return json({ error: e.message || "Error" }, e.status || 500, cors);
+      return json({ error: e.message || "Error", ...(e.details || {}) }, e.status || 500, cors);
     }
   },
 
@@ -667,11 +667,14 @@ async function signup(req, env) {
   if (password.length < 8) throw err(400, "Password must be at least 8 characters");
   const cleanEmail = await _validateSignupEmail(email);   // blocks junk/disposable/unreachable
   const ALLOWED_CATEGORIES = ["student","internship","no-experience","software-engineer","finance","project-manager","nurse","teacher","career-changer","other"];
-  const safeCategory = (category && ALLOWED_CATEGORIES.includes(category)) ? category : "other";
+  // Store only an explicit, valid answer. The signup form no longer asks, so a
+  // missing value is "not asked", not "other" (older records defaulted to "other").
+  const safeCategory = (category && ALLOWED_CATEGORIES.includes(category)) ? category : null;
   if (await getUser(env, cleanEmail)) throw err(409, "Account already exists");
   await _assertIpMayCreateAccount(req, env);   // one account per IP (unless disabled)
   const { salt, hash } = await hashPassword(password);
-  const user = { email: cleanEmail, salt, hash, category: safeCategory, createdAt: Date.now(), plan: "free", downloadsUsed: 0 };
+  const user = { email: cleanEmail, salt, hash, createdAt: Date.now(), plan: "free", downloadsUsed: 0 };
+  if (safeCategory) user.category = safeCategory;
   if (req.cf) user.geo = { country: req.cf.country||null, city: req.cf.city||null, region: req.cf.region||null, timezone: req.cf.timezone||null, continent: req.cf.continent||null };
   if (rawFt && typeof rawFt === "object") {
     user.firstTouch = {
@@ -1039,46 +1042,108 @@ async function requireAdmin(req, env, requireSuper = false) {
 // values in PARALLEL batches, one sequential get() per user does not scale (a few
 // hundred users would exceed the Worker's wall-time budget and the admin request
 // would hang). Batching keeps it fast and bounded. One corrupt record is skipped.
-async function _readAllUserRecords(env) {
+// Bulk read: up to 100 keys per get() call. Each call is one operation against
+// the 1,000 operations-per-invocation limit and is not throttled by the
+// simultaneous-connection limit that single get()s queue behind. Returns raw
+// strings (or null) in the order of `names`.
+const KV_BULK_MAX = 100;          // documented max keys per bulk get
+const KV_PARALLEL = 6;            // bulk-scan KV calls in flight at once per request, across splits and fallback
+// After the first terminal failure, calls still queued are rejected with that
+// error instead of being sent: the request is failing anyway, so they would only
+// spend operations. `recoverable(e)` marks errors the caller handles (a bulk
+// 413 is split and retried) so they never poison the request. Calls already in
+// flight finish on their own.
+const _kv413 = (e) => /413/.test(String(e && e.message));
+function _limiter(n) {
+  let active = 0, failed = null;
+  const queue = [];
+  const next = () => { if (active < n && queue.length) { active++; queue.shift()(); } };
+  return (fn, recoverable) => new Promise((resolve, reject) => {
+    queue.push(() => {
+      if (failed) { active--; reject(failed); next(); return; }
+      Promise.resolve().then(fn).then(resolve, (e) => { if (!(recoverable && recoverable(e))) failed = failed || e; reject(e); }).finally(() => { active--; next(); });
+    });
+    next();
+  });
+}
+// The limiter wraps only leaf KV calls, never a caller waiting on other calls,
+// so it cannot deadlock.
+async function _kvGetChunk(env, chunk, limit) {
+  let m;
+  try { m = await limit(() => env.HIREFLOW_KV.get(chunk), (e) => chunk.length > 1 && _kv413(e)); }
+  catch (e) {
+    // A bulk response over the documented 25 MB limit fails with 413: split and
+    // retry the halves. Any other error is a real failure and propagates.
+    if (chunk.length > 1 && _kv413(e)) {
+      const h = Math.ceil(chunk.length / 2);
+      const [x, y] = await Promise.all([_kvGetChunk(env, chunk.slice(0, h), limit), _kvGetChunk(env, chunk.slice(h), limit)]);
+      return new Map([...x, ...y]);
+    }
+    throw e;
+  }
+  if (m instanceof Map) return m;
+  // Runtime without bulk reads (array coerced to one missing key): single gets,
+  // same result, one operation per key.
+  const vals = await Promise.all(chunk.map(n => limit(() => env.HIREFLOW_KV.get(n))));
+  return new Map(chunk.map((n, i) => [n, vals[i]]));
+}
+// `limit` is created per request and shared by that request's scans; never
+// module-level, so separate requests (same isolate, same binding) don't queue
+// behind each other.
+async function _kvGetMany(env, names, limit = _limiter(KV_PARALLEL)) {
+  const chunks = [];
+  for (let i = 0; i < names.length; i += KV_BULK_MAX) chunks.push(names.slice(i, i + KV_BULK_MAX));
+  const maps = await Promise.all(chunks.map(c => _kvGetChunk(env, c, limit)));
+  const out = [];
+  maps.forEach((m, i) => { for (const n of chunks[i]) { const v = m.get(n); out.push(v == null ? null : v); } });
+  return out;
+}
+async function _listKeys(env, prefix) {
   const keys = [];
   let cursor;
   do {
-    const page = await env.HIREFLOW_KV.list({ prefix: "user:", cursor });
+    const page = await env.HIREFLOW_KV.list({ prefix, cursor });
     for (const k of page.keys) keys.push(k.name);
     cursor = page.list_complete ? undefined : page.cursor;
   } while (cursor);
+  return keys;
+}
 
+// Record object -> the exact KV key it was read from. A WeakMap, so a record's own
+// fields (whatever they are named) are never overwritten and nothing is serialized.
+const _recordKey = new WeakMap();
+async function _readAllUserRecords(env, limit) {
+  const keys = await _listKeys(env, "user:");
   const users = [];
-  const BATCH = 60;
-  for (let i = 0; i < keys.length; i += BATCH) {
-    const raws = await Promise.all(keys.slice(i, i + BATCH).map(name => env.HIREFLOW_KV.get(name)));
-    for (const raw of raws) {
-      if (!raw) continue;
-      let u; try { u = JSON.parse(raw); } catch { continue; }
-      users.push(u);
-    }
-  }
+  let unreadable = 0;   // listed but gone (deleted mid-read) or not JSON: counted, not silently dropped
+  const raws = await _kvGetMany(env, keys, limit);   // same order as keys
+  raws.forEach((raw, i) => {
+    if (!raw) { unreadable++; return; }
+    let u; try { u = JSON.parse(raw); } catch { unreadable++; return; }
+    // A user record is a JSON object (written at signup); arrays, scalars and null are not.
+    if (!u || typeof u !== "object" || Array.isArray(u)) { unreadable++; return; }
+    _recordKey.set(u, keys[i]);   // exact storage key, kept beside the record (never on it)
+    users.push(u);
+  });
+  users.unreadable = unreadable;
   return users;
 }
 
-async function _readAllProfileRecords(env) {
-  const keys = [];
-  let cursor;
-  do {
-    const page = await env.HIREFLOW_KV.list({ prefix: "profile:", cursor });
-    for (const k of page.keys) keys.push(k.name);
-    cursor = page.list_complete ? undefined : page.cursor;
-  } while (cursor);
-
+async function _readAllProfileRecords(env, limit) {
+  const keys = await _listKeys(env, "profile:");
   const profiles = [];
-  const BATCH = 60;
+  const BATCH = KV_BULK_MAX * 10;
   for (let i = 0; i < keys.length; i += BATCH) {
-    const raws = await Promise.all(keys.slice(i, i + BATCH).map(name => env.HIREFLOW_KV.get(name)));
-    for (const raw of raws) {
-      if (!raw) continue;
-      let profile; try { profile = JSON.parse(raw); } catch { continue; }
-      if (profile && typeof profile === "object" && !Array.isArray(profile)) profiles.push(profile);
-    }
+    const batch = keys.slice(i, i + BATCH);
+    const raws = await _kvGetMany(env, batch, limit);
+    raws.forEach((raw, j) => {
+      if (!raw) return;
+      let profile; try { profile = JSON.parse(raw); } catch { return; }
+      if (profile && typeof profile === "object" && !Array.isArray(profile)) {
+        profile._email = batch[j].slice("profile:".length);   // for joins in admin aggregation only
+        profiles.push(profile);
+      }
+    });
   }
   return profiles;
 }
@@ -1086,24 +1151,32 @@ async function _readAllProfileRecords(env) {
 async function adminListUsers(req, env) {
   await requireAdmin(req, env);
   const records = await _readAllUserRecords(env);
+  // Only what the directory shows or filters on. Referral codes, provider data,
+  // plan/student fields and full geo objects stay server-side.
   const users = records.map(u => ({
     email: u.email,
-    plan: u.plan || "free",
     createdAt: u.createdAt || null,
     lastSeen: u.lastSeen || null,
     category: u.category || null,
-    oauth: u.oauth || null,
+    oauth: u.oauth ? "google" : null,
     name: u.name || null,
-    geo: u.geo || null,
+    geo: u.geo ? { country: u.geo.country || null, city: u.geo.city || null } : null,
     downloadsUsed: u.downloadsUsed || 0,
-    coverLettersUsed: u.coverLettersUsed || 0,
-    referralCode: u.referralCode || null,
-    referralCount: u.referralCount || 0,
-    studentUntil: u.studentUntil || null,
     attribution: u.attribution || null,
+    // Additive: true only when the key the delete endpoint builds from this email
+    // (trim + lowercase) is exactly this record's storage key.
+    deletable: _deleteKeyFor(u.email) === _recordKey.get(u),
+    deleteRef: null,   // filled below for deletable rows
   }));
+  // Additive: binds a delete request to this row's key (a digest, never the raw key).
+  // Batched so tens of thousands of digests are not pending at once (peak memory).
+  for (let s = 0; s < users.length; s += 500) {
+    await Promise.all(users.slice(s, s + 500).map(async (u, j) => {
+      if (u.deletable) u.deleteRef = await _deleteRef(_recordKey.get(records[s + j]));
+    }));
+  }
   users.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  return { users, total: users.length };
+  return { users, total: users.length, unreadable: records.unreadable || 0 };
 }
 
 // Aggregate user stats for the admin dashboard. Available to admin + super.
@@ -1147,6 +1220,327 @@ async function trackPageview(req, env) {
   return { ok: true };
 }
 
+// ============ Admin analytics: definitions, coverage, cohorts ============
+// Dates each field or event was first recorded, from git history (the commit
+// that added the writer). Records created earlier cannot carry the field, so
+// coverage uses the eligible cohort, not all users. Production deploys may land
+// later than the commit, so early-cohort coverage is a lower bound.
+const ANALYTICS_SINCE = {
+  selfReportedSource: "2026-07-10",   // user.attribution ("where did you hear about us")
+  activityDays: "2026-07-12",         // user.days / activeDayCount / aiUseCount
+  onboardingAnswers: "2026-08-25",    // onboarding:<email>
+  outcomes: "2026-08-29",             // user.interviewWins (interview / offer / no)
+  featureEvents: "2026-09-03",        // /track and per-user features{}
+  exportVariants: "2026-12-28",       // download_pdf:server|print_fallback, export_template:<id> (local, not yet deployed)
+  firstTouch: "2026-09-15",           // user.firstTouch channel capture
+  firstUseTimestamps: "2026-12-28",   // firstAiAt / firstExportAt code written (NOT a deploy date); earlier values are invalid
+  dayBucketsInNY: "2026-10-12",       // activity days switched from UTC to ANALYTICS_TZ
+  profileOptIn: "2026-11-02",         // profile.companyAggregateOptIn / testimonialFollowupEmail
+  onboardingCompleteEvent: "2026-12-01", // client started sending onboarding_complete
+  signupCategoryHidden: "2026-12-06", // signup form stopped asking; category is now unset unless chosen
+};
+// Verified production deploy dates (ANALYTICS_TZ day) for the keys above. Empty
+// until someone checks the deploy history; until then every date above is only
+// the earliest day the writer could have run, and the cohort just after it may
+// include users the deployed worker did not yet record. With a verified date the
+// cohort starts the day after it (the deploy time within that day is unknown).
+// Basis: the code dates above are the author's local commit day (git shows US
+// Central, -0500/-0600), while verified dates are ANALYTICS_TZ days. Central is
+// behind New York, so a later deploy cannot fall on an earlier NY day, but a code
+// date taken from a UTC timestamp could read one day late. So a verified date may
+// be as early as one day before the code date. A malformed or impossible date, or
+// one earlier than that, or a day after today, is reported as invalid and ignored.
+// A same-day deploy is valid.
+const ANALYTICS_DEPLOY_VERIFIED = {};
+function _deployStatus(key, now) {
+  const v = ANALYTICS_DEPLOY_VERIFIED[key];
+  if (v == null) return { verified: null, invalid: null };
+  // Round-trip check: rejects impossible civil dates (2026-02-30) that Date.parse may normalize.
+  const real = typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && (() => {
+    const t = Date.parse(v + "T12:00:00Z"); return !isNaN(t) && new Date(t).toISOString().slice(0, 10) === v; })();
+  // A day after today (ANALYTICS_TZ) cannot have been verified as deployed yet.
+  const ok = real && v >= _dayOffset(ANALYTICS_SINCE[key], -1) && v <= tzDay(now);
+  return ok ? { verified: v, invalid: null } : { verified: null, invalid: String(v) };
+}
+function _cohortStart(key, now) {
+  const v = _deployStatus(key, now).verified;
+  return v ? _dayOffset(v, 1) : ANALYTICS_SINCE[key];
+}
+// Onboarding stage labels changed over time. Map retired wording to the current
+// option for reporting only; stored answers are never rewritten.
+const STAGE_ALIASES = { "Actively applying now": "Actively applying" };
+const STAGE_RETIRED = new Set(["Starting to look", "Preparing for future opportunities"]);
+// Variant counters (name:variant) are aggregate-only: they never carry a user.
+const AGGREGATE_ONLY_EVENT_PREFIXES = ["template_select:", "section_visit:", "download_pdf:", "export_print:", "export_template:"];
+
+function _dayOffset(day, n) {
+  const t = Date.parse(day + "T12:00:00Z") + n * 86400000;
+  return new Date(t).toISOString().slice(0, 10);
+}
+// Calendar-day windows in ANALYTICS_TZ, today included. One definition for every
+// "last N days" figure so the cards, tables and charts agree.
+function _dayWindow(now, n, skip = 0) {
+  const today = tzDay(now), set = new Set();
+  for (let i = skip; i < skip + n; i++) set.add(_dayOffset(today, -i));
+  return set;
+}
+function _rate(n, d) { return d ? Math.round((n / d) * 1000) / 10 : null; }   // null = no denominator
+function _weekStart(day) {
+  const dow = new Date(day + "T12:00:00Z").getUTCDay();   // 0 Sun..6 Sat
+  return _dayOffset(day, -((dow + 6) % 7));               // Monday
+}
+const EXPORT_EVENTS = new Set(["download_pdf", "export_gdoc", "export_print"]);
+function _hasExported(u) {
+  const f = u.features || {};
+  return (Number(u.downloadsUsed) || 0) > 0 || Number(f.download_pdf) > 0 || Number(f.export_gdoc) > 0 || Number(f.export_print) > 0;
+}
+// createdAt contract: epoch milliseconds from Date.now() at signup, written by this
+// worker (signup and OAuth paths). Classification (only "ok" enters any cohort or day):
+// - "missing": absent or null (JSON in KV turns Infinity/NaN into null);
+// - "malformed": not a finite number, or below 1e11 (seconds-scale or not a timestamp);
+// - "future": later than the report's now (the writer cannot produce it; clock skew
+//   between isolates is not given the benefit of the doubt, even by 1 ms);
+// - "out_of_range": a millisecond value before 2020-01-01. Not proven invalid: the repo
+//   history (from 2026-06) does not prove there were no earlier deployments or imported
+//   records. Kept out of cohorts as unverified and counted separately.
+const CREATED_MIN_MS = Date.UTC(2020, 0, 1);
+function _createdClass(u, now = Date.now()) {
+  const t = u ? u.createdAt : undefined;
+  if (t == null) return "missing";
+  if (typeof t !== "number" || !Number.isFinite(t) || t < 1e11) return "malformed";
+  if (t > now) return "future";
+  if (t < CREATED_MIN_MS) return "out_of_range";
+  return "ok";
+}
+// Per-user activation signals as the writers store them: "yes" | "no" (absent, false,
+// or a zero counter) | "bad" (present but not the stored shape). exp is "yes" when any
+// export counter is a valid positive; anyBad still reports a malformed component
+// (AI flag or any export counter) beside it.
+function _activationSignals(u) {
+  const a = u.aiUsed, ai = a === true ? "yes" : (a == null || a === false) ? "no" : "bad";
+  const cnt = (v) => v == null ? "no" : (Number.isSafeInteger(v) && v >= 0) ? (v > 0 ? "yes" : "no") : "bad";
+  const f = u.features, fobj = f == null ? {} : (typeof f === "object" && !Array.isArray(f)) ? f : null;
+  const parts = [cnt(u.downloadsUsed)].concat(fobj ? [cnt(fobj.download_pdf), cnt(fobj.export_gdoc), cnt(fobj.export_print)] : ["bad"]);
+  const exp = parts.includes("yes") ? "yes" : parts.includes("bad") ? "bad" : "no";
+  return { ai, exp, anyBad: ai === "bad" || parts.includes("bad") };
+}
+function _createdMs(u, now = Date.now()) { return _createdClass(u, now) === "ok" ? u.createdAt : 0; }
+// Signup category as a fact about collection, not a guess: after the signup form
+// stopped asking (it sends a hidden "other"), "other" means "not asked".
+function _categoryBucket(u) {
+  const c = u.category || null;
+  const created = _createdMs(u);
+  if (!c) return "not_provided";
+  if (c === "other") {
+    if (created && tzDay(created) >= ANALYTICS_SINCE.signupCategoryHidden) return "not_asked";
+    return "other_or_default";   // chosen "Other", or defaulted by the server: indistinguishable
+  }
+  return c;
+}
+
+// Pure aggregation over already-read records (tested directly through the
+// /admin/analytics endpoint with synthetic KV data).
+function _analyticsQuality({ records, profiles, onboardingRecs, consentDocs, now }) {
+  const today = tzDay(now);
+  const D7 = _dayWindow(now, 7), D30 = _dayWindow(now, 30);
+  const cday = (u) => { const t = _createdMs(u, now); return t ? tzDay(t) : null; };
+  const since = (u, key) => { const d = cday(u); return !!d && d >= _cohortStart(key, now); };
+  const coverage = [];
+  // writeLoss: the field is written onto the user record after signup by a
+  // read-modify-write, and a concurrent whole-record rewrite (for example an AI
+  // request) can drop it, so even a verified cohort's coverage is a lower bound.
+  const cov = (metric, key, eligibleList, hasFn, note, writeLoss) => {
+    const withData = eligibleList.filter(hasFn).length;
+    const ds = _deployStatus(key, now), deployVerified = ds.verified, cohortStart = _cohortStart(key, now);
+    // Without a verified deploy the cohort starts at the code date and may include
+    // users the deployed worker could not record, so coverage is a lower bound.
+    coverage.push({ metric, key, since: cohortStart, codeDate: ANALYTICS_SINCE[key], deployVerified, cohortStart,
+      deployDateInvalid: ds.invalid, eligible: eligibleList.length, withData, rate: _rate(withData, eligibleList.length),
+      rolloutLowerBound: !deployVerified, writeLossPossible: !!writeLoss, lowerBound: !deployVerified || !!writeLoss, note });
+  };
+  const noCreated = records.filter(u => !_createdMs(u, now)).length;
+
+  const obByEmail = new Map(onboardingRecs.map(r => [String(r.email || "").toLowerCase(), r]));
+  const eligFT = records.filter(u => since(u, "firstTouch"));
+  cov("First-touch channel", "firstTouch", eligFT, u => !!(u.firstTouch && u.firstTouch.ch), "Captured at signup from the landing page; blocked storage or direct app entry leaves it empty. A later fallback save can be lost to a concurrent account write.", true);
+  const eligSR = records.filter(u => since(u, "selfReportedSource"));
+  cov("Self-reported source", "selfReportedSource", eligSR, u => !!u.attribution, "Optional question; unanswered is unknown, not zero. The answer is saved after signup and can be lost to a concurrent account write.", true);
+  const eligOB = records.filter(u => since(u, "onboardingAnswers"));
+  cov("Onboarding answers saved", "onboardingAnswers", eligOB, u => obByEmail.has(String(u.email || "").toLowerCase()), "Saved when the first-run flow is finished.");
+  const eligOC = records.filter(u => since(u, "onboardingCompleteEvent"));
+  cov("Onboarding Done event", "onboardingCompleteEvent", eligOC, u => Number((u.features || {}).onboarding_complete) > 0, "Sent by the same finish step as the answers; a gap versus answers in this cohort points at event loss (the per-user write can race other account writes).", true);
+  // Same cohort, same step: answers vs event (apples to apples).
+  const ocAnswered = eligOC.filter(u => obByEmail.has(String(u.email || "").toLowerCase())).length;
+  const ocEvent = eligOC.filter(u => Number((u.features || {}).onboarding_complete) > 0).length;
+  const eligFE = records.filter(u => since(u, "featureEvents"));
+  cov("Any tracked feature event", "featureEvents", eligFE, u => u.features && Object.keys(u.features).length > 0, "Per-user counts are a lower bound: the per-user write can race other account writes.", true);
+
+  // ---- Acquisition: both sources side by side, with unknowns ----
+  const acq = { since: _cohortStart("firstTouch", now), eligible: eligFT.length, both: 0, firstTouchOnly: 0, selfReportOnly: 0, neither: 0,
+    last30: { eligible: 0, both: 0, firstTouchOnly: 0, selfReportOnly: 0, neither: 0 } };
+  for (const u of eligFT) {
+    const ft = !!(u.firstTouch && u.firstTouch.ch), sr = !!u.attribution;
+    const k = ft && sr ? "both" : ft ? "firstTouchOnly" : sr ? "selfReportOnly" : "neither";
+    acq[k]++;
+    if (D30.has(cday(u))) { acq.last30.eligible++; acq.last30[k]++; }
+  }
+  // Top first-touch channel vs self-report pairs (who said what, where both exist).
+  const pairs = {};
+  for (const u of eligFT) if (u.firstTouch && u.firstTouch.ch && u.attribution) {
+    const key = u.firstTouch.ch + " -> " + u.attribution; pairs[key] = (pairs[key] || 0) + 1;
+  }
+  acq.pairs = pairs;
+
+  // ---- Taxonomy (normalized for reporting; raw values kept) ----
+  const categories = {};
+  for (const u of records) { const b = _categoryBucket(u); categories[b] = (categories[b] || 0) + 1; }
+  const stagesRaw = {}, stages = {};
+  for (const r of onboardingRecs) {
+    if (!r.stage) continue;
+    stagesRaw[r.stage] = (stagesRaw[r.stage] || 0) + 1;
+    const label = STAGE_ALIASES[r.stage] || r.stage;
+    const key = STAGE_RETIRED.has(label) ? label + " (retired option)" : label;
+    stages[key] = (stages[key] || 0) + 1;
+  }
+
+  // ---- Weekly signup cohorts (last 8 weeks, ANALYTICS_TZ calendar) ----
+  // Day 0 = signup day. A user is "mature" once day 8 has started (days 0-7 are
+  // complete). "Ever" columns have no window.
+  // Within-7-day activation uses first-use timestamps (firstAiAt, firstExportAt),
+  // written only going forward. A timestamp is valid only if it is not before the
+  // code that writes it existed, not before the user's signup (60 s clock skew),
+  // and not in the future. The comparison cohort is users created after the
+  // earliest valid timestamp observed: that bounds when the writers were live,
+  // but it does not prove every event was written: a race or a lost beacon can
+  // drop both the flag and the timestamp. So per user: a valid timestamp in days
+  // 0-7 = activation recorded; a flag (aiUsed / exported) with no valid timestamp
+  // = timing unknown; otherwise = no recorded event (NOT a proven non-event).
+  // The only rate reported is recorded/eligible, a lower bound.
+  const tsOk = (t, u) => Number.isFinite(t) && t > 0 && t <= now
+    && tzDay(t) >= ANALYTICS_SINCE.firstUseTimestamps && t >= _createdMs(u, now) - 60000;
+  let instrumentedSince = Infinity, invalidTimestamps = 0;
+  for (const u of records) for (const f of ["firstAiAt", "firstExportAt"]) {
+    if (u[f] == null) continue;
+    const t = Number(u[f]);
+    if (tsOk(t, u)) instrumentedSince = Math.min(instrumentedSince, t); else invalidTimestamps++;
+  }
+  const firstWeek = _weekStart(_dayOffset(today, -7 * 7));
+  const cohorts = {};
+  for (const u of records) {
+    const d = cday(u); if (!d) continue;
+    const wk = _weekStart(d); if (wk < firstWeek) continue;
+    const c = cohorts[wk] || (cohorts[wk] = { week: wk, signups: 0, activated: 0, usedAi: 0, exported: 0,
+      mature: 0, returnedD7: 0, returnUnknown: 0, returnApproximate: 0, d7TimedEligible: 0, activatedD7: 0, noRecordedEventD7: 0, activationUnknownD7: 0 });
+    c.signups++;
+    const exp = _hasExported(u);
+    if (u.aiUsed) c.usedAi++;
+    if (exp) c.exported++;
+    if (u.aiUsed || exp) c.activated++;
+    if (_dayOffset(d, 8) > today) continue;   // young: days 1-7 not complete yet
+    c.mature++;
+    const end = _dayOffset(d, 7);
+    const days = Array.isArray(u.days) ? u.days : [];
+    // days[] keeps the newest 60 active days and switched from UTC to NY on
+    // dayBucketsInNY; when either could hide the window, the answer is unknown.
+    const truncated = days.length >= 60 && days[0] > d;
+    if (truncated || d < ANALYTICS_SINCE.dayBucketsInNY || d < ANALYTICS_SINCE.activityDays) c.returnUnknown++;
+    else {
+      if (days.some(x => x > d && x <= end)) c.returnedD7++;
+      // Before a verified NY-bucket deploy, the days may still be UTC: activity
+      // within a few hours of midnight can land one day off.
+      const nyVerified = _deployStatus("dayBucketsInNY", now).verified;
+      if (!nyVerified || d <= nyVerified) c.returnApproximate++;
+    }
+    if (_createdMs(u, now) > instrumentedSince) {
+      c.d7TimedEligible++;
+      const ai = Number(u.firstAiAt), ex = Number(u.firstExportAt);
+      const aiOk = u.firstAiAt != null && tsOk(ai, u), exOk = u.firstExportAt != null && tsOk(ex, u);
+      const inWin = (t) => tzDay(t) <= end;
+      if ((aiOk && inWin(ai)) || (exOk && inWin(ex))) c.activatedD7++;
+      else if ((u.aiUsed && !aiOk) || (exp && !exOk)) c.activationUnknownD7++;
+      else c.noRecordedEventD7++;
+    }
+  }
+  const cohortList = Object.values(cohorts).sort((a, b) => a.week.localeCompare(b.week)).map(c => {
+    const retKnown = c.mature - c.returnUnknown;
+    return {
+      ...c,
+      d7Eligible: retKnown,
+      activationRate: _rate(c.activated, c.signups), exportRate: _rate(c.exported, c.signups),
+      returnD7Rate: retKnown ? _rate(c.returnedD7, retKnown) : null,
+      recordedActivationD7Share: c.d7TimedEligible ? _rate(c.activatedD7, c.d7TimedEligible) : null,   // lower bound
+    };
+  });
+  const cohortMeta = {
+    firstObservedTimestamp: instrumentedSince === Infinity ? null : instrumentedSince,
+    invalidTimestamps,
+    dayBucketsInNY: { codeDate: ANALYTICS_SINCE.dayBucketsInNY, deployVerified: _deployStatus("dayBucketsInNY", now).verified, deployDateInvalid: _deployStatus("dayBucketsInNY", now).invalid },
+    definition: "Day 0 is the signup day in " + ANALYTICS_TZ + ". Mature = day 8 has started. Returned = an active day on days 1-7. Recorded activation in 7 days = a first AI use or export timestamp on days 0-7, for users created after the first observed first-use timestamp. The share is recorded / all such users, a lower bound: timing-unknown and no-record users may have activated.",
+  };
+
+  // ---- Outcomes: responses, not just wins ----
+  const out = { since: _cohortStart("outcomes", now), respondents: 0, responses: 0, interview: 0, offer: 0, no: 0,
+    exportersSince: 0, respondentsWithWin: 0 };
+  for (const u of records) {
+    if (since(u, "outcomes") && _hasExported(u)) out.exportersSince++;
+    const w = Array.isArray(u.interviewWins) ? u.interviewWins : [];
+    if (!w.length) continue;
+    out.respondents++; out.responses += w.length;
+    let win = false;
+    for (const x of w) { if (x && ["interview", "offer", "no"].includes(x.outcome)) out[x.outcome]++; if (x && (x.outcome === "interview" || x.outcome === "offer")) win = true; }
+    if (win) out.respondentsWithWin++;
+  }
+  out.responseRateProxy = _rate(out.respondents, out.exportersSince);
+  out.note = "Asked after an export. Times the question was shown are not recorded, so exporters are the denominator proxy. No response is unknown, not a loss.";
+
+  // ---- Consent (authoritative consent:<email> docs) vs profile mirrors ----
+  const consent = { docs: consentDocs.length, marketing: 0, research: 0, testimonial_contact: 0, profileFollowupFlag: 0, flagWithoutConsent: 0 };
+  const consentByEmail = new Map(consentDocs.map(c => [String(c.email || "").toLowerCase(), c]));
+  for (const c of consentDocs) for (const k of CONSENT_CATEGORIES) if (c[k] && c[k].status === true) consent[k]++;
+  for (const p of profiles) {
+    if (p.testimonialFollowupEmail !== true) continue;
+    consent.profileFollowupFlag++;
+    const c = consentByEmail.get(String(p._email || "").toLowerCase());
+    if (!c || !c.testimonial_contact || c.testimonial_contact.status !== true) consent.flagWithoutConsent++;
+  }
+
+  return {
+    timezone: ANALYTICS_TZ, generatedAt: now,
+    windows: {
+      last7: [_dayOffset(today, -6), today], last30: [_dayOffset(today, -29), today],
+      definition: "Calendar days in " + ANALYTICS_TZ + ", today included (today is partial).",
+    },
+    usersMissingCreatedAt: noCreated,
+    coverage, onboardingSameCohort: { since: _cohortStart("onboardingCompleteEvent", now), lowerBound: !_deployStatus("onboardingCompleteEvent", now).verified, eligible: eligOC.length, answered: ocAnswered, eventRecorded: ocEvent },
+    acquisition: acq, categories, stages, stagesRaw, cohorts: cohortList, cohortMeta, outcomes: out, consent,
+    aggregateOnlyEvents: AGGREGATE_ONLY_EVENT_PREFIXES,
+    since: ANALYTICS_SINCE,
+  };
+}
+
+async function _readPrefixJSON(env, prefix, keepKey, keyList, limit) {
+  const keys = keyList || await _listKeys(env, prefix);
+  const out = [];
+  const raws = await _kvGetMany(env, keys, limit);
+  raws.forEach((raw, j) => {
+    if (!raw) return;
+    try { const v = JSON.parse(raw); if (v && typeof v === "object" && !Array.isArray(v)) { if (keepKey) v._key = keys[j]; out.push(v); } } catch {}
+  });
+  return out;
+}
+
+const ANALYTICS_AI_ACTIONS = ["tailor", "ats", "analyze", "improve", "cover-letter", "letter", "interview",
+  "interview-feedback", "assistant", "autopilot", "skills", "skill-gap", "salary", "win", "parse",
+  "linkedin", "modernize"];
+const ANALYTICS_FEATURE_NAMES = [
+  "template_select", "section_visit", "version_restore", "version_save",
+  "download_pdf", "export_gdoc", "export_print",
+  "job_tracker_open", "job_tracker_save", "cover_letter_open",
+  "interview_prep_open", "salary_open", "skill_gap_open",
+  "resume_import", "referral_open", "feedback_open",
+  "onboarding_complete",
+];
+
 async function adminAnalytics(req, env) {
   await requireAdmin(req, env);
   const now = Date.now();
@@ -1155,23 +1549,28 @@ async function adminAnalytics(req, env) {
   const plans = { free: 0, premium: 0, lifetime: 0 };
   let total = 0, totalDownloads = 0;
   let signupsToday = 0, last7Signups = 0, last30Signups = 0, prev7Signups = 0;
-  let activeSubs = 0, stripeLinked = 0, everDownloaded = 0, exportedUsers = 0, dormant = 0;
+  let activeSubs = 0, stripeLinked = 0, everDownloaded = 0, exportedUsers = 0, dormant = 0, recordedAi = 0, recordedExport = 0, recordedAny = 0, recordedWithMalformed = 0, recordedBoth = 0, signalMalformed = 0, noSignalOld = 0, noSignalRecent = 0, noSignalUndated = 0;
   let usedAi = 0, activated = 0;   // activation = has used AI or exported at least once
   // Self-reported outcomes (logged at export): interviews and offers.
   let interviewUsers = 0, interviewEvents = 0, offerEvents = 0, winsLast30 = 0;
   // Retention / repeat usage (the metrics investors flagged as missing).
   let activeToday = 0, wau = 0, mau = 0, returning = 0, aiRepeat = 0, totalAiUses = 0;
+  let aiCounted = 0, aiUsedNoCount = 0, aiCountNoFlag = 0;
+  let returnEligible = 0, returnObserved = 0, returnUntracked = 0, returnLegacy = 0, returnUnknownCreated = 0, createdInvalid = 0;
+  const createdClasses = { malformed: 0, future: 0, out_of_range: 0 };
   let activePremiumSubs = 0;   // recurring subs still in their paid period -> drives MRR
   let compedPremium = 0;       // early-bird comps: active Premium but NOT paying
   const todayStr = tzDay(now);
+  const W7 = _dayWindow(now, 7), W30 = _dayWindow(now, 30), WPREV7 = _dayWindow(now, 7, 7);
   // Monthly prices (mirror the pricing page). MRR counts recurring Premium only; Lifetime
   // is one-time revenue, reported separately so the two aren't conflated.
   const PREMIUM_MO = 9.99, LIFETIME_ONCE = 39.99;
 
-  // Pre-seed the last 30 UTC days to 0 so the sparkline is continuous.
+  // Pre-seed the last 30 report-zone calendar days to 0 so the sparkline is continuous
+  // (calendar arithmetic: fixed 24h steps skip or repeat a date across DST changes).
   const signupsByDay = {};
   for (let i = 29; i >= 0; i--) {
-    signupsByDay[tzDay(now - i * DAY)] = 0;
+    signupsByDay[_dayOffset(tzDay(now), -i)] = 0;
   }
 
   // Read all user records in parallel batches (fast + bounded), then aggregate.
@@ -1183,23 +1582,48 @@ async function adminAnalytics(req, env) {
   let usersWithChannel = 0, usersWithAttribution = 0;
   const geoCountry = {}, geoCity = {};
   const usersByFeature = {};   // distinct users who have used each AI feature at least once
-  const records = await _readAllUserRecords(env);
+  // Independent scans run concurrently, values in bulk reads (one operation per
+  // 100 keys), so the request stays well under the per-invocation operation limit.
+  const breakdownDays = [];
+  for (let i = 29; i >= 0; i--) breakdownDays.push(_dayOffset(tzDay(now), -i));
+  const counterKeys = new Set(["stats:pv:total", "stats:uv:total", "stats:ai:total", "stats:interview_wins"]);
+  for (const day of breakdownDays) {
+    for (const p of ["stats:uv:", "stats:pv:", "stats:ai:", "stats:feature:download_pdf:", "stats:feature:export_gdoc:", "stats:feature:export_print:",
+      "stats:feature:template_select:", "stats:feature:cover_letter_open:", "stats:feature:interview_prep_open:"]) counterKeys.add(p + day);
+  }
+  for (const a of ANALYTICS_AI_ACTIONS) counterKeys.add(`stats:ai:action:${a}`);
+  for (const f of ANALYTICS_FEATURE_NAMES) counterKeys.add(`stats:feature:${f}`);
+  const counterList = [...counterKeys];
+  const limit = _limiter(KV_PARALLEL);   // shared by this request's scans only
+  const pCounters = _kvGetMany(env, counterList, limit).then(vals => new Map(counterList.map((k, i) => [k, vals[i]])));
+  const pProfiles = _readAllProfileRecords(env, limit);
+  const pOnboarding = _readPrefixJSON(env, "onboarding:", true, null, limit);
+  const pJobs = _readPrefixJSON(env, "jobs:", false, null, limit);
+  const pConsent = _readPrefixJSON(env, "consent:", false, null, limit);
+  // Each is awaited below; this only stops a rejection from going unhandled when
+  // an earlier await throws first (the request still fails with that error).
+  for (const p of [pCounters, pProfiles, pOnboarding, pJobs, pConsent]) p.catch(() => {});
+  const records = await _readAllUserRecords(env, limit);
   for (const u of records) {
     total++;
-    const created = Number(u.createdAt) || 0;
-    const userAge = created ? now - created : Infinity;
+    const created = _createdMs(u, now);
+    const cClass = _createdClass(u, now);
+    if (cClass !== "ok" && cClass !== "missing") createdClasses[cClass]++;
+    if (cClass === "malformed" || cClass === "future") createdInvalid++;
+    const createdDay = created ? tzDay(created) : null;
+    const in7 = W7.has(createdDay), in30 = W30.has(createdDay);
     if (u.attribution) {
       attribution[u.attribution] = (attribution[u.attribution] || 0) + 1;
       usersWithAttribution++;
-      if (userAge <= 7 * DAY) attributionLast7[u.attribution] = (attributionLast7[u.attribution] || 0) + 1;
-      if (userAge <= 30 * DAY) attributionLast30[u.attribution] = (attributionLast30[u.attribution] || 0) + 1;
+      if (in7) attributionLast7[u.attribution] = (attributionLast7[u.attribution] || 0) + 1;
+      if (in30) attributionLast30[u.attribution] = (attributionLast30[u.attribution] || 0) + 1;
     }
     if (u.category) onbCategory[u.category] = (onbCategory[u.category] || 0) + 1;
     if (u.firstTouch && u.firstTouch.ch) {
       channels[u.firstTouch.ch] = (channels[u.firstTouch.ch] || 0) + 1;
       usersWithChannel++;
-      if (userAge <= 7 * DAY) channelsLast7[u.firstTouch.ch] = (channelsLast7[u.firstTouch.ch] || 0) + 1;
-      if (userAge <= 30 * DAY) channelsLast30[u.firstTouch.ch] = (channelsLast30[u.firstTouch.ch] || 0) + 1;
+      if (in7) channelsLast7[u.firstTouch.ch] = (channelsLast7[u.firstTouch.ch] || 0) + 1;
+      if (in30) channelsLast30[u.firstTouch.ch] = (channelsLast30[u.firstTouch.ch] || 0) + 1;
     }
     if (u.geo && u.geo.country) {
       geoCountry[u.geo.country] = (geoCountry[u.geo.country] || 0) + 1;
@@ -1239,26 +1663,62 @@ async function adminAnalytics(req, env) {
     // `lastSeen`/`days`/`activeDayCount` come from touchActivity on /me, login, and AI use.
     const lastSeen = Number(u.lastSeen) || 0;
     const days = Array.isArray(u.days) ? u.days : [];
-    const seenInWindow = (w) => lastSeen && (now - lastSeen) <= w * DAY
-      || days.some(d => { const t = Date.parse(d + "T00:00:00Z"); return t && (now - t) <= w * DAY; });
-    if (days.includes(todayStr) || (lastSeen && tzDay(lastSeen) === todayStr)) activeToday++;
-    if (seenInWindow(7)) wau++;
-    if (seenInWindow(30)) mau++;
-    // Returning = active on 2+ distinct days (came back at least once after signup day).
-    if ((Number(u.activeDayCount) || 0) >= 2) returning++;
-    const aiCount = Number(u.aiUseCount) || 0;
-    totalAiUses += aiCount;
-    if (aiCount >= 2) aiRepeat++;   // used AI more than once = repeat value, not one-and-done
+    // Active in window = an active calendar day (or lastSeen day) inside it.
+    const lastSeenDay = lastSeen ? tzDay(lastSeen) : null;
+    const seenInWindow = (set) => set.has(lastSeenDay) || days.some(d => set.has(d));
+    if (days.includes(todayStr) || lastSeenDay === todayStr) activeToday++;
+    if (seenInWindow(W7)) wau++;
+    if (seenInWindow(W30)) mau++;
+    // Recorded return rate: users created on/after the activity writer's code date whose
+    // record holds a valid activeDayCount >= 1. The code date is not a deploy date and
+    // writes can be lost, so tracking may have started after signup or missed days:
+    // "returning" = 2+ recorded active days, and users below 2 are not proven
+    // non-returners. Missing or invalid counts are untracked, not 0.
+    const adc = u.activeDayCount;
+    if (!created) returnUnknownCreated++;          // missing, malformed, future or unverified out-of-range: not legacy, not eligible
+    else if (tzDay(created) < ANALYTICS_SINCE.activityDays) returnLegacy++;
+    else {
+      returnEligible++;
+      if (typeof adc === "number" && Number.isSafeInteger(adc) && adc >= 1) { returnObserved++; if (adc >= 2) returning++; }
+      else returnUntracked++;
+    }
+    // Repeat AI use is measured only over users whose record carries a valid
+    // aiUseCount >= 1 (the observed cohort), so numerator and denominator come
+    // from the same field. aiUsed without a count (legacy records, or a lost
+    // write) is reported separately, never assumed to be 0 or 1 uses.
+    const rawCount = u.aiUseCount;
+    const aiCount = typeof rawCount === "number" && Number.isSafeInteger(rawCount) && rawCount > 0 ? rawCount : 0;
+    if (aiCount) {
+      aiCounted++; totalAiUses += aiCount;
+      if (aiCount >= 2) aiRepeat++;   // used AI more than once = repeat value, not one-and-done
+      if (!u.aiUsed) aiCountNoFlag++;
+    } else if (u.aiUsed) aiUsedNoCount++;
     if (created) {
-      if (tzDay(created) === todayStr) signupsToday++;
-      if (userAge <= 7 * DAY)  last7Signups++;
-      else if (userAge <= 14 * DAY) prev7Signups++;
-      if (userAge <= 30 * DAY) last30Signups++;
+      if (createdDay === todayStr) signupsToday++;
+      if (in7) last7Signups++;
+      else if (WPREV7.has(createdDay)) prev7Signups++;
+      if (in30) last30Signups++;
       const day = tzDay(created);
       if (day in signupsByDay) signupsByDay[day]++;
     }
     // Dormant: joined more than 7 days ago and has neither used AI nor exported.
+    // Legacy dormant (unchanged): truthy-signal test, account > 7 x 24 h old.
     if (created && now - created > 7 * DAY && !u.aiUsed && !hasExported) dormant++;
+    // Strict recorded-signal split. Writers only ever store aiUsed === true and numeric
+    // counters, so absence means "no recorded signal" (uses before the writers existed,
+    // admin/test calls and lost writes are not recorded), never proof of no action.
+    const sig = _activationSignals(u);
+    if (sig.ai === "yes") recordedAi++;
+    if (sig.exp === "yes") recordedExport++;
+    if (sig.ai === "yes" && sig.exp === "yes") recordedBoth++;
+    if (sig.ai === "yes" || sig.exp === "yes") { recordedAny++; if (sig.anyBad) recordedWithMalformed++; }
+    else if (sig.ai === "bad" || sig.exp === "bad") signalMalformed++;
+    else {
+      const cls = _createdClass(u, now);
+      if (cls !== "ok") noSignalUndated++;
+      else if (now - u.createdAt > 7 * DAY) noSignalOld++;
+      else noSignalRecent++;
+    }
 
     // Interview / offer outcomes the user self-reported at export. `interviewWins`
     // is [{outcome:'interview'|'offer'|'no', ts}]; count real wins only.
@@ -1278,22 +1738,40 @@ async function adminAnalytics(req, env) {
   const conversionRate = total ? Math.round((paid / total) * 1000) / 10 : 0;
   const avgDownloads = total ? Math.round((totalDownloads / total) * 10) / 10 : 0;
   // Retention rates. returnRate = share of all users who came back on a 2nd day.
-  const returnRate = total ? Math.round((returning / total) * 1000) / 10 : 0;
-  const aiRepeatRate = usedAi ? Math.round((aiRepeat / usedAi) * 1000) / 10 : 0;
-  const stickiness = mau ? Math.round((wau / mau) * 1000) / 10 : 0;   // WAU/MAU
-  const avgAiPerUser = usedAi ? Math.round((totalAiUses / usedAi) * 10) / 10 : 0;
+  // No users / no monthly actives: the rate is undefined (null), not 0%.
+  const returnRate = returnObserved ? Math.round((returning / returnObserved) * 1000) / 10 : null;
+  const aiRepeatRate = aiCounted ? Math.round((aiRepeat / aiCounted) * 1000) / 10 : null;
+  const stickiness = mau ? Math.round((wau / mau) * 1000) / 10 : null;   // WAU/MAU
+  const avgAiPerUser = aiCounted ? Math.round((totalAiUses / aiCounted) * 10) / 10 : null;
   // Revenue. MRR is recurring Premium only; Lifetime is one-time, reported separately.
   const mrr = Math.round(activePremiumSubs * PREMIUM_MO * 100) / 100;
   const lifetimeRevenue = Math.round(plans.lifetime * LIFETIME_ONCE * 100) / 100;
   const payingCustomers = Math.max(0, activeSubs - compedPremium);   // comps aren't paying
   // Activation = signed-up users who actually reached a value moment (used any AI
   // feature OR exported a resume). The number to watch to know onboarding is working.
-  const activationRate = total ? Math.round((activated / total) * 1000) / 10 : 0;
+  const activationRate = total ? Math.round((activated / total) * 1000) / 10 : null;
   // Week-over-week signup momentum (last 7d vs the 7 days before that).
+  // signupTrend keeps its original shape for any existing consumer (the endpoint has
+  // no versioned schema): DEPRECATED, because at a zero prior window it is a sentinel
+  // (100 or 0), not a percent change. Use signupTrendPct (null when undefined) with
+  // signupTrendBasis instead. Both compare dated signups in calendar windows only.
   const signupTrend = prev7Signups ? Math.round(((last7Signups - prev7Signups) / prev7Signups) * 100) : (last7Signups ? 100 : 0);
+  const signupTrendPct = prev7Signups ? Math.round(((last7Signups - prev7Signups) / prev7Signups) * 100) : null;
+  const signupTrendBasis = prev7Signups ? "percent" : last7Signups ? "prior_zero" : "both_zero";
 
   // Anonymous website traffic (from the page-view beacon in js/theme.js).
-  const num = async (key) => parseInt(await env.HIREFLOW_KV.get(key) || "0", 10) || 0;
+  const counters = await pCounters;
+  const num = async (key) => parseInt((counters.has(key) ? counters.get(key) : await env.HIREFLOW_KV.get(key)) || "0", 10) || 0;
+  // num() reads a missing or malformed counter as 0 (or a parseInt prefix). For the
+  // admin's presentation only, classify each counter against the writer contract
+  // (bump() stores String(n + 1): plain non-negative decimal integers):
+  // "absent" = no key, "valid" = contract value (0 allowed), "invalid" = anything else.
+  const counterStatus = (key) => {
+    const raw = counters.has(key) ? counters.get(key) : null;
+    if (raw == null) return "absent";
+    return typeof raw === "string" && /^(0|[1-9]\d{0,15})$/.test(raw) && Number.isSafeInteger(Number(raw)) ? "valid" : "invalid";
+  };
+  const statusMap = (keys) => { const out = {}; for (const [name, key] of keys) { const st = counterStatus(key); if (st !== "absent") out[name] = st; } return out; };
   const pageViews = await num("stats:pv:total");
   const visitors = await num("stats:uv:total");
   const pageViewsToday = await num(`stats:pv:${todayStr}`);
@@ -1301,7 +1779,7 @@ async function adminAnalytics(req, env) {
   let pageViewsLast7 = 0;
   const pvByDay = {};
   for (let i = 6; i >= 0; i--) {
-    const day = tzDay(now - i * DAY);
+    const day = _dayOffset(tzDay(now), -i);
     const v = await num(`stats:pv:${day}`);
     pvByDay[day] = v; pageViewsLast7 += v;
   }
@@ -1311,13 +1789,10 @@ async function adminAnalytics(req, env) {
   const aiToday = await num(`stats:ai:${todayStr}`);
   let aiLast7 = 0;
   for (let i = 6; i >= 0; i--) {
-    aiLast7 += await num(`stats:ai:${tzDay(now - i * DAY)}`);
+    aiLast7 += await num(`stats:ai:${_dayOffset(tzDay(now), -i)}`);
   }
-  const AI_ACTIONS = ["tailor", "ats", "analyze", "improve", "cover-letter", "letter", "interview",
-    "interview-feedback", "assistant", "autopilot", "skills", "skill-gap", "salary", "win", "parse",
-    "linkedin", "modernize"];
   const aiByAction = {};
-  for (const a of AI_ACTIONS) {
+  for (const a of ANALYTICS_AI_ACTIONS) {
     const v = await num(`stats:ai:action:${a}`);
     if (v) aiByAction[a] = v;
   }
@@ -1326,16 +1801,8 @@ async function adminAnalytics(req, env) {
   const eb = await _getEarlyBird(env);
 
   // Non-AI feature usage counters (from /track beacon).
-  const FEATURE_NAMES = [
-    "template_select", "section_visit", "version_restore", "version_save",
-    "download_pdf", "export_gdoc", "export_print",
-    "job_tracker_open", "job_tracker_save", "cover_letter_open",
-    "interview_prep_open", "salary_open", "skill_gap_open",
-    "resume_import", "referral_open", "feedback_open",
-    "onboarding_complete",
-  ];
   const featureUsage = {};
-  for (const f of FEATURE_NAMES) {
+  for (const f of ANALYTICS_FEATURE_NAMES) {
     const v = await num(`stats:feature:${f}`);
     if (v) featureUsage[f] = v;
   }
@@ -1348,28 +1815,58 @@ async function adminAnalytics(req, env) {
     const page = await env.HIREFLOW_KV.list({ prefix: "stats:feature:template_select:", cursor: templateCursor });
     for (const key of page.keys) {
       const variant = key.name.slice("stats:feature:template_select:".length);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(variant)) templateKeys.push({ name: key.name, variant });
+      // Skip daily totals (YYYY-MM-DD) and per-variant daily keys (harvard:YYYY-MM-DD).
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(variant) && !variant.includes(":")) templateKeys.push({ name: key.name, variant });
     }
     templateCursor = page.list_complete ? undefined : page.cursor;
   } while (templateCursor);
+  // Aggregate-only variant counters (no per-user data): which path produced a
+  // PDF, and which template a file was exported from. Started 2026-12-28.
+  const variantCounts = async (event) => {
+    const out = {};
+    let cur;
+    do {
+      const page = await env.HIREFLOW_KV.list({ prefix: `stats:feature:${event}:`, cursor: cur });
+      const keep = page.keys.map(k => k.name).filter(n => { const v = n.slice(`stats:feature:${event}:`.length); return !/^\d{4}-\d{2}-\d{2}$/.test(v) && !v.includes(":"); });
+      const vals = (await _kvGetMany(env, keep, limit)).map(raw => parseInt(raw || "0", 10) || 0);
+      keep.forEach((n, i) => { if (vals[i]) out[n.slice(`stats:feature:${event}:`.length)] = vals[i]; });
+      cur = page.list_complete ? undefined : page.cursor;
+    } while (cur);
+    return out;
+  };
+  const [pdfPath, templateExports] = await Promise.all([variantCounts("download_pdf"), variantCounts("export_template")]);
   const templatePicks = {};
-  for (let i = 0; i < templateKeys.length; i += 60) {
-    const batch = templateKeys.slice(i, i + 60);
-    const values = await Promise.all(batch.map(({ name }) => num(name)));
-    values.forEach((value, index) => {
-      if (value) templatePicks[batch[index].variant] = value;
-    });
-  }
+  (await _kvGetMany(env, templateKeys.map(t => t.name), limit)).forEach((raw, index) => {
+    const value = parseInt(raw || "0", 10) || 0;
+    if (value) templatePicks[templateKeys[index].variant] = value;
+  });
   // 7-day feature activity for key actions.
   const featureLast7 = {};
   for (const f of ["download_pdf", "export_gdoc", "template_select", "cover_letter_open", "interview_prep_open"]) {
     let total7 = 0;
     for (let i = 6; i >= 0; i--) {
-      const day = tzDay(now - i * DAY);
+      const day = _dayOffset(tzDay(now), -i);
       total7 += await num(`stats:feature:${f}:${day}`);
     }
     if (total7) featureLast7[f] = total7;
   }
+  // Status of a daily counter over the last 7 days: "invalid" if any day's value
+  // breaks the writer contract, else "valid" if any day exists, else "absent"
+  // (no event recorded: either no use or nothing recording).
+  const window7Days = (prefix) => {
+    const c = { valid: 0, absent: 0, invalid: 0 };
+    for (let i = 6; i >= 0; i--) c[counterStatus(prefix + _dayOffset(tzDay(now), -i))]++;
+    return c;
+  };
+  const window7Status = (prefix) => {
+    let st = "absent";
+    for (let i = 6; i >= 0; i--) {
+      const s = counterStatus(prefix + _dayOffset(tzDay(now), -i));
+      if (s === "invalid") return "invalid";
+      if (s === "valid") st = "valid";
+    }
+    return st;
+  };
   // Per-user feature breadth: count users who have used each non-AI feature.
   const usersByNonAiFeature = {};
   for (const u of records) {
@@ -1387,10 +1884,13 @@ async function adminAnalytics(req, env) {
   let profileEmailConsentCount = 0;
   let profileHasCompany = 0;
   let profileHasRole = 0;
-  const profiles = await _readAllProfileRecords(env);
+  const profiles = await pProfiles;
   for (const profile of profiles) {
     const company = typeof profile.company === "string" ? profile.company.trim().toLowerCase() : "";
-    const role = typeof profile.role === "string" ? profile.role.trim().toLowerCase() : "";
+    // Role is entered in several places: Account (role), dashboard and Profile
+    // (targetRole / currentRole). Read whichever is set; nothing is rewritten.
+    const roleRaw = [profile.role, profile.targetRole, profile.currentRole].find(v => typeof v === "string" && v.trim());
+    const role = roleRaw ? roleRaw.trim().toLowerCase() : "";
     if (company) {
       profileHasCompany++;
       profileCompanies[company] = (profileCompanies[company] || 0) + 1;
@@ -1410,53 +1910,26 @@ async function adminAnalytics(req, env) {
   const onbStage = {}, onbChallenge = {}, onbHeardFrom = {};
   const onbSeniority = {}, onbLocation = {}, onbTemplate = {};
   let onbAnswered = 0, onbHasRole = 0;
-  {
-    const okeys = [];
-    let ocursor;
-    do {
-      const page = await env.HIREFLOW_KV.list({ prefix: "onboarding:", cursor: ocursor });
-      for (const k of page.keys) okeys.push(k.name);
-      ocursor = page.list_complete ? undefined : page.cursor;
-    } while (ocursor);
-    const OB = 60;
-    for (let i = 0; i < okeys.length; i += OB) {
-      const raws = await Promise.all(okeys.slice(i, i + OB).map(name => env.HIREFLOW_KV.get(name)));
-      for (const raw of raws) {
-        if (!raw) continue;
-        let r; try { r = JSON.parse(raw); } catch { continue; }
-        onbAnswered++;
-        if (r.stage)      onbStage[r.stage]           = (onbStage[r.stage] || 0) + 1;
-        if (r.challenge)  onbChallenge[r.challenge]   = (onbChallenge[r.challenge] || 0) + 1;
-        if (r.heardFrom)  onbHeardFrom[r.heardFrom]   = (onbHeardFrom[r.heardFrom] || 0) + 1;
-        if (r.seniority)  onbSeniority[r.seniority]   = (onbSeniority[r.seniority] || 0) + 1;
-        if (r.location)   onbLocation[r.location]     = (onbLocation[r.location] || 0) + 1;
-        if (r.template)   onbTemplate[r.template]     = (onbTemplate[r.template] || 0) + 1;
-        if (r.targetRole) onbHasRole++;
-      }
-    }
+  const onboardingRecs = [];
+  for (const rec of await pOnboarding) {
+    const { _key, ...r } = rec;
+    onboardingRecs.push({ ...r, email: _key.slice("onboarding:".length) });
+    onbAnswered++;
+    if (r.stage)      onbStage[r.stage]           = (onbStage[r.stage] || 0) + 1;
+    if (r.challenge)  onbChallenge[r.challenge]   = (onbChallenge[r.challenge] || 0) + 1;
+    if (r.heardFrom)  onbHeardFrom[r.heardFrom]   = (onbHeardFrom[r.heardFrom] || 0) + 1;
+    if (r.seniority)  onbSeniority[r.seniority]   = (onbSeniority[r.seniority] || 0) + 1;
+    if (r.location)   onbLocation[r.location]     = (onbLocation[r.location] || 0) + 1;
+    if (r.template)   onbTemplate[r.template]     = (onbTemplate[r.template] || 0) + 1;
+    if (r.targetRole) onbHasRole++;
   }
   // ---- Job tracker usage --------------------------------------------------
   // Jobs live under their own KV key (jobs:<email>), not on the user record, so
   // count distinct users with at least one saved job plus the total jobs tracked.
   let jobTrackerUsers = 0, jobTrackerJobsTotal = 0;
-  {
-    const jkeys = [];
-    let jcursor;
-    do {
-      const page = await env.HIREFLOW_KV.list({ prefix: "jobs:", cursor: jcursor });
-      for (const k of page.keys) jkeys.push(k.name);
-      jcursor = page.list_complete ? undefined : page.cursor;
-    } while (jcursor);
-    const JB = 60;
-    for (let i = 0; i < jkeys.length; i += JB) {
-      const raws = await Promise.all(jkeys.slice(i, i + JB).map(name => env.HIREFLOW_KV.get(name)));
-      for (const raw of raws) {
-        if (!raw) continue;
-        let d; try { d = JSON.parse(raw); } catch { continue; }
-        const arr = Array.isArray(d.jobs) ? d.jobs : [];
-        if (arr.length) { jobTrackerUsers++; jobTrackerJobsTotal += arr.length; }
-      }
-    }
+  for (const d of await pJobs) {
+    const arr = Array.isArray(d.jobs) ? d.jobs : [];
+    if (arr.length) { jobTrackerUsers++; jobTrackerJobsTotal += arr.length; }
   }
   const outcomes = {
     interviewUsers, interviewEvents, offerEvents,
@@ -1497,8 +1970,6 @@ async function adminAnalytics(req, env) {
   // from the per-user createdAt map built above; the rest read their own per-day
   // KV counters (stats:uv/pv/ai/feature:<name>:<day>). Reads are batched so the
   // whole table is one fast parallel pass. Newest day last (chronological).
-  const breakdownDays = [];
-  for (let i = 29; i >= 0; i--) breakdownDays.push(tzDay(now - i * DAY));
   const dailyBreakdown = await Promise.all(breakdownDays.map(async (day) => {
     const [visitors, pageviews, aiUses, pdf, gdoc, print] = await Promise.all([
       num(`stats:uv:${day}`),
@@ -1513,6 +1984,17 @@ async function adminAnalytics(req, env) {
       signups: signupsByDay[day] || 0,
       visitors, pageviews, aiUses,
       exports: pdf + gdoc + print,
+      // Additive: the three components behind exports, from the same snapshot read.
+      exportCounts: { pdf, gdoc, print },
+      // Additive: exports (legacy, unchanged) can fall outside the safe-integer range, and so
+      // may be inexact, even when every part is valid.
+      exportsSafe: Number.isSafeInteger(pdf + gdoc + print),
+      // num() reads absent and malformed counters as 0; status says which it was.
+      // Writers only create a day key on its first event, so "absent" = no event
+      // recorded that day (none happened, or nothing was recording).
+      status: { visitors: counterStatus(`stats:uv:${day}`), aiUses: counterStatus(`stats:ai:${day}`),
+        // exports = pdf + gdoc + print, each its own daily counter.
+        exportParts: { pdf: counterStatus(`stats:feature:download_pdf:${day}`), gdoc: counterStatus(`stats:feature:export_gdoc:${day}`), print: counterStatus(`stats:feature:export_print:${day}`) } },
     };
   }));
 
@@ -1524,57 +2006,46 @@ async function adminAnalytics(req, env) {
   const visitorGeoCountryLast7 = {};
   const visitorGeoCity = {};
   {
-    const ckeys = [];
-    let ccur;
-    do {
-      const page = await env.HIREFLOW_KV.list({ prefix: "stats:pv:geo:country:", cursor: ccur });
-      for (const k of page.keys) ckeys.push(k.name);
-      ccur = page.list_complete ? undefined : page.cursor;
-    } while (ccur);
-    for (let i = 0; i < ckeys.length; i += 60) {
-      const batch = ckeys.slice(i, i + 60);
-      const vals = await Promise.all(batch.map(name => num(name)));
-      vals.forEach((v, idx) => {
-        if (!v) return;
-        const suffix = batch[idx].slice("stats:pv:geo:country:".length);
-        if (/^\d{4}-\d{2}-\d{2}$/.test(suffix.slice(-10))) return;
-        if (suffix.length === 2) visitorGeoCountry[suffix] = v;
-      });
+    // Filter key names first: the prefixes also hold one key per country/city
+    // per day, which must not be read just to be discarded.
+    const last7Days = new Set(breakdownDays.slice(-7));
+    const [ckeys, cykeys] = await Promise.all([_listKeys(env, "stats:pv:geo:country:"), _listKeys(env, "stats:pv:geo:city:")]);
+    const cAll = [], c7 = [];
+    for (const name of ckeys) {
+      const suffix = name.slice("stats:pv:geo:country:".length);
+      if (suffix.length === 2) cAll.push(name);
+      else if (/^[A-Z0-9]{2}:\d{4}-\d{2}-\d{2}$/i.test(suffix) && last7Days.has(suffix.slice(3))) c7.push(name);
     }
-    for (let i = 6; i >= 0; i--) {
-      const day = tzDay(now - i * DAY);
-      for (const cc in visitorGeoCountry) {
-        const v = await num(`stats:pv:geo:country:${cc}:${day}`);
-        if (v) visitorGeoCountryLast7[cc] = (visitorGeoCountryLast7[cc] || 0) + v;
-      }
-    }
-    const cykeys = [];
-    let cycur;
-    do {
-      const page = await env.HIREFLOW_KV.list({ prefix: "stats:pv:geo:city:", cursor: cycur });
-      for (const k of page.keys) cykeys.push(k.name);
-      cycur = page.list_complete ? undefined : page.cursor;
-    } while (cycur);
-    for (let i = 0; i < cykeys.length; i += 60) {
-      const batch = cykeys.slice(i, i + 60);
-      const vals = await Promise.all(batch.map(name => num(name)));
-      vals.forEach((v, idx) => {
-        if (!v) return;
-        const suffix = batch[idx].slice("stats:pv:geo:city:".length);
-        if (/\d{4}-\d{2}-\d{2}$/.test(suffix)) return;
-        visitorGeoCity[suffix] = v;
-      });
-    }
+    const cyAll = cykeys.filter(name => !/\d{4}-\d{2}-\d{2}$/.test(name));
+    const [cAllV, c7V, cyAllV] = await Promise.all([_kvGetMany(env, cAll, limit), _kvGetMany(env, c7, limit), _kvGetMany(env, cyAll, limit)]);
+    const n = (raw) => parseInt(raw || "0", 10) || 0;
+    cAll.forEach((name, i) => { const v = n(cAllV[i]); if (v) visitorGeoCountry[name.slice("stats:pv:geo:country:".length)] = v; });
+    c7.forEach((name, i) => {
+      const v = n(c7V[i]); if (!v) return;
+      const cc = name.slice("stats:pv:geo:country:".length, "stats:pv:geo:country:".length + 2);
+      if (cc in visitorGeoCountry) visitorGeoCountryLast7[cc] = (visitorGeoCountryLast7[cc] || 0) + v;
+    });
+    cyAll.forEach((name, i) => { const v = n(cyAllV[i]); if (v) visitorGeoCity[name.slice("stats:pv:geo:city:".length)] = v; });
   }
 
   return {
     total, plans, conversionRate, totalDownloads, avgDownloads,
-    signupsToday, last7Signups, last30Signups, prev7Signups, signupTrend,
+    signupsToday, last7Signups, last30Signups, prev7Signups, signupTrend, signupTrendPct, signupTrendBasis,
+    // Accounts whose createdAt is missing/malformed/future/out of range sit in no
+    // window; unreadable = listed user keys with no parseable record.
+    undatedAccounts: returnUnknownCreated, userRecordsUnreadable: records.unreadable || 0,
     activeSubs, stripeLinked, everDownloaded, exportedUsers, activationRate, dormant,
+    // Additive: strict recorded-signal breakdown (see _activationSignals).
+    activationSignals: { recordedAi, recordedExport, recordedAny, recordedBoth, recordedWithMalformed, signalMalformed, noSignalOld, noSignalRecent, noSignalUndated },
     usedAi, activated,
     // Retention / repeat usage
     activeToday, wau, mau, returning, returnRate, stickiness,
-    aiRepeat, aiRepeatRate, avgAiPerUser, totalAiUses,
+    returnEligible, returnObserved, returnUntracked, returnLegacy, returnUnknownCreated, createdInvalid, createdClasses,
+    // returnRate = returning / returnObserved (see the cohort above). WAU/MAU = users
+    // with a recorded active day, or lastSeen, in the last 7 / 30 report-zone days.
+    activityCodeDate: ANALYTICS_SINCE.activityDays, reportTimezone: ANALYTICS_TZ,
+    reportDay: tzDay(now),   // additive: the report-zone day dailyBreakdown ends on
+    aiRepeat, aiRepeatRate, avgAiPerUser, totalAiUses, aiCounted, aiUsedNoCount, aiCountNoFlag,
     // Revenue
     payingCustomers, activePremiumSubs, compedPremium, mrr, lifetimeRevenue,
     // Early-bird promo
@@ -1595,18 +2066,109 @@ async function adminAnalytics(req, env) {
     pageViews, visitors, pageViewsToday, visitorsToday, pageViewsLast7, pvByDay,
     aiUses, aiToday, aiLast7, aiByAction, usersByFeature,
     featureUsage, templatePicks, featureLast7, usersByNonAiFeature,
+    pdfPath, templateExports,
+    // Site-wide event counters (read-modify-write, so concurrent bumps can lose
+    // increments) versus per-user records. Which counter keys exist at all:
+    // Status per counter key ("valid" | "invalid"; absent keys are omitted).
+    counterMeta: {
+      aiTotal: counterStatus("stats:ai:total"),
+      aiActions: statusMap(ANALYTICS_AI_ACTIONS.map(a => [a, `stats:ai:action:${a}`])),
+      features: statusMap(ANALYTICS_FEATURE_NAMES.map(f => [f, `stats:feature:${f}`])),
+      // Git commit days of the writers, not deploy dates: they do not prove when
+      // production started counting or that history since then is complete.
+      aiCodeDate: ANALYTICS_SINCE.activityDays,       // stats:ai:*, aiFeatures, aiUseCount
+      featureCodeDate: ANALYTICS_SINCE.featureEvents, // stats:feature:* and user.features
+      last7Features: ["download_pdf", "export_gdoc", "template_select", "cover_letter_open", "interview_prep_open"],
+      last7: Object.fromEntries(["download_pdf", "export_gdoc", "template_select", "cover_letter_open", "interview_prep_open", "export_print"]
+        .map(f => [f, window7Status(`stats:feature:${f}:`)])),
+      // Additive: per-day status counts behind each window status (sum to 7).
+      // Additive: featureLast7 sums are kept as before (legacy consumers); this lists the keys
+      // whose 7-day sum is outside the safe-integer range (above 2^53 - 1) and so may be inexact.
+      last7Unsafe: Object.keys(featureLast7).filter(f => !Number.isSafeInteger(featureLast7[f])),
+      last7Days: Object.fromEntries(["download_pdf", "export_gdoc", "template_select", "cover_letter_open", "interview_prep_open", "export_print"]
+        .map(f => [f, window7Days(`stats:feature:${f}:`)])),
+    },
     outcomes,
+    quality: _analyticsQuality({ records, profiles, onboardingRecs, consentDocs: await pConsent, now }),
   };
 }
 
+async function _sha256Hex(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+// Removes the account and resume (unchanged scope). Requires the admin to retype
+// the exact email server-side, refuses unknown accounts, and writes an audit row
+// (actor + hashed target, no raw email). Reports which related records remain.
+// The storage key adminDeleteUser targets for an email (null if there is none).
+function _deleteKeyFor(email) {
+  const k = typeof email === "string" ? email.trim().toLowerCase() : "";
+  return k ? `user:${k}` : null;
+}
+// deleteRef = digest of the exact storage key. It only lets the endpoint detect a request
+// with no ref (an older admin page) or a ref for a different key than the one the typed
+// email maps to (e.g. a corrupt row showing another account's email). It is unkeyed and
+// derivable from the email, so it is not a version token, proof of origin, authorization
+// or a secret, and it cannot detect an account deleted and recreated at the same key.
+const _HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0"));
+async function _deleteRef(storageKey) {   // first 8 bytes of SHA-256, hex (only those are encoded)
+  const b = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("delete-ref:" + storageKey)));
+  let h = ""; for (let i = 0; i < 8; i++) h += _HEX[b[i]];
+  return h;
+}
 async function adminDeleteUser(req, env) {
-  await requireAdmin(req, env);   // any admin (not super-only) can delete users
-  const { email } = await req.json();
-  if (!email) throw err(400, "Email required");
-  const key = email.toLowerCase();
-  await env.HIREFLOW_KV.delete(`user:${key}`);
-  await env.HIREFLOW_KV.delete(`resume:${key}`);
-  return { ok: true, email };
+  const actor = await requireAdmin(req, env);   // any admin (not super-only) can delete users
+  const body = await req.json().catch(() => ({}));
+  const key = String(body.email || "").trim().toLowerCase();
+  if (!key) throw err(400, "Email required");
+  if (String(body.confirm || "").trim().toLowerCase() !== key) throw err(400, "Type the account email exactly to confirm");
+  // Precondition, checked before any read, audit or delete (see _deleteRef for its limits).
+  if (typeof body.ref !== "string" || !body.ref) throw err(428, "This admin page is out of date. Reload it, then delete again.");
+  if (body.ref !== await _deleteRef(`user:${key}`)) throw err(409, "This row does not match that account. Reload the directory and try again.");
+  // A leftover resume from an earlier partial delete is still deletable, so a
+  // retry can finish the job.
+  const [hasUser, hasResume] = await Promise.all([env.HIREFLOW_KV.get(`user:${key}`), env.HIREFLOW_KV.get(`resume:${key}`)]);
+  if (!hasUser && !hasResume) throw err(404, "No account with that email");
+  // Fail closed (before any audit or delete) if the record at this key names a
+  // different identity, e.g. a corrupt or swapped record listed under another email.
+  if (hasUser) {
+    let rec = null; try { rec = JSON.parse(hasUser); } catch {}
+    if (!rec || typeof rec !== "object" || Array.isArray(rec) || _deleteKeyFor(rec.email) !== `user:${key}`)
+      throw err(409, "This account record does not match its email; not deleted");
+  }
+  const retained = [];
+  for (const prefix of ["profile", "onboarding", "jobs", "consent"]) {
+    if (await env.HIREFLOW_KV.get(`${prefix}:${key}`)) retained.push(prefix);
+  }
+  const now = Date.now();
+  const targetHash = (await _sha256Hex(key)).slice(0, 16);
+  // Audit first: if this write fails, nothing is deleted.
+  const auditKey = `audit:admin:${now}:delete_user:${targetHash}`;
+  const audit = { action: "delete_user", at: now, actor: actor.email || null, actorRole: actor.role || null,
+    targetHash, scope: ["user", "resume"], retained, outcome: "started" };
+  await env.HIREFLOW_KV.put(auditKey, JSON.stringify(audit));
+  // Resume first, account last: if a step fails, the account still exists and
+  // the same confirmed request can be retried.
+  const steps = [];
+  for (const [name, present] of [["resume", hasResume], ["user", hasUser]]) {
+    if (!present) { steps.push({ name, result: "absent" }); continue; }
+    try { await env.HIREFLOW_KV.delete(`${name}:${key}`); steps.push({ name, result: "deleted" }); }
+    catch (e) { steps.push({ name, result: "failed" }); break; }
+  }
+  const failed = steps.some(x => x.result === "failed") || steps.length < 2;
+  const outcome = failed ? "partial" : "completed";
+  // Separate key: KV allows one write per key per second.
+  let auditRecorded = true;
+  try { await env.HIREFLOW_KV.put(`${auditKey}:${outcome}`, JSON.stringify({ ...audit, outcome, steps, finishedAt: Date.now() })); }
+  catch { auditRecorded = false; }
+  if (failed) {
+    const e = err(500, "Delete did not finish (" + steps.map(x => x.name + ": " + x.result).join(", ") + "). Retry to complete it."
+      + (auditRecorded ? "" : " The outcome audit entry was not saved either."));
+    e.details = { partial: true, steps, auditKey, auditRecorded };
+    throw e;
+  }
+  return { ok: true, email: key, deleted: steps.filter(x => x.result === "deleted").map(x => x.name), steps, retained, auditKey, auditRecorded };
 }
 
 async function adminSetAIDisabled(req, env) {
@@ -2069,18 +2631,7 @@ function canPublishTestimonial(doc, channel) {
 // publish them MANUALLY on the approved channels. There is no auto-publish anywhere.
 async function adminListTestimonials(req, env) {
   await requireAdmin(req, env);
-  const out = [];
-  let cursor;
-  do {
-    const list = await env.HIREFLOW_KV.list({ prefix: "testimonial:", cursor, limit: 1000 });
-    cursor = list.list_complete ? null : list.cursor;
-    for (const k of list.keys) {
-      try {
-        const doc = JSON.parse(await env.HIREFLOW_KV.get(k.name) || "null");
-        if (doc) out.push({ ...doc, publishable: canPublishTestimonial(doc) });
-      } catch { /* skip */ }
-    }
-  } while (cursor);
+  const out = (await _readPrefixJSON(env, "testimonial:")).map(doc => ({ ...doc, publishable: canPublishTestimonial(doc) }));
   out.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   return { testimonials: out };
 }
@@ -2143,6 +2694,7 @@ async function incrementDownload(req, env) {
   if (!paid && used >= limit) {
     return { ok: false, downloadsUsed: used, allowed: false, message: "Download limit reached" };
   }
+  if (!_hasExported(user) && !user.firstExportAt) user.firstExportAt = Date.now();
   user.downloadsUsed = used + 1;
   if (!user.firstDownloadAt) user.firstDownloadAt = Date.now();
   await putUser(env, user);
@@ -2417,13 +2969,11 @@ async function ai(req, env, action) {
   // and no Premium gate (matches the pricing page + in-app copy). The Stripe/plan
   // plumbing stays below, dormant, in case billing is ever re-enabled.
   const freeForAll = true;
-  // One-time free "instant score": the ATS score the editor auto-runs right after a resume
-  // is built or imported, so EVERY user reaches a real AI value moment without spending a
-  // trial. Free exactly once per account (guarded by user.autoScoreUsed); after that, ATS
-  // follows normal gating. It still counts as activation + a real AI use in the metrics.
+  // The editor's automatic first ATS score after a build/import. Only marks
+  // user.autoScoreUsed; it gates nothing, since every AI action is free and unlimited.
   const isFirstScore = action === "ats" && body && body.auto === true && !user.autoScoreUsed;
-  // PRO features: free users get a few free tries (mirrors the client). Only block
-  // once they're out. The trial is consumed on SUCCESS (below), never on an error.
+  // Dormant trial gate: unreachable while freeForAll is true (no trials, no 402s).
+  // Only the abuse limits (checkRateLimit and the per-account daily AI cap below) apply.
   let trialFeature = null, trialLimit = 0;
   if (PRO_AI.has(action) && !paid && !freeForAll && !isFirstScore) {
     trialLimit = (FREE_TRIAL_LIMITS[action] != null) ? FREE_TRIAL_LIMITS[action] : FREE_AI_TRIALS;
@@ -2435,10 +2985,10 @@ async function ai(req, env, action) {
     }
     trialFeature = action;
   }
-  // On a SUCCESSFUL AI call: mark the account as activated (first-ever AI use, for the
-  // activation metric) and consume a free trial if this was a trial feature. Reports the
-  // new trial count so the client can update its "N free tries left" UI. One KV write,
-  // and only when something actually changed.
+  // On a SUCCESSFUL AI call: record the use (activation + firstAiAt metrics) in one
+  // KV write. The trial branch is dormant (trialFeature stays null while freeForAll).
+  // This writes the whole user record read at the start of the request, so a field
+  // written by another request during the AI call (e.g. /track features) can be lost.
   const finishAiCall = async (result) => {
     _recordUserFeature(user, action);
     if (isFirstScore) user.autoScoreUsed = true;   // one-time free score consumed
@@ -2491,6 +3041,9 @@ async function ai(req, env, action) {
 // WHICH feature (site-wide totals live in _bumpAiUsage). Mutates the user; the caller
 // is responsible for the putUser write.
 function _recordUserFeature(user, action) {
+  // First-use time, only on the first recorded use; never backfilled for users
+  // whose first use predates this field (they have aiUsed without firstAiAt).
+  if (!user.aiUsed && !user.firstAiAt) user.firstAiAt = Date.now();
   user.aiUsed = true;
   user.aiFeatures = user.aiFeatures || {};
   user.aiFeatures[action] = (user.aiFeatures[action] || 0) + 1;
@@ -2529,6 +3082,7 @@ async function _bumpFeature(env, name, email) {
       const raw = await env.HIREFLOW_KV.get(`user:${email.toLowerCase()}`);
       if (raw) {
         const u = JSON.parse(raw);
+        if (EXPORT_EVENTS.has(name) && !_hasExported(u) && !u.firstExportAt) u.firstExportAt = Date.now();
         u.features = u.features || {};
         u.features[name] = (u.features[name] || 0) + 1;
         await env.HIREFLOW_KV.put(`user:${email.toLowerCase()}`, JSON.stringify(u));
@@ -2551,6 +3105,9 @@ const TRACK_ALLOWLIST = new Set([
   "referral_open", "feedback_open",
   // Onboarding
   "onboarding_complete", "resume_import",
+  // Which template a file was exported from (variant = template id), so template
+  // choice can be compared with exports. Aggregate counter only.
+  "export_template",
 ]);
 async function trackFeature(req, env) {
   let payload;
@@ -2622,7 +3179,14 @@ const CRON_EXPECTED_MS = {
   review_nudge: 24 * 3600 * 1000,
   testimonial_followup: 24 * 3600 * 1000,
 };
-const SENTRY_CRITICAL = new Set(["kv", "stripe", "resend", "google_oauth", "workers_ai", "static_site"]);
+// Applio is free: Stripe is no longer on any user path, so it cannot take the
+// site "down". "unconfigured" = an optional integration whose fallback is in use;
+// it is reported, but it is not a failure and does not degrade overall status.
+const SENTRY_CRITICAL = new Set(["kv", "resend", "google_oauth", "workers_ai", "static_site"]);
+// BLS v1 allows 25 requests/day without a key (500 with one). Probing every 5
+// minutes (288/day) spends the quota by itself, so probe it at most every 6h and
+// reuse the last real result in between.
+const SENTRY_BLS_PROBE_TTL_S = 6 * 3600;
 
 async function sentryProbe(name, fn) {
   const t0 = Date.now();
@@ -2651,7 +3215,7 @@ function probeKV(env) {
 
 function probeStripe(env) {
   return sentryProbe("stripe", async () => {
-    if (!env.STRIPE_SECRET_KEY) return { status: "warn", message: "Key not configured" };
+    if (!env.STRIPE_SECRET_KEY) return { status: "unconfigured", message: "Not configured; Applio is free, no payment path uses it" };
     const r = await sentryFetch("https://api.stripe.com/v1/balance", {
       headers: { "Authorization": `Bearer ${env.STRIPE_SECRET_KEY}` },
     });
@@ -2696,7 +3260,22 @@ function probeAdzuna(env) {
   });
 }
 
-function probeBLS(env) {
+async function probeBLS(env) {
+  try {
+    const cached = JSON.parse(await env.HIREFLOW_KV.get("sentry:probe_cache:bls") || "null");
+    if (cached && cached.checkedAt) return { ...cached, cached: true };
+  } catch {}
+  const res = await probeBLSLive(env);
+  // Cache only answers that need no follow-up (ok / quota warn). A failure is
+  // re-probed on the next run, so an outage is confirmed or cleared by fresh
+  // evidence instead of being replayed from cache.
+  if (res.status !== "fail") {
+    try { await env.HIREFLOW_KV.put("sentry:probe_cache:bls", JSON.stringify(res), { expirationTtl: SENTRY_BLS_PROBE_TTL_S }); } catch {}
+  }
+  return res;
+}
+
+function probeBLSLive(env) {
   return sentryProbe("bls", async () => {
     const payload = { seriesid: [] };
     if (env.BLS_API_KEY) payload.registrationkey = env.BLS_API_KEY;
@@ -2705,7 +3284,8 @@ function probeBLS(env) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
-    if (r.status === 429) return { status: "fail", message: "HTTP 429 — rate limited" + (env.BLS_API_KEY ? "" : " (no API key, 25/day limit)") };
+    // Quota exhaustion, not an outage: salary data falls back to other sources.
+    if (r.status === 429) return { status: "warn", message: "HTTP 429: daily quota used" + (env.BLS_API_KEY ? "" : " (no API key, 25/day limit)") + "; salary uses fallback" };
     if (r.status === 400 || r.ok) return { message: env.BLS_API_KEY ? "API reachable (v2 key)" : "API reachable (v1 no key, 25/day)" };
     return { status: "fail", message: `HTTP ${r.status}` };
   });
@@ -2713,9 +3293,13 @@ function probeBLS(env) {
 
 function probeJSearch(env) {
   return sentryProbe("jsearch", async () => {
-    if (!env.RAPIDAPI_KEY) return { status: "warn", message: "Key not configured" };
+    // Job search reads env.JSEARCH_KEY (see jobSearch); the probe must check the same secret.
+    if (!env.JSEARCH_KEY) {
+      if (env.ADZUNA_APP_ID && env.ADZUNA_APP_KEY) return { status: "unconfigured", message: "Not configured; job search uses Adzuna" };
+      return { status: "warn", message: "Not configured, and no Adzuna fallback: job search unavailable" };
+    }
     const r = await sentryFetch("https://jsearch.p.rapidapi.com/search-v2?query=test&num_pages=1", {
-      headers: { "x-rapidapi-key": env.RAPIDAPI_KEY, "x-rapidapi-host": "jsearch.p.rapidapi.com" },
+      headers: { "x-rapidapi-key": env.JSEARCH_KEY, "x-rapidapi-host": "jsearch.p.rapidapi.com" },
     });
     if (!r.ok) return { status: "fail", message: `HTTP ${r.status}` };
     return { message: "Search endpoint OK" };
@@ -2725,7 +3309,7 @@ function probeJSearch(env) {
 function probeBrowserRendering(env) {
   return sentryProbe("browser_rendering", async () => {
     if (!env.CF_BROWSER_RENDERING_ACCOUNT_ID || !env.CF_BROWSER_RENDERING_TOKEN)
-      return { status: "warn", message: "Not configured" };
+      return { status: "unconfigured", message: "Not configured; PDF downloads open the browser print dialog" };
     const r = await sentryFetch(
       `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(env.CF_BROWSER_RENDERING_ACCOUNT_ID)}/browser-rendering`,
       { headers: { "Authorization": `Bearer ${env.CF_BROWSER_RENDERING_TOKEN}` } }
@@ -2795,68 +3379,86 @@ async function runSentryChecks(env) {
   const prevMap = {};
   if (prev && prev.checks) prev.checks.forEach(c => { prevMap[c.name] = c; });
 
-  const checks = await Promise.allSettled([
-    probeKV(env), probeStripe(env), probeResend(env), probeGoogleOAuth(),
-    probeLinkedIn(), probeAdzuna(env), probeBLS(env), probeJSearch(env),
-    probeBrowserRendering(env), probeWorkersAI(env), probeStaticSite(),
-    probeSystemFlags(env), probeCronHealth(env),
-  ]);
-
-  const results = checks.map(c => c.status === "fulfilled" ? c.value : {
-    name: "unknown", status: "fail", latencyMs: 0, message: c.reason?.message || "Check crashed", checkedAt: t0,
+  // Name and probe side by side, so a rejected probe is always attributed to
+  // its own service. Names match what each probe reports.
+  const PROBES = [
+    ["kv", () => probeKV(env)], ["stripe", () => probeStripe(env)], ["resend", () => probeResend(env)],
+    ["google_oauth", () => probeGoogleOAuth()], ["linkedin_oauth", () => probeLinkedIn()],
+    ["adzuna", () => probeAdzuna(env)], ["bls", () => probeBLS(env)], ["jsearch", () => probeJSearch(env)],
+    ["browser_rendering", () => probeBrowserRendering(env)], ["workers_ai", () => probeWorkersAI(env)],
+    ["static_site", () => probeStaticSite()], ["system_flags", () => probeSystemFlags(env)],
+    ["cron_health", () => probeCronHealth(env)],
+  ];
+  const checks = await Promise.allSettled(PROBES.map(([, run]) => Promise.resolve().then(run)));
+  const results = checks.map((c, i) => c.status === "fulfilled" ? { ...c.value, name: PROBES[i][0] } : {
+    name: PROBES[i][0], status: "fail", latencyMs: 0, message: c.reason?.message || "Check crashed", checkedAt: t0,
   });
 
-  const failedCritical = results.some(c => c.status === "fail" && SENTRY_CRITICAL.has(c.name));
-  const anyWarn = results.some(c => c.status === "warn");
-  const anyFail = results.some(c => c.status === "fail");
-  const overallStatus = failedCritical ? "down" : anyFail ? "degraded" : anyWarn ? "degraded" : "ok";
+  const overallStatus = _sentryOverall(results);
 
   const report = { overallStatus, checkedAt: t0, selfLatencyMs: Date.now() - t0, checks: results };
   await env.HIREFLOW_KV.put("sentry:latest", JSON.stringify(report));
 
   const newFailures = [];
   for (const c of results) {
+    // One pointer per service to its open incident, so lookups never depend on
+    // listing incident keys (a capped list() returns the oldest keys only).
+    const openKey = `sentry:open:${c.name}`;
     if (c.status !== "fail") {
       await env.HIREFLOW_KV.delete(`sentry:consecutive_fail:${c.name}`);
-      const wasFailing = prevMap[c.name] && prevMap[c.name].status === "fail";
-      if (wasFailing) {
-        const incKeys = await env.HIREFLOW_KV.list({ prefix: "sentry:incident:", limit: 50 });
-        for (const ik of incKeys.keys) {
-          try {
-            const inc = JSON.parse(await env.HIREFLOW_KV.get(ik.name) || "null");
-            if (inc && inc.service === c.name && !inc.resolvedAt) {
-              inc.resolvedAt = t0;
-              await env.HIREFLOW_KV.put(ik.name, JSON.stringify(inc), { expirationTtl: 2592000 });
-            }
-          } catch {}
-        }
+      const openInc = await env.HIREFLOW_KV.get(openKey);
+      if (openInc) {
+        try {
+          const inc = JSON.parse(await env.HIREFLOW_KV.get(openInc) || "null");
+          if (inc && !inc.resolvedAt) {
+            // Evidence of recovery: the passing check that closed it.
+            inc.resolvedAt = c.checkedAt || t0;
+            inc.resolvedBy = { checkedAt: c.checkedAt || t0, status: c.status, message: c.message };
+            await env.HIREFLOW_KV.put(openInc, JSON.stringify(inc), { expirationTtl: 2592000 });
+          }
+        } catch {}
+        await env.HIREFLOW_KV.delete(openKey);
       }
       continue;
     }
-    const countRaw = await env.HIREFLOW_KV.get(`sentry:consecutive_fail:${c.name}`);
-    const count = (Number(countRaw) || 0) + 1;
-    await env.HIREFLOW_KV.put(`sentry:consecutive_fail:${c.name}`, String(count), { expirationTtl: 900 });
+    // {count, since}: since = first failing check of this streak. Older values
+    // were a bare count string.
+    const failKey = `sentry:consecutive_fail:${c.name}`;
+    let streak = null;
+    try { streak = JSON.parse(await env.HIREFLOW_KV.get(failKey) || "null"); } catch {}
+    const checkAt = c.checkedAt || t0;
+    if (typeof streak === "number") streak = { count: streak, since: checkAt, lastAt: 0 };
+    if (!streak || typeof streak !== "object") streak = { count: 0, since: checkAt, lastAt: 0 };
+    // A rerun carrying the same check time is the same evidence, not a new failure.
+    const count = checkAt > (Number(streak.lastAt) || 0) ? (Number(streak.count) || 0) + 1 : (Number(streak.count) || 1);
+    await env.HIREFLOW_KV.put(failKey, JSON.stringify({ count, since: streak.since, lastAt: Math.max(checkAt, Number(streak.lastAt) || 0) }), { expirationTtl: 900 });
     if (count >= 2) {
       const dedupKey = `sentry:alert_sent:${c.name}`;
       if (!(await env.HIREFLOW_KV.get(dedupKey))) {
         newFailures.push(c);
         await env.HIREFLOW_KV.put(dedupKey, "1", { expirationTtl: 900 });
       }
-      // Only create one incident per service while it is still failing. Reuse
-      // the existing open incident instead of stamping a new KV key every check.
-      const incKeys = await env.HIREFLOW_KV.list({ prefix: "sentry:incident:", limit: 50 });
-      let hasOpen = false;
-      for (const ik of incKeys.keys) {
-        try {
-          const inc = JSON.parse(await env.HIREFLOW_KV.get(ik.name) || "null");
-          if (inc && inc.service === c.name && !inc.resolvedAt) { hasOpen = true; break; }
-        } catch {}
-      }
-      if (!hasOpen) {
-        await env.HIREFLOW_KV.put(`sentry:incident:${t0}:${c.name}`, JSON.stringify({
+      const openInc = await env.HIREFLOW_KV.get(openKey);
+      let inc = null;
+      if (openInc) { try { inc = JSON.parse(await env.HIREFLOW_KV.get(openInc) || "null"); } catch {} }
+      const seenAt = c.checkedAt || t0;
+      if (inc && !inc.resolvedAt) {
+        // Count a check once even if two runs (cron + "Run check now") report it.
+        if (seenAt > (inc.lastSeenAt || 0)) { inc.lastSeenAt = seenAt; inc.occurrences = (inc.occurrences || 1) + 1; inc.message = c.message; }
+        await env.HIREFLOW_KV.put(openInc, JSON.stringify(inc), { expirationTtl: 2592000 });
+      } else {
+        // Key derived from the streak start, so concurrent runs that both miss
+        // the open pointer write the same incident instead of two.
+        const key = `sentry:incident:${streak.since}:${c.name}`;
+        let existing = null;
+        try { existing = JSON.parse(await env.HIREFLOW_KV.get(key) || "null"); } catch {}
+        await env.HIREFLOW_KV.put(key, JSON.stringify({
           service: c.name, status: c.status, message: c.message,
-          detectedAt: t0, resolvedAt: null,
+          detectedAt: streak.since, lastSeenAt: seenAt,
+          occurrences: existing && !existing.resolvedAt ? Math.max(Number(existing.occurrences) || 1, count) : count,
+          resolvedAt: null,
         }), { expirationTtl: 2592000 });
+        await env.HIREFLOW_KV.put(openKey, key, { expirationTtl: 2592000 });
       }
     }
   }
@@ -2915,29 +3517,81 @@ async function sendSentryRecovery(env) {
   }).catch(() => {});
 }
 
+function _sentryOverall(results) {
+  const failedCritical = results.some(c => c.status === "fail" && SENTRY_CRITICAL.has(c.name));
+  const anyFail = results.some(c => c.status === "fail");
+  const anyWarn = results.some(c => c.status === "warn");
+  return failedCritical ? "down" : (anyFail || anyWarn) ? "degraded" : "ok";
+}
+
+// Current health and incident history, kept apart. Incidents are grouped per
+// service. An incident written before open-pointers existed may never have been
+// closed; when its service is healthy now it is shown as "unresolved record",
+// not as recovered, because no recovery timestamp was recorded.
+const SENTRY_STALE_MS = 15 * 60000;      // 3 missed 5-minute cron runs
+const SENTRY_VIEW_MAX_INCIDENTS = 500;   // newest records read; older ones counted by key only
+async function _sentryView(env, report) {
+  // Keys are sentry:incident:<ms>:<service>; listing is cheap and paginated,
+  // values are read (in bulk) only for the newest SENTRY_VIEW_MAX_INCIDENTS.
+  const keys = (await _listKeys(env, "sentry:incident:")).sort((x, y) => {
+    const tx = Number(x.split(":")[2]) || 0, ty = Number(y.split(":")[2]) || 0;
+    return ty - tx;
+  });
+  const readKeys = keys.slice(0, SENTRY_VIEW_MAX_INCIDENTS);
+  const incidents = (await _readPrefixJSON(env, "sentry:incident:", false, readKeys)).filter(i => i && i.service);
+  incidents.sort((a, b) => (b.detectedAt || 0) - (a.detectedAt || 0));
+  const now = Date.now();
+  // A non-numeric or future checkedAt gives no usable age: unknown, so stale.
+  const checkedAt = report && report.checkedAt;
+  const ageMs = typeof checkedAt === "number" && Number.isFinite(checkedAt) && checkedAt > 0 && now - checkedAt >= 0 ? now - checkedAt : null;
+  const stale = ageMs == null || ageMs > SENTRY_STALE_MS;
+  const current = {};
+  if (!stale) for (const c of (report && report.checks) || []) current[c.name] = c;
+  const groups = {};
+  for (const i of incidents) {
+    const g = groups[i.service] || (groups[i.service] = { service: i.service, incidents: 0, occurrences: 0, open: 0,
+      firstDetectedAt: i.detectedAt, lastSeenAt: 0, lastMessage: "", lastResolvedAt: null, unresolvedRecords: 0 });
+    g.incidents++;
+    g.occurrences += Number(i.occurrences) || 1;
+    g.firstDetectedAt = Math.min(g.firstDetectedAt || Infinity, i.detectedAt || Infinity);
+    const seen = i.lastSeenAt || i.detectedAt || 0;
+    if (seen > g.lastSeenAt) { g.lastSeenAt = seen; g.lastMessage = i.message || ""; }
+    if (i.resolvedAt) g.lastResolvedAt = Math.max(g.lastResolvedAt || 0, i.resolvedAt);
+    else g.open++;
+  }
+  for (const g of Object.values(groups)) {
+    const cur = current[g.service];
+    g.currentStatus = cur ? cur.status : "unknown";
+    g.currentCheckedAt = cur ? cur.checkedAt : null;
+    // Without a fresh check there is no evidence either way.
+    // Only a fresh "ok" is healthy; "warn" is degraded; anything else proves nothing.
+    if (g.open && (!cur || !["ok", "warn", "fail"].includes(cur.status))) g.state = "open_record_status_unknown";
+    else if (g.open && cur.status === "ok") { g.unresolvedRecords = g.open; g.state = "unresolved_record_now_healthy"; }
+    else if (g.open && cur.status === "warn") { g.unresolvedRecords = g.open; g.state = "open_record_now_degraded"; }
+    else if (g.open) g.state = "ongoing";
+    else g.state = "resolved";
+  }
+  const serviceGroups = Object.values(groups).sort((a, b) => b.lastSeenAt - a.lastSeenAt);
+  return {
+    report, reportAgeMs: ageMs, stale, staleAfterMs: SENTRY_STALE_MS,
+    serviceGroups,
+    incidentTotal: keys.length,
+    incidentsRead: incidents.length,
+    truncated: keys.length > readKeys.length,
+    incidents: incidents.slice(0, 50),
+    retentionDays: 30,
+  };
+}
+
 async function adminGetSentry(req, env) {
   await requireAdmin(req, env);
   const reportRaw = await env.HIREFLOW_KV.get("sentry:latest");
-  const report = reportRaw ? JSON.parse(reportRaw) : null;
-  const incidentKeys = await env.HIREFLOW_KV.list({ prefix: "sentry:incident:", limit: 100 });
-  const incidents = [];
-  for (const k of incidentKeys.keys) {
-    try { incidents.push(JSON.parse(await env.HIREFLOW_KV.get(k.name) || "null")); } catch {}
-  }
-  incidents.sort((a, b) => (b?.detectedAt || 0) - (a?.detectedAt || 0));
-  return { report, incidents: incidents.filter(Boolean).slice(0, 50) };
+  return await _sentryView(env, reportRaw ? JSON.parse(reportRaw) : null);
 }
 
 async function adminRunSentry(req, env) {
   await requireAdmin(req, env);
-  const report = await runSentryChecks(env);
-  const incidentKeys = await env.HIREFLOW_KV.list({ prefix: "sentry:incident:", limit: 100 });
-  const incidents = [];
-  for (const k of incidentKeys.keys) {
-    try { incidents.push(JSON.parse(await env.HIREFLOW_KV.get(k.name) || "null")); } catch {}
-  }
-  incidents.sort((a, b) => (b?.detectedAt || 0) - (a?.detectedAt || 0));
-  return { report, incidents: incidents.filter(Boolean).slice(0, 50) };
+  return await _sentryView(env, await runSentryChecks(env));
 }
 
 // ============ Weekly "log your win" email nudge (cron-driven) ============

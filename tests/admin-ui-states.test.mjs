@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -98,7 +99,7 @@ const covCells = (page) => page.$$eval('#q-coverage tbody tr', trs => Object.fro
 
 async function openAdmin(t, seed, ctl, opts = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'applio-adminstates-'));
-  let src = readFileSync(join(ROOT, 'worker', 'worker.js'), 'utf8');
+  let src = opts.workerSrc || readFileSync(join(ROOT, 'worker', 'worker.js'), 'utf8');
   if (opts.verified) {
     const marker = 'const ANALYTICS_DEPLOY_VERIFIED = {};';
     assert.ok(src.includes(marker));
@@ -208,7 +209,8 @@ test('cohort table and CSV: any-time vs recorded 7-day share, pending, before-bo
   assert.deepEqual(head, ['Week of', 'Signups', 'Used AI or exported, any time', 'Exported, any time', 'Recorded activation, days 0-7', 'Returned, days 1-7']);
   assert.match(rows['2027-01-04'][3], /^1 of 4 \(at least 25%\) 2 timing unknown, 1 no record$/);
   assert.match(rows['2027-01-04'][1], /^3 \(75%\)$/, 'any-time column is separate');
-  assert.match(rows['2026-12-28'][3], /unknown no mature signups this week after the first observed first-use timestamp/);
+  assert.match(rows['2026-12-28'][3], /unknown no mature signups after the earliest first-use timestamp/);
+  assert.doesNotMatch(rows['2026-12-28'][3], /no first-use timestamp observed yet/, 'timestamps exist: not the "none observed" case');
   assert.match(rows['2027-01-11'][3], /^0 of 1 \(at least 0%\) 1 no record 1 still pending$/);
   assert.match(rows['2027-01-18'][3], /^pending$/);
   assert.match(rows['2027-01-18'][4], /^pending$/);
@@ -235,6 +237,7 @@ test('cohort table when no first-use timestamp exists yet', { skip }, async (t) 
   await page.waitForFunction(() => document.querySelectorAll('#q-cohorts tbody tr').length >= 1 && !/Loading/.test(document.querySelector('#q-cohorts tbody').innerText), null, { timeout: 15000 });
   const txt = await page.textContent('#q-cohorts tbody');
   assert.match(txt, /no first-use timestamp observed yet/);
+  assert.doesNotMatch(txt, /after the earliest first-use timestamp/, 'no timestamps at all: not the "none after the earliest" case');
   assert.match(await page.textContent('#q-cohort-note'), /none has been observed yet/);
 });
 
@@ -383,10 +386,14 @@ test('timezone and rollout copy: viewer in Tokyo sees the boundary in New York t
   assert.match(note, /deploy date is not verified, so every return shown is approximate/);
   const cov = await page.$$eval('#q-coverage tbody tr', trs => Object.fromEntries(trs.map(tr => [tr.querySelector('th').innerText, tr.innerText.replace(/\s+/g, ' ')])));
   assert.equal(await page.textContent('#q-coverage thead th:nth-child(2)'), 'Cohort start');
-  assert.ok(Object.values(cov).every(r => /code date; deploy not verified/.test(r) && /rollout: may include users created before the deploy/.test(r)), JSON.stringify(cov));
-  assert.match(cov['First-touch channel'], /at least .*writes can be lost/);
-  assert.equal(/writes can be lost/.test(cov['Onboarding answers saved']), false, 'separate key, no record rewrite race');
-  assert.match(await page.textContent('#q-onb-cohort'), /deploy date is not verified/);
+  assert.ok(Object.values(cov).every(r => /\bcode date\b/.test(r) && /at least \d.*\brollout\b/.test(r)), JSON.stringify(cov));
+  assert.match(cov['First-touch channel'], /at least .*write loss/);
+  assert.equal(/write loss/.test(cov['Onboarding answers saved']), false, 'separate key, no record rewrite race');
+  assert.match(await page.textContent('#q-onb-cohort'), /event deploy not verified, so the event count is a lower bound/);
+  // The tags are defined once, in the section Details, with each field's note.
+  const det = await page.textContent('#cov-details');
+  assert.match(det, /code date.*no verified deploy date.*git code date.*rollout.*created before the deploy.*write loss.*concurrent account write.*lower bound/s);
+  assert.match(det, /First-touch channel\s*Captured at signup/);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('button[data-csv="coverage"]')]);
   const { head, rows } = parseCsv(readFileSync(await dl.path(), 'utf8'));
   assert.deepEqual(head, COVERAGE_HEAD);
@@ -409,20 +416,20 @@ test('verified deploy later than code date: cohort starts after it; write-loss c
   const { page } = await openAdmin(t, rolloutSeed(), {}, { verified: { firstTouch: '2026-09-20', onboardingAnswers: '2026-08-27', onboardingCompleteEvent: '2026-12-03', dayBucketsInNY: '2027-01-05', selfReportedSource: '2026-02-30' } });
   await page.waitForFunction(() => document.querySelectorAll('#q-cohorts tbody tr').length >= 4, null, { timeout: 15000 });
   const cov = await page.$$eval('#q-coverage tbody tr', trs => Object.fromEntries(trs.map(tr => [tr.querySelector('th').innerText, tr.innerText.replace(/\s+/g, ' ')])));
-  assert.match(cov['First-touch channel'], /^First-touch channel 2026-09-21 day after verified deploy 2026-09-20 \(code 2026-09-15\)/);
-  assert.match(cov['First-touch channel'], /at least .*writes can be lost/, 'verified rollout, but the field can still be lost to a race');
-  assert.equal(/rollout: may include/.test(cov['First-touch channel']), false);
-  assert.match(cov['Onboarding answers saved'], /2026-08-28 day after verified deploy 2026-08-27/);
-  assert.match(cov['Onboarding answers saved'], /recorded field, verified cohort/);
+  assert.match(cov['First-touch channel'], /^First-touch channel 2026-09-21 verified deploy 2026-09-20 /);
+  assert.match(cov['First-touch channel'], /at least .*write loss$/, 'verified rollout, but the field can still be lost to a race');
+  assert.equal(/rollout|code date/.test(cov['First-touch channel']), false);
+  assert.match(cov['Onboarding answers saved'], /2026-08-28 verified deploy 2026-08-27/);
+  assert.doesNotMatch(cov['Onboarding answers saved'], /rollout|write loss|code date/, 'verified and race-free: no caveat tags');
   assert.equal(/at least/.test(cov['Onboarding answers saved']), false, 'verified and race-free: exact recorded-field coverage');
-  assert.match(cov['Self-reported source'], /code date; deploy not verified \(configured date "2026-02-30" ignored/);
-  assert.match(cov['Any tracked feature event'], /code date; deploy not verified/, 'unverified row alongside verified ones');
-  assert.match(await page.textContent('#q-onb-cohort'), /verified deploy, and this cohort starts the day after it \(2026-12-04\)/);
+  assert.match(cov['Self-reported source'], /code date; set deploy date "2026-02-30" ignored \(invalid\)/);
+  assert.match(cov['Any tracked feature event'], /\bcode date\b.*\brollout\b/, 'unverified row alongside verified ones');
+  assert.match(await page.textContent('#q-onb-cohort'), /^Same cohort \(created since 2026-12-04, \d+ users\).*\(event deploy verified; cohort starts the day after it\)\./);
   const note = await page.textContent('#q-cohort-note');
   assert.match(note, /verified deployed on 2027-01-05; returns for signups on or before that day are approximate/);
   await shot(page, '#q-coverage >> xpath=ancestor::section[1]', 'coverage-verified'); await shot(page, '#q-cohorts >> xpath=ancestor::section[1]', 'cohorts-verified');
   const rows = await page.$$eval('#q-cohorts tbody tr', trs => Object.fromEntries(trs.map(tr => [tr.querySelector('th').innerText, tr.querySelectorAll('td')[4].innerText.replace(/\s+/g, ' ')])));
-  assert.match(rows['2027-01-04'], /^about .*approximate, see note/, 'week includes signups on 2027-01-05');
+  assert.match(rows['2027-01-04'], /^about \d+ \(\d+(\.\d+)?%\) of \d+, approx\./, 'week includes signups on 2027-01-05: still marked approximate');
   assert.equal(/about|approximate/.test(rows['2027-01-11']), false, 'after the verified day: exact');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('button[data-csv="coverage"]')]);
   const { head, rows: csv } = parseCsv(readFileSync(await dl.path(), 'utf8'));
@@ -441,7 +448,7 @@ test('verified deploy later than code date: cohort starts after it; write-loss c
   assert.deepEqual(cells['First-touch channel'].slice(0, 2), ['9', '2']);
   assert.match(cells['First-touch channel'][2], /^at least 22\.2%/);
   assert.deepEqual(cells['Onboarding answers saved'].slice(0, 2), ['10', '1']);
-  assert.match(cells['Onboarding answers saved'][2], /^10%recorded field, verified cohort$/);
+  assert.match(cells['Onboarding answers saved'][2], /^10%$/, 'exact: no lower bound, no caveat tag');
   assert.deepEqual(cells['Any tracked feature event'].slice(0, 2), ['10', '2']);
 });
 
@@ -610,7 +617,7 @@ test('AI and feature counters: absent, valid zero, invalid and legacy states ren
   let ai = await text('#ai-bars');
   assert.match(ai, /Tailor to Job1 user\s*not recorded/, 'per-user count kept, event counter marked not recorded');
   assert.doesNotMatch(ai, /No AI usage yet/);
-  assert.match(ai, /not a verified deploy date/);
+  assert.match(ai, /from code dated 2026-07-12, deploy not verified\).*Both are lower bounds\./);
   assert.match(await text('#feature-bars'), /PDF Download1 user\s*not recorded/);
   assert.match(await text('#pay'), /total not recorded.*The total counter is not recorded\. No per-action counters are recorded\. User records show 1 user who used AI/);
   assert.doesNotMatch(await text('#pay'), /No AI activity yet/);
@@ -658,7 +665,7 @@ test('AI and feature counters: absent, valid zero, invalid and legacy states ren
   assert.equal(r.aiSeg, true);
   assert.equal(r.ftSeg, false, 'all-zero valid totals draw no bar');
   assert.match(r.pay, /7 actions counted/);
-  assert.match(r.rep, /^Repeat AI use \(2\+ AI actions, all time\)50%.*1 of 2 users with a recorded AI count had 2\+ AI actions, all time\. Not a return-visit measure: both actions can happen in one session\. 1 users marked as AI users have no count and are excluded/);
+  assert.match(r.rep, /^Repeat AI use \(2\+ AI actions, all time\)50%.*1 of 2 users with a recorded AI count had 2\+ AI actions, all time; not a return-visit measure\. 1 users marked as AI users have no count and are excluded\..*Lower bound\./);
 
   // New meta, nothing at all: genuine empty states, and an aiCounted of 0 is unknown, not 0%.
   r = await render({ counterMeta: { aiTotal: 'absent', aiActions: {}, features: {} }, aiUses: 0, usedAi: 0, aiByAction: {}, usersByFeature: {}, featureUsage: {}, usersByNonAiFeature: {}, aiCounted: 0, aiRepeat: 0, aiRepeatRate: null });
@@ -742,7 +749,7 @@ test('Users by country: hover-free table, scope and coverage; unavailable, empty
   await page.waitForSelector('#geo-table');
   const norm = (x) => x.replace(/\s+/g, ' ').trim();
   // Real worker path: 2 of 3 users located.
-  assert.match(norm(await page.textContent('#geo-sub')), /All time: each user's most recent country seen by the server/);
+  assert.match(norm(await page.textContent('#geo-sub')), /^All time, each user's most recent country\. Full list in the table below\.$/);
   assert.match(norm(await page.textContent('#geo-cover')), /^2 of 3 users have a recorded country; the other 1 is not on the map\. Shares are of located users\.$/);
   assert.deepEqual(await page.$$eval('#geo-table tbody tr', trs => trs.map(tr => [...tr.cells].map(c => c.textContent))), [['United States', '1', '50%'], ['United Kingdom', '1', '50%']]);
   assert.equal(await page.getAttribute('#geo-map-svg', 'role'), 'img');
@@ -806,12 +813,26 @@ test('narrow layout: coverage, cohort and directory tables become labeled row ca
   }
   // Coverage: every column (value plus caveat) visible in the first card; no tall blank row.
   const cov = await page.$eval('#q-coverage tbody tr', tr => ({ text: tr.innerText.replace(/\s+/g, ' '), h: tr.getBoundingClientRect().height }));
-  assert.match(cov.text, /2026-09-15 code date; deploy not verified 12 3 at least 25% rollout: may include users created before the deploy; writes can be lost/);
+  assert.match(cov.text, /2026-09-15 code date 12 3 at least 25% rollout, write loss/);
   assert.ok(cov.h < 520, 'card height ' + cov.h);
 
   // Accessibility tree (Chromium): table semantics survive display:block.
   const covSnap = await page.locator('#q-coverage').ariaSnapshot();
-  for (const h of ['Field', 'Cohort start', 'Eligible users', 'With data', 'Coverage', 'Notes']) assert.match(covSnap, new RegExp('columnheader "' + h + '"'));
+  for (const h of ['Field', 'Cohort start', 'Eligible users', 'With data', 'Coverage']) assert.match(covSnap, new RegExp('columnheader "' + h + '"'));
+  assert.doesNotMatch(covSnap, /columnheader "Notes"/, 'per-field notes moved to the section Details');
+  // The moved notes are reachable: keyboard-open the section Details, then read them as visible text and in the AX tree.
+  assert.equal(await page.$eval('#cov-details', d => d.open), false, 'collapsed by default');
+  await page.focus('#cov-details > summary');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.$eval('#cov-details', d => d.open), true, 'Enter opens the coverage Details');
+  const notesVis = (await page.innerText('#cov-notes')).replace(/\s+/g, ' ');
+  assert.match(notesVis, /First-touch channel Captured at signup/);
+  assert.match(notesVis, /Self-reported source Optional question; unanswered is unknown, not zero/);
+  const notesAx = await page.locator('#cov-notes').ariaSnapshot();
+  assert.match(notesAx, /term: First-touch channel/);
+  assert.match(notesAx, /definition: Captured at signup/);
+  await page.keyboard.press('Enter');
+  assert.equal(await page.$eval('#cov-details', d => d.open), false, 'Enter closes it again');
   assert.match(covSnap, /rowheader "First-touch channel"/, 'visual data-label is not part of the accessible name');
   assert.match(covSnap, /- cell "12"/);
   assert.doesNotMatch(covSnap, /cell "Eligible users 12"/);
@@ -831,7 +852,7 @@ test('narrow layout: coverage, cohort and directory tables become labeled row ca
   const role = (n) => n && n.role && n.role.value;
   const kids = (n) => (n.childIds || []).map(id => byId.get(id)).filter(Boolean).flatMap(c => c.ignored || role(c) === 'generic' || role(c) === 'none' ? kids(c) : [c]);
   const axTable = (name) => nodes.find(n => role(n) === 'table' && n.name && n.name.value === name);
-  for (const [name, expectHeads] of [['Coverage of each tracked field', ['Field', 'Cohort start', 'Eligible users', 'With data', 'Coverage', 'Notes']], ['User directory', null]]) {
+  for (const [name, expectHeads] of [['Coverage of each tracked field', ['Field', 'Cohort start', 'Eligible users', 'With data', 'Coverage']], ['User directory', null]]) {
     const tbl = axTable(name) || nodes.find(n => role(n) === 'table' && kids(n).some(g => kids(g).some(r => kids(r).some(c => c.name && /^Email/.test(c.name.value)))));
     assert.ok(tbl, 'AX table ' + name);
     const rows = kids(tbl).flatMap(g => role(g) === 'rowgroup' ? kids(g) : [g]).filter(r => role(r) === 'row');
@@ -839,7 +860,9 @@ test('narrow layout: coverage, cohort and directory tables become labeled row ca
     const heads = headCells.map(c => c.name.value.replace(/[\u2195\u2191\u2193]/g, '').trim());
     // CDP names reflect CSS text-transform (uppercase headers); compare case-insensitively.
     if (expectHeads) assert.deepEqual(heads.map(h => h.toLowerCase()), expectHeads.map(h => h.toLowerCase()), name + ' headers in order');
-    assert.ok(heads.length >= 6, name + ' header count ' + heads.length);
+    // Exact count where the columns are listed (Coverage: 5 since the Notes column moved to Details); a floor for the directory.
+    if (expectHeads) assert.equal(heads.length, expectHeads.length, name + ' header count ' + heads.length);
+    else assert.ok(heads.length >= 6, name + ' header count ' + heads.length);
     for (const r of rows.slice(1)) {
       const cells = kids(r).filter(c => ['cell', 'rowheader', 'gridcell'].includes(role(c)));
       assert.equal(cells.length, heads.length, name + ': row cells align with headers');
@@ -906,9 +929,9 @@ test('activation, return and WAU/MAU rates: valid, empty, contradictory, missing
   assert.match(r.act, /^77\.3%109 of 141 with recorded AI or export \(legacy count\)$/);
   assert.deepEqual(r.removed, []);
   assert.equal(r.target, false, 'no uncalibrated activation target anywhere on the page');
-  assert.match(r.ret, /^Recorded return rate78%.*110 of 141 tracked users have 2\+ recorded active days, all time\. Not complete retention\..*Tracking may have started after signup and writes can be lost, so users below 2 days are not proven non-returners.*users created since 2026-07-12, the git date the day tracker was added \(not a verified deploy date\)/);
+  assert.match(r.ret, /^Recorded return rate78%.*110 of 141 tracked users have 2\+ recorded active days, all time \(lower bound\)\..*Tracking may have started after signup and writes can be lost, so users below 2 days are not proven non-returners.*users created since 2026-07-12, the git date the day tracker was added \(not a verified deploy date\)/);
   assert.doesNotMatch(r.ret, /Excluded/);
-  assert.match(r.stick, /60\.4%.*55 weekly of 91 monthly active users: a recorded active day or last-seen time in the last 7 and 30 America\/New_York days, today partial/);
+  assert.match(r.stick, /60\.4%.*55 weekly of 91 monthly active users \(last 7 and 30 America\/New_York days, today partial\)\./);
   assert.match(r.wcard, /55.*last 7 America\/New_York days \(today partial\)\. 12 active today/);
   // (0,0): empty cohort, unknown not 0%.
   r = await render({ total: 0, activated: 0, activationRate: null, returning: 0, returnObserved: 0, returnRate: null, wau: 0, mau: 0, stickiness: null, activeToday: 0 });
@@ -1946,7 +1969,7 @@ test('freshness: the 7-day range is explicit; an older anchored response and a t
   const { page, errors } = await openAdmin(t, cohortSeed(), {}, { clock: true });
   await page.waitForFunction(() => window.LAST_ANALYTICS && /Window:/.test(document.getElementById('stocks').textContent), null, { timeout: 15000 });
   const txt = async () => [(await page.innerText('#crypto')).replace(/\s+/g, ' '), (await page.innerText('#stocks')).replace(/\s+/g, ' ')];
-  for (const c of await txt()) { assert.match(c, /Window: 2027-01-14 to 2027-01-20 \(America\/New_York days\), as of this response\./); assert.doesNotMatch(c, /earlier report day/); }
+  for (const c of await txt()) { assert.match(c, /Window: 2027-01-14 to 2027-01-20 \(America\/New_York days\)\./); assert.doesNotMatch(c, /earlier report day/); }
   // Synthetic older anchored response rendered "today": range shown, flagged older.
   await page.evaluate(() => { const d = structuredClone(LAST_ANALYTICS); d.reportDay = '2027-01-18'; d.dailyBreakdown = d.dailyBreakdown.slice(0, -2);
     renderFeatureAdoption(d); renderExportBars(d); });
@@ -1969,7 +1992,7 @@ test('freshness: the 7-day range is explicit; an older anchored response and a t
   for (const tz of [undefined, 'Not/AZone', 42]) {
     const c = await page.evaluate((tz) => { const d = structuredClone(LAST_ANALYTICS); if (tz === undefined) delete d.reportTimezone; else d.reportTimezone = tz;
       renderFeatureAdoption(d); return document.getElementById('crypto').innerText.replace(/\s+/g, ' '); }, tz);
-    assert.match(c, /Window: 2027-01-14 to 2027-01-20 \(report time zone not reported or invalid\), as of this response\./, String(tz));
+    assert.match(c, /Window: 2027-01-14 to 2027-01-20 \(report time zone not reported or invalid\)\./, String(tz));
     assert.doesNotMatch(c, /earlier report day|today \(/, String(tz));
   }
   assert.deepEqual(errors, []);
@@ -1981,7 +2004,7 @@ test('freshness: browser zone differs from the report zone; the warning follows 
   await page.waitForFunction(() => window.LAST_ANALYTICS && /Window:/.test(document.getElementById('crypto').textContent), null, { timeout: 15000 });
   assert.equal(await page.evaluate(() => new Date().getDate()), 21, 'browser-local day is the 21st');
   const c = (await page.innerText('#crypto')).replace(/\s+/g, ' ');
-  assert.match(c, /Window: 2027-01-14 to 2027-01-20 \(America\/New_York days\), as of this response\./);
+  assert.match(c, /Window: 2027-01-14 to 2027-01-20 \(America\/New_York days\)\./);
   assert.doesNotMatch(c, /earlier report day/, 'not flagged just because the browser zone is ahead');
   assert.deepEqual(errors, []);
 });
@@ -2324,26 +2347,26 @@ test('outcomes: missing fields, no responses, a genuine zero and real answers re
   assert.match(x.win, /unknown/);
   assert.doesNotMatch(x.win, /0%|no responses/);
   assert.match(x.grid, /Interview reports\s*unknown/, 'a missing event count is unknown, not 0');
-  assert.match(x.rows, /Exporters since unknown date \(denominator\)\s*unknown in this response/);
+  assert.match(x.rows, /Cohort size: accounts created on or after an unknown date that have ever exported\s*unknown in this response/);
   assert.match(x.rows, /Reported an interview or offer\s*unknown in this response/);
   // No respondents yet (exporters exist): a real 0 of N coverage, and no win share at all.
   x = await r(full, { since: '2026-08-29', exportersSince: 75, respondentsAmongExporters: 0, responseRateProxy: 0, respondents: 0, respondentsWithWin: 0, winShareOfRespondents: null, responses: 0, interview: 0, offer: 0, no: 0 });
   assert.match(x.win, /no responses.*Not evidence of zero wins/);
   assert.doesNotMatch(x.win, /\d%/);
-  assert.match(x.rows, /Response coverage \(answered, of those exporters\)\s*0 of 75 \(0%\)/);
+  assert.match(x.rows, /Cohort coverage: of those, answered\s*0 of 75 \(0%\)/);
   assert.match(x.rows, /Reported an interview or offer\s*no responses yet/);
   assert.match(x.grid, /Interview reports\s*0\s*answers logged; none yet/);
   // Genuine zero wins among respondents: 0% is now true and shown.
   x = await r(full, { since: '2026-08-29', exportersSince: 10, respondentsAmongExporters: 4, responseRateProxy: 40, respondents: 4, respondentsWithWin: 0, winShareOfRespondents: 0, responses: 4, interview: 0, offer: 0, no: 4 });
-  assert.match(x.win, /^Wins among respondents\s*0%\s*of 4 who answered.*Coverage: 4 of 10 exporters since 2026-08-29 answered/);
+  assert.match(x.win, /^Wins among respondents\s*0%\s*of 4 respondents, all time.*Cohort coverage: 4 of 10 answered \(signed up from 2026-08-29, ever exported\)\.$/);
   assert.match(x.rows, /0 of 4 \(0%\)/);
   // Real answers, and an impossible win count (more wins than respondents) is unknown.
   x = await r({ ...full, interviewEvents: 3, offerEvents: 1, winsTotal: 4 }, { since: '2026-08-29', exportersSince: 10, respondentsAmongExporters: 5, responseRateProxy: 50, respondents: 6, respondentsWithWin: 3, winShareOfRespondents: 50, responses: 7, interview: 3, offer: 1, no: 3 });
-  assert.match(x.win, /50%\s*of 6 who answered/);
-  assert.match(x.rows, /Answers logged \(7\)/);
+  assert.match(x.win, /50%\s*of 6 respondents, all time/);
+  assert.match(x.rows, /Answers logged, all time \(7\)/);
   x = await r(full, { since: '2026-08-29', exportersSince: 2, respondentsAmongExporters: 3, respondents: 2, respondentsWithWin: 5 });
   assert.match(x.win, /unknown.*missing or inconsistent/);
-  assert.match(x.rows, /Response coverage \(answered, of those exporters\)\s*unknown in this response/, 'coverage over 100% is not shown');
+  assert.match(x.rows, /Cohort coverage: of those, answered\s*unknown in this response/, 'coverage over 100% is not shown');
   assert.deepEqual(errors, []);
 });
 
@@ -2353,7 +2376,7 @@ test('caveats: concise summary stays visible; full definitions sit in keyboard-o
   await page.waitForSelector('#daily-note details.cav');
   const vis = (sel) => page.$eval(sel, e => e.innerText.replace(/\s+/g, ' ').trim());
   // Collapsed: windows, denominators and lower-bound warnings are in the visible summary.
-  assert.match(await vis('#act-rel'), /Share of all 2 current accounts, all time\. Recorded signals only, so a lower bound of real use\./);
+  assert.match(await vis('#act-rel'), /Of all 2 current accounts, all time; recorded signals only \(lower bound\)\./);
   assert.match(await vis('#daily-note'), /Valid daily counters: visitors \d+, AI uses \d+, exports \d+ of 30 days; "no counter" is not a zero\./);
   assert.match(await vis('#sentry-rules'), /^Status rules and freshness$/, 'collapsed: only the summary line');
   // Every disclosure summary is focusable and toggles with the keyboard.
@@ -2454,6 +2477,175 @@ test('tables at 1280 and 390: no nested vertical scroll for tables that fit; hea
     assert.deepEqual(m.small, [], tag + ' no text under 12px outside charts');
     // The region is still reachable and scrollable by keyboard when needed.
     assert.equal(await page.getAttribute('#daily-table >> xpath=..', 'tabindex'), '0');
+    assert.deepEqual(errors, []);
+  }
+});
+
+// ---- Outcome cohort wording (signup cohort, not an export-date window) and narrow tiles ----
+test('outcome cohort through the real worker: older signup who exported is outside the cohort but counted among all respondents; copy says "accounts created", never "exporters since"', { skip }, async (t) => {
+  const exp = { features: { download_pdf: 1 } };
+  const seed = {
+    // In the cohort (created on/after 2026-08-29 New York): one answered, one did not.
+    ...U('in1', { createdAt: ny('2026-12-01T10:00'), ...exp, interviewWins: [{ outcome: 'offer' }] }),
+    ...U('in2', { createdAt: ny('2026-12-02T10:00'), ...exp }),
+    // Boundary in New York daylight time (UTC-4 in August): 00:30 on the start day is in; 23:30 the day before is out.
+    ...U('edge-in', { createdAt: Date.parse('2026-08-29T00:30:00-04:00'), ...exp }),
+    ...U('edge-out', { createdAt: Date.parse('2026-08-28T23:30:00-04:00'), ...exp, interviewWins: [{ outcome: 'no' }] }),
+    // Older account that exported (export dates are not stored) and answered: respondent, not cohort.
+    ...U('old', { createdAt: ny('2026-07-01T10:00'), ...exp, interviewWins: [{ outcome: 'interview' }] }),
+    // In the cohort by signup but never exported: not in the denominator.
+    ...U('noexp', { createdAt: ny('2026-12-03T10:00') }),
+  };
+  const { page, errors } = await openAdmin(t, seed, {});
+  await page.waitForFunction(() => /Cohort size/.test(document.getElementById('q-out').textContent), null, { timeout: 15000 });
+  const t2 = (sel) => page.$eval(sel, e => e.textContent.replace(/\s+/g, ' ').trim());
+  const rows = await t2('#q-out'), win = await t2('#win-share'), note = await page.$eval('#q-out-note .cav-sum', e => e.innerText.replace(/\s+/g, ' '));
+  assert.match(rows, /Cohort size: accounts created on or after 2026-08-29 that have ever exported\s*3(?!\d)/, 'in1, in2, edge-in: ' + rows);
+  assert.match(rows, /Cohort coverage: of those, answered\s*1 of 3 \(33\.3%\)/);
+  assert.match(rows, /All respondents, any signup date\s*Users who answered, all time\s*3(?!\d)/, 'in1, edge-out, old');
+  assert.match(rows, /Reported an interview or offer\s*2 of 3 \(66\.7%\)/);
+  assert.match(win, /^Wins among respondents\s*66\.7%\s*of 3 respondents, all time.*Cohort coverage: 1 of 3 answered \(signed up from 2026-08-29, ever exported\)\.$/);
+  assert.match(note, /^Coverage: signup cohort \(accounts created on or after 2026-08-29 that have ever exported, New York date\)\. Respondents: all time\./);
+  assert.match(await t2('#q-out-note .cav-body'), /not export date: export dates are not stored per user/);
+  const all = await page.textContent('body');
+  assert.doesNotMatch(all, /exporters since/i, 'no export-date-window wording anywhere');
+  assert.deepEqual(errors, []);
+});
+
+test('outcome cohort: empty cohort, missing fields and no responses keep unknown / none / no-response meanings', { skip }, async (t) => {
+  const { page, errors } = await openAdmin(t, { ...U('a', { createdAt: FAKE_NOW - 86400000 }) }, {});
+  await page.waitForSelector('#win-share');
+  const r = (q) => page.evaluate((q) => { renderOutcomes({ outcomes: { interviewEvents: 0, offerEvents: 0, winsTotal: 0, winsLast30: 0 }, quality: { outcomes: q } }); _dl('q-out', _outcomeRows(q));
+    const t = (s) => document.querySelector(s).textContent.replace(/\s+/g, ' ').trim(); return { win: t('#win-share'), rows: t('#q-out') }; }, q);
+  // Older respondents exist but the cohort is empty: coverage "none yet", win share still from respondents.
+  let x = await r({ since: '2026-08-29', exportersSince: 0, respondentsAmongExporters: 0, respondents: 2, respondentsWithWin: 1, responses: 2, interview: 1, offer: 0, no: 1 });
+  assert.match(x.rows, /Cohort size: accounts created on or after 2026-08-29 that have ever exported\s*0\s*Cohort coverage: of those, answered\s*none in the cohort yet/);
+  assert.match(x.win, /50%\s*of 2 respondents, all time.*Cohort coverage: none yet \(signed up from 2026-08-29, ever exported\)\.$/);
+  assert.doesNotMatch(x.rows + x.win, /0 of 0|\b0%/);
+  // Cohort size missing: unknown, not 0 and not "none yet".
+  x = await r({ since: '2026-08-29', respondents: 2, respondentsWithWin: 1, responses: 2 });
+  assert.match(x.rows, /Cohort size: [^]*?\s*unknown in this response\s*Cohort coverage: of those, answered\s*unknown in this response/);
+  assert.match(x.win, /Cohort coverage unknown\.$/);
+  // Coverage rate is derived only from two valid counts with a positive denominator.
+  const cov = (q) => page.evaluate((q) => { _dl('q-out', _outcomeRows(q)); const m = document.getElementById('q-out').textContent.match(/of those, answered(.*?)All respondents/); return m && m[1]; }, q);
+  assert.equal(await cov({ since: 'd', exportersSince: 8, respondentsAmongExporters: 2 }), '2 of 8 (25%)', 'derived when the worker rate is absent');
+  assert.equal(await cov({ since: 'd', exportersSince: 8, respondentsAmongExporters: 2, responseRateProxy: 25 }), '2 of 8 (25%)', 'worker rate used when present');
+  for (const [lbl, q] of [
+    ['denominator missing', { since: 'd', respondentsAmongExporters: 2 }],
+    ['denominator null', { since: 'd', exportersSince: null, respondentsAmongExporters: 0 }],
+    ['denominator string', { since: 'd', exportersSince: '8', respondentsAmongExporters: 2 }],
+    ['denominator negative', { since: 'd', exportersSince: -3, respondentsAmongExporters: 0 }],
+    ['denominator NaN', { since: 'd', exportersSince: NaN, respondentsAmongExporters: 0 }],
+    ['numerator missing', { since: 'd', exportersSince: 8 }],
+    ['numerator null', { since: 'd', exportersSince: 8, respondentsAmongExporters: null }],
+    ['numerator string', { since: 'd', exportersSince: 8, respondentsAmongExporters: '2' }],
+    ['numerator fractional', { since: 'd', exportersSince: 8, respondentsAmongExporters: 1.5 }],
+    ['numerator over denominator', { since: 'd', exportersSince: 8, respondentsAmongExporters: 9 }],
+  ]) assert.equal(await cov(q), 'unknown in this response', lbl + ': no rate, not 0%');
+  assert.equal(await cov({ since: 'd', exportersSince: 0, respondentsAmongExporters: 0 }), 'none in the cohort yet', 'zero denominator: no rate');
+  assert.equal(await cov({ since: 'd', exportersSince: 0 }), 'none in the cohort yet', 'zero denominator, numerator absent: still no rate');
+  // Cohort present, nobody answered: a real 0 of N, and no win share.
+  x = await r({ since: '2026-08-29', exportersSince: 5, respondentsAmongExporters: 0, respondents: 0, respondentsWithWin: 0, responses: 0 });
+  assert.match(x.rows, /0 of 5 \(0%\)/);
+  assert.match(x.win, /no responses/);
+  assert.doesNotMatch(x.win, /\d%/);
+  assert.deepEqual(errors, []);
+});
+
+test('Wins among respondents and Adoption tiles: caption wraps, never clipped, at 320/375/390/1280 (populated and empty)', { skip }, async (t) => {
+  for (const viewport of [{ width: 320, height: 800 }, { width: 375, height: 812 }, { width: 390, height: 844 }, { width: 1280, height: 900 }]) {
+    const { page, errors } = await openAdmin(t, { ...U('a', { createdAt: FAKE_NOW - 86400000 }) }, {}, { viewport });
+    await page.waitForSelector('#win-share');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    for (const [label, q, total] of [
+      ['populated', { since: '2026-08-29', exportersSince: 1234, respondentsAmongExporters: 456, respondents: 98765, respondentsWithWin: 54321, responses: 99999 }, 100000],
+      ['empty', { since: '2026-08-29', exportersSince: 0, respondentsAmongExporters: 0, respondents: 0, respondentsWithWin: 0, responses: 0 }, 0],
+    ]) {
+      const m = await page.evaluate(([q, total]) => {
+        renderOutcomes({ total, outcomes: { interviewEvents: 1, offerEvents: 1, winsTotal: 2, winsLast30: 0, jobTrackerUsers: total ? 33333 : 0, jobTrackerJobsTotal: 0 }, quality: { outcomes: q } });
+        document.getElementById('outcomes').scrollIntoView({ block: 'start' });
+        const bad = [];
+        document.querySelectorAll('#outcomes-grid .mini-stat, #jobtracker-grid .mini-stat').forEach(card => {
+          const c = card.getBoundingClientRect();
+          card.querySelectorAll('*').forEach(e => {
+            if (!e.childNodes.length || ![...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) return;
+            const r = document.createRange(); r.selectNodeContents(e);
+            for (const b of r.getClientRects()) if (b.width && (b.left < c.left - 0.5 || b.right > c.right + 0.5)) bad.push(e.textContent.trim().slice(0, 30));
+            if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow !== 'visible') bad.push('scroll:' + e.textContent.trim().slice(0, 30));
+          });
+        });
+        const cap = document.querySelector('#win-share .ms-row .muted');
+        return { bad, cap: cap && cap.textContent, pageX: document.documentElement.scrollWidth - innerWidth };
+      }, [q, total]);
+      const tag = viewport.width + 'px ' + label;
+      assert.deepEqual(m.bad, [], tag + ': text stays inside its card');
+      assert.ok(m.pageX <= 0, tag + ': no page overflow');
+      if (label === 'populated') assert.equal(m.cap, 'of 98,765 respondents, all time', tag);
+      else assert.equal(m.cap, null, tag + ': no share caption without respondents');
+    }
+    assert.deepEqual(errors, []);
+  }
+});
+
+// Deployed-baseline compatibility: the static admin page ships before (or without) a worker
+// deploy, so it must render the deployed worker's response safely. The baseline worker
+// (d97fa87c, deployed as ae44db9f) comes from ADMIN_BASELINE_WORKER or git history.
+function baselineWorkerSrc() {
+  if (process.env.ADMIN_BASELINE_WORKER) return readFileSync(process.env.ADMIN_BASELINE_WORKER, 'utf8');
+  try { return execFileSync('git', ['-C', ROOT, 'show', 'd97fa87c:worker/worker.js'], { encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return null; }
+}
+const BASELINE_SRC = baselineWorkerSrc();
+test('deployed-baseline worker (d97fa87c): Coverage renders the compact table; outcome fields it lacks show unknown, never 0; no errors', { skip: skip || (!BASELINE_SRC && 'no baseline worker source: set ADMIN_BASELINE_WORKER') }, async (t) => {
+  assert.equal(/respondentsAmongExporters|stageNormalized/.test(BASELINE_SRC), false, 'baseline predates the newer outcome/stage fields');
+  const exp = { features: { download_pdf: 1 } };
+  const seed = { ...rolloutSeed(),
+    ...U('in1', { createdAt: ny('2026-12-01T10:00'), ...exp, interviewWins: [{ outcome: 'offer' }] }),
+    ...U('in2', { createdAt: ny('2026-12-02T10:00'), ...exp }),
+    ...U('old', { createdAt: ny('2026-07-01T10:00'), ...exp, interviewWins: [{ outcome: 'interview' }] }) };
+  const { page, errors } = await openAdmin(t, seed, {}, { workerSrc: BASELINE_SRC });
+  await page.waitForFunction(() => document.querySelectorAll('#q-coverage tbody tr th').length >= 5 && /Cohort size/.test(document.getElementById('q-out').textContent)
+    && document.querySelector('#onb-stage-bars') && document.querySelector('#onb-stage-bars').textContent.trim().length > 0, null, { timeout: 20000 });
+  const txt = s => page.$eval(s, e => e.innerText.replace(/\s+/g, ' ').trim());
+  // Coverage: compact 5-column table, short tags, notes in Details.
+  assert.deepEqual(await page.$$eval('#q-coverage thead th', ths => ths.map(th => th.textContent.trim())), ['Field', 'Cohort start', 'Eligible users', 'With data', 'Coverage']);
+  const cov = await txt('#q-coverage');
+  assert.match(cov, /First-touch channel 2026-09-15 code date 12 3 at least 25% rollout, write loss/);
+  assert.match(cov, /Onboarding answers saved 2026-08-25 code date 12 1 at least 8\.3% rollout(?!, write loss)/);
+  assert.equal(await page.$$eval('#q-coverage tbody tr', trs => trs.every(tr => tr.cells.length === 5)), true);
+  assert.ok(await page.$$eval('#cov-notes dt', d => d.length) >= 1, 'per-field notes listed in Details');
+  // Outcomes: the deployed worker has no respondentsAmongExporters, so coverage is unknown (not 0 or 0%).
+  const out = await txt('#q-out');
+  assert.match(out, /Cohort size: accounts created on or after 2026-08-29 that have ever exported 3(?!\d)/);
+  assert.match(out, /Cohort coverage: of those, answered unknown in this response/);
+  assert.match(out, /Users who answered, all time 2(?!\d)/);
+  assert.match(await txt('#win-share'), /^Wins among respondents 100% of 2 respondents, all time.*Cohort coverage unknown\.$/i);
+  assert.match(await txt('#onb-stage-bars'), /Actively applying/, 'stage bars fall back to the raw stage counts');
+  const body = await page.evaluate(() => document.body.innerText);
+  assert.deepEqual(body.match(/.{0,30}(NaN|undefined|\bnull\b|\[object).{0,30}/g) || [], [], 'no broken values in visible text');
+  assert.deepEqual(errors, []);
+});
+
+test('quality tables: empty-state "No data" spans each table\'s real column count (Coverage 5, cohorts 6, acquisition 3) at desktop and narrow widths', { skip }, async (t) => {
+  for (const viewport of [{ width: 1280, height: 900 }, { width: 375, height: 812 }]) {
+    // Only the admin account: no first-touch data.
+    const { page, errors } = await openAdmin(t, { ...U('admin', { createdAt: ny('2026-10-01T09:00:00') }) }, {}, { viewport });
+    await page.waitForFunction(() => document.querySelectorAll('#q-coverage tbody tr th').length >= 5, null, { timeout: 15000 });
+    const heads = await page.evaluate(() => Object.fromEntries(['q-coverage', 'q-cohorts', 'q-acq'].map(id => [id, document.querySelectorAll('#' + id + ' thead th').length])));
+    assert.deepEqual(heads, { 'q-coverage': 5, 'q-cohorts': 6, 'q-acq': 3 }, 'actual header counts');
+    const cell = id => page.evaluate(id => {
+      const rows = document.querySelectorAll('#' + id + ' tbody tr'), td = rows[0] && rows[0].querySelector('td');
+      const r = td && td.getBoundingClientRect();
+      return { rows: rows.length, cells: rows[0] ? rows[0].cells.length : 0, colspan: td ? td.colSpan : 0, text: td ? td.textContent.trim() : '', visible: !!r && r.width > 0 && r.height > 0 };
+    }, id);
+    // Acquisition is never naturally empty: with no first-touch data it lists its channels with
+    // real zero counts (three cells each), so its fallback is exercised directly below.
+    const acqRows = await page.$$eval('#q-acq tbody tr', trs => trs.map(tr => tr.cells.length));
+    assert.ok(acqRows.length > 0 && acqRows.every(n => n === 3), 'acquisition rows have 3 cells: ' + acqRows);
+    // The shared fallback exercised directly with an empty array, for every table.
+    for (const [id, n] of [['q-coverage', 5], ['q-cohorts', 6], ['q-acq', 3]]) {
+      await page.evaluate(id => _qRows(id, []), id);
+      assert.deepEqual(await cell(id), { rows: 1, cells: 1, colspan: n, text: 'No data', visible: true }, `${id} empty fallback spans ${n} columns at ${viewport.width}px`);
+    }
     assert.deepEqual(errors, []);
   }
 });

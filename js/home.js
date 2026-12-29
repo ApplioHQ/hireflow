@@ -103,13 +103,20 @@ const spyObserver = new IntersectionObserver((entries) => {
 }, { rootMargin: '-30% 0px -60% 0px', threshold: 0 });
 navSections.forEach(s => spyObserver.observe(s));
 
-// ----- Smooth scroll for nav links -----
-document.querySelectorAll('a[href^="#"]').forEach(a => {
-  a.addEventListener('click', e => {
-    const target = document.querySelector(a.getAttribute('href'));
-    if (target) { e.preventDefault(); target.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-  });
-});
+// ----- In-page anchor links -----
+// Sections below the hero use content-visibility:auto, so until rendered their height is a
+// 600px placeholder and a fragment target computed then drifts as they render. Render them
+// (html.cv-rendered) just before the browser's own fragment navigation, which keeps history,
+// focus, :target and modified clicks native; scroll-margin-top keeps headings below the nav.
+function renderAllSections() { document.documentElement.classList.add('cv-rendered'); }
+document.addEventListener('click', e => {
+  if (e.target.closest && e.target.closest('a[href*="#"]')) renderAllSections();
+}, true);
+if (location.hash.length > 1) {
+  let hashTarget = null;
+  try { hashTarget = document.getElementById(decodeURIComponent(location.hash.slice(1))); } catch (_) { /* malformed hash: leave it to the browser */ }
+  if (hashTarget) { renderAllSections(); hashTarget.scrollIntoView({ behavior: 'instant', block: 'start' }); }
+}
 
 // ----- Nav: solidify background on scroll + auto-hide on scroll down -----
 const homeNav = document.querySelector('.home-nav');
@@ -488,7 +495,25 @@ document.querySelectorAll('.problem-card').forEach(function (card) {
     overlay.classList.remove('active');
   });
   hamburger.addEventListener('click', function () {
-    overlay.classList.toggle('active', hamburger.classList.contains('open'));
+    const open = hamburger.classList.contains('open');
+    overlay.classList.toggle('active', open);
+    // The links precede the button in DOM order, so move focus into the menu on open;
+    // otherwise Tab would leave the menu for the page.
+    if (open) { const first = navLinks.querySelector('a'); if (first) first.focus(); }
+  });
+  // A menu link closes the menu (above); hide the overlay with it so it cannot cover the page.
+  navLinks.querySelectorAll('a').forEach(function (a) {
+    a.addEventListener('click', function () { overlay.classList.remove('active'); });
+  });
+  // Escape closes an open menu and returns focus to its button. Closed: Escape is left alone.
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' || !hamburger.classList.contains('open')) return;
+    const inMenu = navLinks.contains(document.activeElement);
+    hamburger.classList.remove('open');
+    navLinks.classList.remove('nav-open');
+    hamburger.setAttribute('aria-expanded', 'false');
+    overlay.classList.remove('active');
+    if (inMenu || document.activeElement === hamburger || document.activeElement === document.body) hamburger.focus();
   });
 })();
 

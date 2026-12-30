@@ -750,7 +750,7 @@ test('AI and feature counters: absent, valid zero, invalid and legacy states ren
 
 test('Users by country: hover-free table, scope and coverage; unavailable, empty, malformed, mixed-case and inconsistent data', { skip }, async (t) => {
   const seed = { ...U('a', { createdAt: FAKE_NOW - 86400000, geo: { country: 'US' } }), ...U('b', { createdAt: FAKE_NOW - 86400000, geo: { country: 'GB' } }), ...U('c', { createdAt: FAKE_NOW - 86400000 }) };
-  const { page, errors } = await openAdmin(t, seed, {});
+  const { page, errors } = await openAdmin(t, seed, {}, { view: 'growth' });
   await page.waitForSelector('#geo-table');
   const norm = (x) => x.replace(/\s+/g, ' ').trim();
   // Real worker path: 2 of 3 users located.
@@ -2407,7 +2407,7 @@ test('caveats: concise summary stays visible; full definitions sit in keyboard-o
 
 test('display buckets: stage merge note, category labels, top-10 bars with an accessible "show all", template empty state, map colors from one scale, country-only directory', { skip }, async (t) => {
   const seed = { ...U('a', { createdAt: FAKE_NOW - 86400000, geo: { country: 'US', city: 'Springfield' } }), ...U('b', { createdAt: FAKE_NOW - 86400000, geo: { country: 'GB' } }) };
-  const { page, errors } = await openAdmin(t, seed, {});
+  const { page, errors } = await openAdmin(t, seed, {}, { view: 'users' });
   await page.waitForSelector('#user-dir-body tr');
   assert.match(await page.textContent('#user-dir-body'), /United States/);
   assert.doesNotMatch(await page.textContent('#user-dir-body'), /Springfield/, 'no city in the directory');

@@ -285,6 +285,10 @@ function openUserDetail(u,opener){
     _usrD.seq++;   // drop any response still in flight
     var o=_usrD.opener;_usrD.row=null;_usrD.opener=null;
     // Restore focus to the row that opened the drawer; after a refresh it may have been replaced.
+    // 'close' fires a task after the dialog shuts: if focus already moved on (native restore,
+    // or the user tabbed or clicked elsewhere), leave it there.
+    var a=document.activeElement;
+    if(a&&a!==document.body&&!dlg.contains(a)&&a!==o)return;
     if(o&&o.isConnected)o.focus();
     else{var region=document.getElementById('user-dir-table');if(region)region.parentElement.focus({preventScroll:true});}
   };

@@ -74,9 +74,8 @@ function daily() {
   return s;
 }
 
-// Draws a stand-in for the Growth view's renderMiniMap and records how it was called.
-const MINI_MAP_STUB = () => { window.__miniCalls = []; window.renderMiniMap = function (el, raw) { window.__miniCalls.push(Object.keys(raw || {}).sort().join(',')); el.innerHTML = '<svg viewBox="0 0 900 440" role="img" aria-label="Map of users by country"><rect width="900" height="440" fill="#222"/></svg>'; }; };
-const MINI_MAP_THROWS = () => { window.renderMiniMap = function () { throw new Error('synthetic draw failure'); }; };
+// Replaces the Growth view's renderMiniMap (a global function declaration, so it is reassigned after load) with a stand-in that records how it was called.
+const MINI_MAP_STUB = () => { window.__miniCalls = []; window.renderMiniMap = function (el, raw, all) { window.__miniCalls.push(Object.keys(raw || {}).sort().join(',') + '|' + all); el.innerHTML = '<svg viewBox="0 0 900 440" role="img" aria-label="Map of users by country"><rect width="900" height="440" fill="#222"/></svg>'; }; };
 
 async function openAdmin(t, seed, ctl = {}, opts = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'applio-adminoverview-'));
@@ -117,12 +116,14 @@ async function showView(page, id) {
 }
 
 test('mini map tile: drawn by renderMiniMap with the raw country map; summary and top countries as text; never a city', { skip }, async (t) => {
-  const { page, errors } = await openAdmin(t, baseSeed(), {}, { initScript: MINI_MAP_STUB });
+  const { page, errors } = await openAdmin(t, baseSeed());
   await settled(page);
+  await page.evaluate(MINI_MAP_STUB);
+  await page.evaluate(() => renderOverviewMap(LAST_ANALYTICS));
   const s = await page.evaluate(() => ({ calls: window.__miniCalls, state: document.getElementById('ov-map-canvas').dataset.state, svg: !!document.querySelector('#ov-map-canvas svg'),
     top: [...document.querySelectorAll('#ov-map .ov-map-top li')].map(li => li.innerText.replace(/\s+/g, ' ').trim()) }));
   assert.equal(s.state, 'map'); assert.ok(s.svg);
-  assert.equal(s.calls[s.calls.length - 1], 'GB,IN,US', 'called with the response country map');
+  assert.equal(s.calls[s.calls.length - 1], 'GB,IN,US|4', 'called with the response country map and the user total');
   const tile = await text(page, '#ov-map');
   assert.match(tile, /^Users by country All time 3 countries, 4 located users/);
   assert.deepEqual(s.top, ['US United States 2 50%', 'GB United Kingdom 1 25%', 'IN India 1 25%']);
@@ -135,14 +136,35 @@ test('mini map tile: drawn by renderMiniMap with the raw country map; summary an
   assert.deepEqual(errors, []);
 });
 
+test('mini map tile with the real Growth component: map drawn, its repeated summary, list and link hidden, one visible link to Growth', { skip }, async (t) => {
+  const { page, errors } = await openAdmin(t, baseSeed());
+  await settled(page);
+  const s = await page.evaluate(() => {
+    const vis = el => !!el && el.getBoundingClientRect().height > 0 && getComputedStyle(el).display !== 'none';
+    const svg = document.getElementById('ov-map-canvas-svg');
+    const r = svg && svg.getBoundingClientRect();
+    return { state: document.getElementById('ov-map-canvas').dataset.state, svg: !!svg, w: r ? r.width : 0, h: r ? r.height : 0,
+      lit: document.querySelectorAll('#ov-map-canvas-svg path.lit').length,
+      dup: ['.geo-mini-hd', '.geo-mini-top', '.geo-mini-link'].filter(sel => vis(document.querySelector('#ov-map-canvas ' + sel))),
+      links: [...document.querySelectorAll('#ov-map a[href="#growth"]')].filter(vis).length };
+  });
+  assert.equal(s.state, 'map'); assert.ok(s.svg, 'the component svg is drawn');
+  assert.ok(s.w > 200 && s.h > 80, 'map has a usable size: ' + s.w + 'x' + s.h);
+  assert.equal(s.lit, 3, 'three countries lit');
+  assert.deepEqual(s.dup, [], 'repeated parts of the component are hidden');
+  assert.equal(s.links, 1, 'one visible link to Growth');
+  assert.match(await text(page, '#ov-map'), /^Users by country All time 3 countries, 4 located users/);
+  assert.deepEqual(errors, []);
+});
+
 test('mini map tile states: function missing, draw failure, data missing, empty, all malformed, partly malformed', { skip }, async (t) => {
   const { page, errors } = await openAdmin(t, baseSeed(), {});
   await settled(page);
   // No renderMiniMap in this build: summary and list stay, the map area says why.
-  assert.equal(await page.evaluate(() => typeof renderMiniMap === 'function' ? 'skip' : document.getElementById('ov-map-state').dataset.state), 'no-map');
+  assert.equal(await page.evaluate(() => { window.renderMiniMap = undefined; renderOverviewMap(LAST_ANALYTICS); return document.getElementById('ov-map-state').dataset.state; }), 'no-map');
   assert.match(await text(page, '#ov-map'), /3 countries, 4 located users The map is not available in this build; the top countries are listed below\. US United States 2/);
   const R = (geo, throws) => page.evaluate(([geo, throws]) => {
-    if (throws) window.renderMiniMap = () => { throw new Error('x'); }; else delete window.renderMiniMap;
+    if (throws) window.renderMiniMap = () => { throw new Error('x'); }; else window.renderMiniMap = undefined;
     renderOverviewMap({ geoCountry: geo });
     const st = document.getElementById('ov-map-state');
     return { state: st && st.dataset.state, text: document.getElementById('ov-map').innerText.replace(/\s+/g, ' ').trim(), link: !!document.querySelector('#ov-map a.ov-go[href="#growth"]') };
@@ -261,7 +283,7 @@ test('charts redraw when Overview is shown: first opened from another view, and 
 
 test('layout at 1440, 390 and 320: bento areas, no overlap, no clipping, no horizontal overflow, 40px corner links on narrow screens', { skip }, async (t) => {
   for (const [w, h] of [[1440, 900], [390, 844], [320, 700]]) {
-    const { page, errors } = await openAdmin(t, baseSeed(), {}, { viewport: { width: w, height: h }, initScript: MINI_MAP_STUB });
+    const { page, errors } = await openAdmin(t, baseSeed(), {}, { viewport: { width: w, height: h } });
     await settled(page);
     await page.waitForFunction(() => document.querySelector('#ov-sys .ov-sys-state').dataset.state === 'ok', null, { timeout: 8000 });
     const g = await page.evaluate(() => {

@@ -582,7 +582,7 @@ function renderOverviewMap(d){
   const canvas=el.querySelector('#ov-map-canvas');
   let why=null;
   if(typeof renderMiniMap!=='function')why='The map is not available in this build; the top countries are listed below.';
-  else{try{renderMiniMap(canvas,raw);}catch(e){console.warn('mini map',e);why='The map could not be drawn; the top countries are listed below.';}}
+  else{try{renderMiniMap(canvas,raw,d.total);}catch(e){console.warn('mini map',e);why='The map could not be drawn; the top countries are listed below.';}}
   if(why){canvas.innerHTML='<p class="unk-note" id="ov-map-state" data-state="no-map">'+why+'</p>';canvas.classList.add('is-off');}
   else canvas.setAttribute('data-state','map');
 }
@@ -688,16 +688,9 @@ async function loadAnalytics(){
   renderOutcomes(d);
   renderTemplateBars(d.templatePicks||{});
   renderDailyBreakdown(d.dailyBreakdown||[]);
-  _renderHBars('channel-bars',d.channels||{},'#6d9dfc');
-  _renderHBars('attribution-bars',d.attribution||{},'#8a73f8');
+  if(typeof renderAcquisition==='function')renderAcquisition(d);
 
   LAST_ANALYTICS=d;
   try{renderQuality(d.quality);}catch(e){console.warn('quality',e);}
-  // Populate acquisition hero chips
-  var chCh=document.getElementById('acq-channel-chip');
-  if(chCh){var chTotal=Object.values(d.channels||{}).reduce(function(s,v){return s+v;},0);chCh.textContent=chTotal.toLocaleString()+' total';}
-  var srcCh=document.getElementById('acq-source-chip');
-  if(srcCh){var srcTotal=Object.values(d.attribution||{}).reduce(function(s,v){return s+v;},0);srcCh.textContent=srcTotal.toLocaleString()+' responses';}
-
 }
 

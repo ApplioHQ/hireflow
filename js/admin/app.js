@@ -1,12 +1,13 @@
 function setupNav(){
   // View router. Each top-level view is a [data-view] section; one is shown at a time.
-  // A hash names a view, or any element inside one (old section links such as #acquisition
-  // or #sentry keep working: they open the view that holds them and scroll it into place).
+  // A hash names a view, or any element inside one (older section links such as #acquisition
+  // or #sentry open the view that holds them and scroll to it). No hash, or one that names
+  // nothing inside a view, shows the first view (Overview).
   var nav=document.getElementById('admin-nav');if(!nav)return;
   var links=Array.prototype.slice.call(nav.querySelectorAll('a'));
   if(typeof ICON==='function')links.forEach(function(a){if(a.dataset.ico&&!a.querySelector('.nav-ico'))a.insertAdjacentHTML('afterbegin',ICON(a.dataset.ico,'nav-ico'));});
   var views=Array.prototype.slice.call(document.querySelectorAll('[data-view]'));
-  var current=null;
+  var current=null,holdTimer=0;
   function targetFor(hash){
     var id=null;try{id=hash.length>1?decodeURIComponent(hash.slice(1)):null;}catch(_){id=null;}
     var el=id&&document.getElementById(id);
@@ -14,7 +15,7 @@ function setupNav(){
     return view?{view:view,el:el}:null;
   }
   function show(view){
-    if(view===current)return false;
+    if(view===current)return;
     current=view;
     views.forEach(function(v){v.hidden=v!==view;});
     links.forEach(function(link){
@@ -22,18 +23,32 @@ function setupNav(){
       link.classList.toggle('active',on);
       if(on)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');
     });
-    remember('view',view.id);
-    // Charts measure their container; a view that was hidden measured 0 wide.
+    // Charts measure their container, and a hidden view measured 0 wide.
     window.dispatchEvent(new CustomEvent('admin:view',{detail:view.id}));
-    return true;
+  }
+  function place(t){
+    if(t.el===t.view)window.scrollTo(0,0);
+    else t.el.scrollIntoView({block:'start',behavior:'instant'});
+  }
+  function release(){clearInterval(holdTimer);holdTimer=0;}
+  // Sections fill in after loading, which moves a deep-linked section down; keep it in place
+  // until loading settles or the user scrolls.
+  function hold(t){
+    release();
+    if(t.el===t.view)return;
+    var quiet=0;
+    holdTimer=setInterval(function(){place(t);if(_refreshing)quiet=0;else if(++quiet>4)release();},250);
   }
   function land(t,focus){
-    var changed=show(t.view);
-    if(t.el===t.view)window.scrollTo({top:0,behavior:'instant'});
-    else t.el.scrollIntoView({block:'start',behavior:'instant'});
+    show(t.view);place(t);hold(t);
     if(focus)t.el.focus({preventScroll:true});
-    return changed;
   }
+  function landHash(focus){
+    var t=targetFor(location.hash);
+    if(t)land(t,focus);
+    else{release();show(views[0]);if(location.hash.length<=1)window.scrollTo(0,0);}
+  }
+  ['wheel','touchstart','keydown','pointerdown'].forEach(function(type){window.addEventListener(type,release,{capture:true,passive:true});});
   links.forEach(function(link){link.addEventListener('click',function(e){
     if(e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
     var t=targetFor(link.hash);if(!t)return;
@@ -41,16 +56,12 @@ function setupNav(){
     if(location.hash!==link.hash)history.pushState(null,'',link.hash);
     land(t,true);
   });});
-  window.addEventListener('hashchange',function(){var t=targetFor(location.hash);if(t)land(t,true);});
-  window.addEventListener('popstate',function(){var t=targetFor(location.hash);if(t)land(t,false);});
+  window.addEventListener('hashchange',function(){landHash(true);});
+  window.addEventListener('popstate',function(){landHash(false);});
   views.forEach(function(v){v.tabIndex=-1;});
   var start=targetFor(location.hash);
-  if(!start){var saved=document.getElementById(preference('view','overview'));start={view:saved&&saved.hasAttribute('data-view')?saved:views[0]};start.el=start.view;}
-  if('scrollRestoration' in history)history.scrollRestoration='manual';
-  land(start,false);
-  // Content fills in after loading; keep a deep-linked section in place until it settles.
-  if(start.el!==start.view){var tries=0,iv=setInterval(function(){if(++tries>20||!_refreshing&&tries>3){clearInterval(iv);}start.el.scrollIntoView({block:'start',behavior:'instant'});},250);
-    ['wheel','touchstart','keydown','pointerdown'].forEach(function(type){window.addEventListener(type,function(){clearInterval(iv);},{capture:true,passive:true,once:true});});}
+  if(start&&'scrollRestoration' in history)history.scrollRestoration='manual';
+  landHash(false);
 }
 
 /* ================================================================

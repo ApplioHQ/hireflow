@@ -586,3 +586,4 @@ dialog::backdrop{background:rgba(0,0,0,.6);overflow:hidden;overscroll-behavior:c
 }
 .adm-side .admin-nav .nav-ico svg{width:18px;height:18px;display:block}
 body{background:#04060e}
+@media(max-width:1000px){.ab .view-sec,.ab .view{scroll-margin-top:calc(var(--nav-h,57px) + 12px)}}

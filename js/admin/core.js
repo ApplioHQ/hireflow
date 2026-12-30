@@ -1,6 +1,4 @@
 var API = window.HIREFLOW_CONFIG.API_URL;
-// A section hash is re-applied by setupNav once data loads; the browser's saved offset is from a shorter page.
-if(location.hash.length>1&&[].some.call(document.querySelectorAll('#admin-nav a'),function(a){return a.hash===location.hash;}))history.scrollRestoration='manual';
 var TOKEN = localStorage.getItem('hf_token');
 if (!TOKEN) location.href = 'login';
 var ALL_USERS = [];

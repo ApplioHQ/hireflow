@@ -506,7 +506,7 @@ function freshSentrySeed(ageMs = 60000) {
 }
 
 test('Sentry stale card: text contrast measured after reveal; full message visible without hover (mobile and keyboard)', { skip }, async (t) => {
-  const { page } = await openAdmin(t, cohortSeed(), {});
+  const { page } = await openAdmin(t, cohortSeed(), {}, { view: 'system' });
   await page.waitForSelector('#sentry-grid .sentry-card', { timeout: 15000 });
   await revealed(page, '#sentry-grid .sentry-card');
   for (const sel of ['#sentry-grid .sc-name', '#sentry-grid .sc-latency', '#sentry-grid .sc-msg', '#sentry-last-check']) {
@@ -523,7 +523,7 @@ test('Sentry stale card: text contrast measured after reveal; full message visib
 
 test('Sentry aging: fresh report goes stale as the tab ages and when refresh fails; clock jumps, throttled timers, newer reports and unknown ages', { skip }, async (t) => {
   const ctl = {};
-  const { page, errors } = await openAdmin(t, freshSentrySeed(), ctl, { clock: true });
+  const { page, errors } = await openAdmin(t, freshSentrySeed(), ctl, { clock: true, view: 'system' });
   await page.waitForSelector('#sentry-grid .sentry-card', { timeout: 15000 });
   assert.equal(await pill(page), 'ALL SYSTEMS GO');
   assert.match(await page.textContent('#sentry-incidents'), /Open record; service healthy now/);
@@ -561,7 +561,7 @@ test('Sentry aging: fresh report goes stale as the tab ages and when refresh fai
 
 test('Sentry aging: suspended tab (timers did not run) is re-checked on resume; missing or non-finite age is never current', { skip }, async (t) => {
   const ctl = {};
-  const { page } = await openAdmin(t, freshSentrySeed(), ctl, { clock: true });
+  const { page } = await openAdmin(t, freshSentrySeed(), ctl, { clock: true, view: 'system' });
   await page.waitForSelector('#sentry-grid .sentry-card', { timeout: 15000 });
   assert.equal(await pill(page), 'ALL SYSTEMS GO');
   // Sleep: wall clock moves 40 min, no timers fire, monotonic clock did not advance.
@@ -1090,7 +1090,7 @@ test('Sentry fetch-to-stale path: missing, non-array, mixed null/valid and empty
   const fresh = { overallStatus: 'ok', checkedAt: FAKE_NOW - 60000, checks: [{ name: 'kv', status: 'ok', latencyMs: 10, message: 'ok' }] };
   const resp = (extra) => ({ report: fresh, reportAgeMs: 60000, stale: false, staleAfterMs: 900000, incidentTotal: 0, incidentsRead: 0, truncated: false, retentionDays: 30, ...extra });
   body = resp({ serviceGroups: [] });
-  const { page, errors } = await openAdmin(t, {}, ctl, { clock: true });
+  const { page, errors } = await openAdmin(t, {}, ctl, { clock: true, view: 'system' });
   await page.waitForSelector('#sentry-grid .sentry-card');
   const text = () => page.evaluate(() => ['sentry-incident-count', 'sentry-incidents'].map(id => document.getElementById(id).textContent.replace(/\s+/g, ' ').trim()).join(' | '));
   const kvRow = { service: 'kv', state: 'resolved', currentStatus: 'ok', incidents: 1, occurrences: 2, firstDetectedAt: FAKE_NOW - 86400000, lastSeenAt: FAKE_NOW - 86400000, lastResolvedAt: FAKE_NOW - 86000000, lastMessage: 'x' };
@@ -1513,7 +1513,7 @@ test('narrow controls usable at 320/390 (and with text spacing): directory searc
   // only; no control action is clicked, and the worker still holds an admin token).
   const me = { '/me': { respond: () => ({ status: 200, body: { email: 'admin@example.test', role: 'super' } }) } };
   for (const [w, motion] of [[320, 'normal'], [390, 'normal'], [320, 'reduce']]) {
-    const { page, errors } = await openAdmin(t, seed, me, { viewport: { width: w, height: 800 } });
+    const { page, errors } = await openAdmin(t, seed, me, { viewport: { width: w, height: 800 }, view: 'users' });
     if (motion === 'reduce') await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.waitForSelector('#user-dir-body tr');
     await page.waitForFunction(() => document.getElementById('super-controls').style.display === '');
@@ -1523,6 +1523,7 @@ test('narrow controls usable at 320/390 (and with text spacing): directory searc
       const r = e.getBoundingClientRect(), h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       return { w: r.width, h: r.height, hits: h === e || e.contains(h), op: getComputedStyle(card).opacity, tf: getComputedStyle(card).transform }; }, sel);
     for (const sel of ['#user-search', '#ai-mins', '#testnudge-email', '#testnudge-email + button']) {
+      await showView(page, sel === '#user-search' ? 'users' : 'system');
       const b = await hit(sel);
       assert.ok(b.h >= 40 && b.w >= 80 && b.hits && b.op === '1', `${w}px ${motion} ${sel}: settled rendered target ${JSON.stringify(b)}`);
     }
@@ -1530,6 +1531,7 @@ test('narrow controls usable at 320/390 (and with text spacing): directory searc
       await page.evaluate((m) => { let st = document.getElementById('__ts'); if (!st) { st = document.createElement('style'); st.id = '__ts'; document.head.appendChild(st); }
         st.textContent = m === 'spacing' ? '*{line-height:1.5!important;letter-spacing:.12em!important;word-spacing:.16em!important}' : ''; }, mode);
       const tag = `${w}px ${motion} ${mode}`;
+      await showView(page, 'users');
       const box = (sel) => page.$eval(sel, (e) => { const r = e.getBoundingClientRect(), p = e.parentElement.getBoundingClientRect(); return { w: r.width, h: e.offsetHeight, l: r.left, r: r.right, pl: p.left, pr: p.right, vw: document.documentElement.clientWidth }; });
       const sb = await box('#user-search');
       assert.ok(sb.w >= 120 && sb.h >= 40, `${tag}: search is a usable size ${JSON.stringify(sb)}`);
@@ -1545,6 +1547,7 @@ test('narrow controls usable at 320/390 (and with text spacing): directory searc
       assert.ok(await page.evaluate(() => document.activeElement && document.activeElement.closest('.directory-tools') !== null), tag + ': Tab moves to the next directory control');
       await page.fill('#user-search', '');
       await page.waitForFunction(() => /of 2 users/.test(document.getElementById('user-dir-count').textContent));
+      await showView(page, 'system');
       // ctrl-row fields: accessible names, visible size, inside their card and viewport; buttons reachable by Tab.
       for (const id of ['ai-mins', 'maint-mins', 'testnudge-email']) {
         const b = await page.$eval('#' + id, (e) => { const r = e.getBoundingClientRect(), c = e.closest('.ctrl-card').getBoundingClientRect(); return { w: r.width, l: r.left, r: r.right, cl: c.left, cr: c.right, vw: document.documentElement.clientWidth }; });
@@ -1597,12 +1600,13 @@ test('keyboard focus indicator on search and ctrl-row controls: rendered ring sa
   const seed = { ...U('ann', { createdAt: FAKE_NOW - 86400000 }) };
   const me = { '/me': { respond: () => ({ status: 200, body: { email: 'admin@example.test', role: 'super' } }) } };
   for (const [w, motion] of [[320, 'normal'], [390, 'normal'], [320, 'reduce']]) {
-    const { page, errors } = await openAdmin(t, seed, me, { viewport: { width: w, height: 800 } });
+    const { page, errors } = await openAdmin(t, seed, me, { viewport: { width: w, height: 800 }, view: 'users' });
     if (motion === 'reduce') await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.waitForSelector('#user-dir-body tr');
     await page.waitForFunction(() => document.getElementById('super-controls').style.display === '');
     for (const [sel, prev] of [['#user-search', null], ['#ai-mins', null], ['#maint-mins', null], ['#testnudge-email', null], ['#testnudge-email + button', '#testnudge-email']]) {
       const tag = `${w}px ${motion} ${sel}`;
+      await showView(page, sel === '#user-search' ? 'users' : 'system');
       // Reach the control with a real Tab from the element before it.
       await page.evaluate((s) => { const e = document.querySelector(s); e.scrollIntoView({ block: 'center' }); }, sel);
       await page.waitForTimeout(1300);   // reveal transition settles
@@ -2027,7 +2031,7 @@ test('freshness: browser zone differs from the report zone; the warning follows 
 
 
 test('System Health grid: balanced rows for 1-9 services at 1440/1280/1100/900/390/320; >= 210px cards, no clipped text, status semantics unchanged', { skip }, async (t) => {
-  const { page, errors } = await openAdmin(t, cohortSeed(), {}, { viewport: { width: 1440, height: 900 } });
+  const { page, errors } = await openAdmin(t, cohortSeed(), {}, { viewport: { width: 1440, height: 900 }, view: 'system' });
   await page.waitForFunction(() => document.querySelectorAll('#sentry-grid .sentry-card').length > 0, null, { timeout: 15000 });
   const statuses = ['ok', 'degraded', 'down', 'unconfigured', 'ok', 'ok', 'warn', 'ok', 'ok'];
   for (const w of [1440, 1280, 1100, 900, 390, 320]) {
@@ -2079,7 +2083,7 @@ test('System Health grid lifecycle: count changes, empty and stale states, repea
           const C = window.ResizeObserver; window.ResizeObserver = new Proxy(C, { construct(T, a) { window.__ro.made++; return new T(...a); } }); }
       : () => { delete window.ResizeObserver; const add = window.addEventListener; window.__rl = 0;
           window.addEventListener = function (type, ...a) { if (type === 'resize') window.__rl++; return add.call(this, type, ...a); }; };
-    const { page, errors } = await openAdmin(t, cohortSeed(), {}, { viewport: { width: 1440, height: 900 }, initScript: init });
+    const { page, errors } = await openAdmin(t, cohortSeed(), {}, { viewport: { width: 1440, height: 900 }, initScript: init, view: 'system' });
     await page.waitForFunction(() => document.querySelectorAll('#sentry-grid .sentry-card').length > 0, null, { timeout: 15000 });
     const tag = mode;
     // Count changes and empty/stale states.
@@ -2126,7 +2130,7 @@ test('System Health grid lifecycle: count changes, empty and stale states, repea
 });
 
 test('System Health grid with the native ResizeObserver (no wrapper, real timers, section in view): resizing re-balances without a re-render', { skip }, async (t) => {
-  const { page, errors } = await openAdmin(t, cohortSeed(), {}, { viewport: { width: 1440, height: 900 } });
+  const { page, errors } = await openAdmin(t, cohortSeed(), {}, { viewport: { width: 1440, height: 900 }, view: 'system' });
   await page.waitForFunction(() => document.querySelectorAll('#sentry-grid .sentry-card').length > 0, null, { timeout: 15000 });
   await page.evaluate(() => renderSentryGrid({ checks: Array.from({ length: 6 }, (_, i) => ({ name: 's' + i, status: 'ok', latencyMs: 1 })), checkedAt: Date.now() }, false));
   const read = () => page.evaluate(async () => { const g = document.getElementById('sentry-grid'); g.scrollIntoView({ block: 'center' });

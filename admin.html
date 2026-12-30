@@ -273,91 +273,88 @@
   </section>
 
   <section class="band view" id="system" data-view tabindex="-1" hidden>
-    <div class="band-hd"><h2>System</h2></div>
-  <div class="view-sec" id="sentry" tabindex="-1">
-    <div class="band-hd"><h2>Sentry</h2></div>
-    <div class="section-card">
-      <div class="section-hd">
-        <div><h2 id="sentry-overall-label" style="display:flex;align-items:center;gap:10px;">System Health <span id="sentry-overall-dot" style="width:10px;height:10px;border-radius:50%;background:#64748b;display:inline-block;"></span></h2>
-        <span class="section-sub" id="sentry-last-check">Last check: --</span></div>
-        <div style="display:flex;gap:8px;align-items:center;">
-          <span id="sentry-overall-pill" style="display:inline-flex;align-items:center;height:26px;padding:0 12px;border-radius:13px;font:700 12px 'Geist Mono',monospace;letter-spacing:.02em;background:rgba(100,116,139,.15);color:#94a3b8;border:1px solid rgba(100,116,139,.2);">--</span>
-          <button class="btn btn-ghost btn-sm" id="sentry-run-btn" onclick="runSentryNow()" style="color:#fff;border:1px solid var(--hair);border-radius:11px;padding:6px 14px;font-size:12.5px;font-weight:600;">Run check now</button>
-        </div>
+    <div class="band-hd"><h2>System</h2><span class="band-note">Health checks, incidents and site controls</span></div>
+  <div class="view-sec sys-grid" id="sentry" tabindex="-1">
+    <div class="section-card sys-tile sys-hero" id="sentry-hero" data-state="unknown">
+      <div class="sys-hero-hd">
+        <h2 id="sentry-overall-label">System Health <span id="sentry-overall-dot" class="sys-dot"></span></h2>
+        <button class="btn btn-ghost btn-sm sys-run" id="sentry-run-btn" onclick="runSentryNow()">Run check now</button>
       </div>
-      <div class="section-bd">
-        <div id="sentry-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;"></div>
-        <details class="cav" id="sentry-rules"><summary>Status rules and freshness</summary><div class="cav-body">
-          <b>Healthy</b>: the probe succeeded in 2,000 ms or less. <b>Degraded</b>: slower than 2,000 ms, or the service answered with a warning (for example HTTP 429 quota used with a cached fallback, or a key not configured). <b>Down</b>: the probe failed. <b>Not configured</b>: an optional service is off and its fallback is in use; it does not degrade the overall status.
-          Overall: <b>Outage detected</b> if a critical service (KV, Resend, Google OAuth, Workers AI, static site) is down; <b>Degraded</b> if any probe is slow, warns or fails; otherwise <b>All systems go</b>.
-          Latency is one probe from the Worker to the service, not what users experience. Checks run every 5 minutes; a report older than 15 minutes (3 missed runs) is shown as <b>Status unknown</b>, never as healthy. A single warning reflects that probe only and is not proof of an ongoing outage; incident history below is kept separate.
-        </div></details>
-      </div>
+      <span id="sentry-overall-pill" class="sys-pill">--</span>
+      <div class="sys-counts" id="sentry-counts" aria-live="polite"><div class="sys-counts-empty">Waiting for the first health report.</div></div>
+      <div class="sys-age" id="sentry-age" hidden><div class="sys-age-bar"><span id="sentry-age-fill"></span></div><span class="sys-age-txt" id="sentry-age-txt"></span></div>
+      <p class="sys-last" id="sentry-last-check">Last check: --</p>
     </div>
-    <div class="section-card" style="margin-top:18px;">
-      <div class="section-hd"><div><h2>Incident history</h2><span class="section-sub" id="sentry-incident-count">Grouped by service, last 30 days. Separate from current health above.</span></div></div>
-      <div class="section-bd" id="sentry-incidents" style="max-height:50vh;overflow-y:auto;">
-        <div style="color:var(--t3);font-size:13px;">Loading...</div>
+    <div class="section-card sys-tile sys-services">
+      <div class="sys-tile-hd"><div><h3>Services</h3><span class="sys-sub">One probe per service from the Worker</span></div></div>
+      <div id="sentry-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;"></div>
+      <details class="cav" id="sentry-rules"><summary>Status rules and freshness</summary><div class="cav-body">
+        <b>Healthy</b>: the probe succeeded in 2,000 ms or less. <b>Degraded</b>: slower than 2,000 ms, or the service answered with a warning (for example HTTP 429 quota used with a cached fallback, or a key not configured). <b>Down</b>: the probe failed. <b>Not configured</b>: an optional service is off and its fallback is in use; it does not degrade the overall status.
+        Overall: <b>Outage detected</b> if a critical service (KV, Resend, Google OAuth, Workers AI, static site) is down; <b>Degraded</b> if any probe is slow, warns or fails; otherwise <b>All systems go</b>.
+        Latency is one probe from the Worker to the service, not what users experience. Checks run every 5 minutes; a report older than 15 minutes (3 missed runs) is shown as <b>Status unknown</b>, never as healthy. A single warning reflects that probe only and is not proof of an ongoing outage; incident history is kept in its own tile.
+      </div></details>
+    </div>
+    <div class="section-card sys-tile sys-incidents">
+      <div class="sys-tile-hd"><div><h3>Incident history</h3><span class="sys-sub" id="sentry-incident-count">Grouped by service, last 30 days. Separate from current health.</span></div></div>
+      <div class="sys-timeline" id="sentry-incidents" tabindex="0" role="region" aria-label="Incident history by service">
+        <div class="sys-muted">Loading...</div>
       </div>
     </div>
   </div>
-    <div id="super-controls" style="display:none;">
-      <div class="dash-grid">
-        <div>
-          <div class="ctrl-card">
-            <h3>System Status</h3>
-            <div id="status-readout" style="font-size:13px;line-height:1.7;">Loading...</div>
-          </div>
-          <div class="ctrl-card">
-            <h3>Disable AI globally</h3>
-            <p>Emergency switch: blocks every AI endpoint for all users until the timer ends or you re-enable it. Admins are not blocked. Not a usage limit.</p>
-            <div class="ctrl-row">
-              <label class="ctrl-lbl" for="ai-mins">AI disable duration (minutes)</label>
-              <input type="number" id="ai-mins" placeholder="minutes" min="1" max="10080">
-              <button class="btn btn-danger btn-sm" onclick="setAI()">Disable</button>
-              <button class="btn btn-ghost btn-sm" onclick="setAI(0)">Re-enable</button>
-            </div>
-          </div>
+    <div class="sys-ctl-hd"><h3>Controls</h3><span class="sys-sub">Changes apply to the live site. Red controls affect every visitor.</span></div>
+    <div id="super-controls" class="sys-ctl-grid" style="display:none;">
+      <div class="ctrl-card sys-status">
+        <div class="sys-ctl-top"><h3>System status</h3><span class="sys-chip">Super admin only</span></div>
+        <div id="status-readout">Loading...</div>
+      </div>
+      <div class="ctrl-card sys-danger">
+        <div class="sys-ctl-top"><h3>Disable AI globally</h3><span class="sys-state" id="ai-state">State loading</span></div>
+        <p>Emergency switch: blocks every AI endpoint for all users until the timer ends or you re-enable it. Admins are not blocked. Not a usage limit.</p>
+        <div class="ctrl-row">
+          <label class="ctrl-lbl" for="ai-mins">AI disable duration (minutes)</label>
+          <input type="number" id="ai-mins" placeholder="minutes" min="1" max="10080">
+          <button class="btn btn-danger btn-sm" onclick="setAI()">Disable</button>
+          <button class="btn btn-ghost btn-sm" onclick="setAI(0)">Re-enable</button>
         </div>
-        <div>
-          <div class="ctrl-card">
-            <h3>Take site offline</h3>
-            <p>Non-admin visitors see an offline screen until the time ends or you bring it back online.</p>
-            <div class="ctrl-row">
-              <label class="ctrl-lbl" for="maint-mins">Offline duration (minutes)</label>
-              <input type="number" id="maint-mins" placeholder="minutes" min="1" max="10080">
-              <button class="btn btn-danger btn-sm" onclick="setMaint()">Take offline</button>
-              <button class="btn btn-ghost btn-sm" onclick="setMaint(0)">Bring online</button>
-            </div>
-          </div>
-          <div class="ctrl-card">
-            <h3>Shared ADMIN account sign-in</h3>
-            <p>Allows or blocks the shared "ADMIN" login. Disabling ends its open sessions. The super admin is never affected.</p>
-            <div class="ctrl-row">
-              <button class="btn btn-success btn-sm" onclick="setAdminAccessFromPanel(true)">Enable</button>
-              <button class="btn btn-danger btn-sm" onclick="setAdminAccessFromPanel(false)">Disable</button>
-            </div>
-          </div>
+      </div>
+      <div class="ctrl-card sys-danger">
+        <div class="sys-ctl-top"><h3>Take site offline</h3><span class="sys-state" id="maint-state">State loading</span></div>
+        <p>Non-admin visitors see an offline screen until the time ends or you bring it back online.</p>
+        <div class="ctrl-row">
+          <label class="ctrl-lbl" for="maint-mins">Offline duration (minutes)</label>
+          <input type="number" id="maint-mins" placeholder="minutes" min="1" max="10080">
+          <button class="btn btn-danger btn-sm" onclick="setMaint()">Take offline</button>
+          <button class="btn btn-ghost btn-sm" onclick="setMaint(0)">Bring online</button>
+        </div>
+      </div>
+      <div class="ctrl-card sys-danger">
+        <div class="sys-ctl-top"><h3>Shared ADMIN account sign-in</h3><span class="sys-state" id="adminacc-state">State loading</span></div>
+        <p>Allows or blocks the shared "ADMIN" login. Disabling ends its open sessions. The super admin is never affected.</p>
+        <div class="ctrl-row">
+          <button class="btn btn-success btn-sm" onclick="setAdminAccessFromPanel(true)">Enable</button>
+          <button class="btn btn-danger btn-sm" onclick="setAdminAccessFromPanel(false)">Disable</button>
         </div>
       </div>
     </div>
-    <div class="ctrl-card">
-      <h3>Exclude IPs from analytics</h3>
-      <p>Page views from these IPs stop counting within about 5 minutes; past counts are not changed. Your current IP: <strong id="your-ip">...</strong></p>
-      <div class="ctrl-row">
-        <label class="ctrl-lbl" for="excluded-ips">IP addresses to exclude (comma separated)</label>
-        <input type="text" id="excluded-ips" disabled placeholder="1.2.3.4, 5.6.7.8">
-        <button class="btn btn-primary btn-sm" disabled onclick="saveExcludedIps()">Save</button>
-        <button class="btn btn-ghost btn-sm" disabled onclick="addMyIp()">+ Add my IP</button>
+    <div class="sys-ctl-grid">
+      <div class="ctrl-card sys-ips">
+        <div class="sys-ctl-top"><h3>Exclude IPs from analytics</h3><span class="sys-chip sys-chip-warn">Raw IP addresses</span></div>
+        <p>Page views from these IPs stop counting within about 5 minutes; past counts are not changed. These are personal data: add only addresses you control. Your current IP: <strong id="your-ip">...</strong></p>
+        <div class="ctrl-row">
+          <label class="ctrl-lbl" for="excluded-ips">IP addresses to exclude (comma separated)</label>
+          <input type="text" id="excluded-ips" disabled placeholder="1.2.3.4, 5.6.7.8" autocomplete="off" spellcheck="false">
+          <button class="btn btn-primary btn-sm" disabled onclick="saveExcludedIps()">Save</button>
+          <button class="btn btn-ghost btn-sm" disabled onclick="addMyIp()">+ Add my IP</button>
+        </div>
       </div>
-    </div>
-    <div class="ctrl-card">
-      <h3>Test win-nudge email</h3>
-      <p>Sends one real "log your win" email through Resend to the address below. Use an address you own.</p>
-      <div class="ctrl-row">
-        <label class="ctrl-lbl" for="testnudge-email">Test email recipient</label>
-        <input type="email" id="testnudge-email" placeholder="you@email.com">
-        <button class="btn btn-primary btn-sm" onclick="sendTestNudge()">Send test</button>
+      <div class="ctrl-card sys-nudge">
+        <div class="sys-ctl-top"><h3>Test win-nudge email</h3><span class="sys-chip">Sends a real email</span></div>
+        <p>Sends one real "log your win" email through Resend to the address below. Use an address you own.</p>
+        <div class="ctrl-row">
+          <label class="ctrl-lbl" for="testnudge-email">Test email recipient</label>
+          <input type="email" id="testnudge-email" placeholder="you@email.com">
+          <button class="btn btn-primary btn-sm" onclick="sendTestNudge()">Send test</button>
+        </div>
       </div>
     </div>
   </section>

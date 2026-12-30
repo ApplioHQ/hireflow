@@ -1,13 +1,19 @@
-
 function renderStatus(s){
   var r=document.getElementById('status-readout');if(!r)return;
-  var row=function(label,isOn,onText,offText,isLast){
-    return'<div class="row" style="padding:10px 0;'+(isLast?'':'border-bottom:1px solid rgba(255,255,255,.06)')+'"><span style="flex:1;font-size:13px;font-weight:600;">'+label+'</span>'
-      +(isOn?'<span class="status-on" style="font-size:12px">'+onText+'</span>':'<span class="status-off" style="font-size:12px">'+offText+'</span>')+'</div>';
+  var row=function(label,isOn,onText,offText){
+    return'<div class="sys-st-row"><span class="sys-st-lbl">'+label+'</span>'
+      +(isOn?'<span class="status-on">'+onText+'</span>':'<span class="status-off">'+offText+'</span>')+'</div>';
   };
   r.innerHTML=row('AI System',s.aiDisabled,'DISABLED until '+fmtUnix(s.aiDisabledUntil),'Enabled')
     +row('Site Status',s.maintenance,'OFFLINE until '+fmtUnix(s.maintenanceUntil),'Online')
-    +row('Shared ADMIN sign-in',s.adminEnabled===false,'DISABLED','Enabled',true);
+    +row('Shared ADMIN sign-in',s.adminEnabled===false,'DISABLED','Enabled');
+  // Current state beside each control, stamped with when it was read.
+  var at=new Date().toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+  var badge=function(id,isOn,onText,offText){var el=document.getElementById(id);if(!el)return;
+    el.className='sys-state '+(isOn?'is-on':'is-off');el.textContent=(isOn?onText:offText)+' (as of '+at+')';};
+  badge('ai-state',s.aiDisabled,'Disabled until '+fmtUnix(s.aiDisabledUntil),'AI enabled');
+  badge('maint-state',s.maintenance,'Offline until '+fmtUnix(s.maintenanceUntil),'Site online');
+  badge('adminacc-state',s.adminEnabled===false,'Sign-in disabled','Sign-in enabled');
 }
 function _maskEmail(e){e=String(e||'');if(!e)return e;var at=e.indexOf('@');if(at<1)return'-----';var domain=e.slice(at+1),dot=domain.lastIndexOf('.');var dn=dot>0?domain.slice(0,dot):domain,tld=dot>0?domain.slice(dot):'';return e[0]+'---@'+(dn?dn[0]:'')+'---'+tld;}
 
@@ -27,6 +33,8 @@ function controlMinutes(id,override){
 async function setAI(minutesOverride){
   var m=controlMinutes('ai-mins',minutesOverride);
   if(m===null)return;
+  if(m>0){
+    var ok=await confirmDialog({title:'Disable AI for everyone?',body:'Every AI feature stops working for all users for '+m+' minutes. Admins are not blocked.',confirmText:'Disable AI',cancelText:'Cancel',danger:true});if(!ok)return;}
   try{var res=await apiPost('/admin/ai-disable',{minutes:m});toast(res.aiDisabledUntil?'AI disabled for '+m+' min':'AI re-enabled',{type:'success'});refresh();}
   catch(e){toast('Failed: '+e.message,{type:'error'});}
 }
@@ -116,7 +124,7 @@ function _watchGrid(g){
 function renderSentryGrid(report,stale){
   var grid=document.getElementById('sentry-grid');if(!grid)return;
   _watchGrid(grid);
-  if(!report||!report.checks){grid.innerHTML='<div class="unk" style="padding:16px;">No health check has been recorded yet.</div>';_balanceGrid(grid);return;}
+  if(!report||!report.checks){grid.innerHTML='<div class="unk sys-grid-empty">No health check has been recorded yet.</div>';_balanceGrid(grid);return;}
   grid.classList.toggle('is-stale',!!stale);
   grid.innerHTML=report.checks.map(function(c){
     var color=stale?'#64748b':(SENTRY_STATUS_COLOR[c.status]||'#64748b');
@@ -134,21 +142,24 @@ function renderSentryGrid(report,stale){
   _balanceGrid(grid);
 }
 
-function renderSentryOverall(report,stale,ageMs){
+function _mins(ms){var m=Math.floor(ms/60000);return m<1?'under 1m':m+'m';}
+function renderSentryOverall(report,stale,ageMs,limitMs){
   var pill=document.getElementById('sentry-overall-pill');
   var dot=document.getElementById('sentry-overall-dot');
   var lastCheck=document.getElementById('sentry-last-check');
+  var hero=document.getElementById('sentry-hero');
   if(!pill)return;
   var map={
-    ok:{text:'ALL SYSTEMS GO',bg:'rgba(34,197,94,.12)',color:'#22c55e',border:'rgba(34,197,94,.25)'},
-    degraded:{text:'DEGRADED',bg:'rgba(234,179,8,.12)',color:'#eab308',border:'rgba(234,179,8,.25)'},
-    down:{text:'OUTAGE DETECTED',bg:'rgba(239,68,68,.12)',color:'#ef4444',border:'rgba(239,68,68,.25)'},
-    unknown:{text:'STATUS UNKNOWN',bg:'rgba(100,116,139,.14)',color:'#94a3b8',border:'rgba(100,116,139,.3)'}
+    ok:{text:'ALL SYSTEMS GO',color:'#22c55e'},
+    degraded:{text:'DEGRADED',color:'#eab308'},
+    down:{text:'OUTAGE DETECTED',color:'#ef4444'},
+    unknown:{text:'STATUS UNKNOWN',color:'#94a3b8'}
   };
   // A stale or missing report is not evidence of health.
-  var s=(!report||stale)?map.unknown:(map[report.overallStatus]||map.down);
+  var key=(!report||stale)?'unknown':(map[report.overallStatus]?report.overallStatus:'down');
+  var s=map[key];
   pill.textContent=s.text;
-  pill.style.cssText='display:inline-flex;align-items:center;height:26px;padding:0 12px;border-radius:13px;font:700 12px "Geist Mono",monospace;letter-spacing:.02em;background:'+s.bg+';color:'+s.color+';border:1px solid '+s.border;
+  if(hero)hero.setAttribute('data-state',key);
   if(dot)dot.style.background=s.color;
   if(lastCheck){
     if(!report||!report.checkedAt)lastCheck.textContent='No check recorded yet';
@@ -157,6 +168,29 @@ function renderSentryOverall(report,stale,ageMs){
       lastCheck.textContent='Last check: '+d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit',second:'2-digit'})+' (worker self-check '+report.selfLatencyMs+' ms)'
         +(!stale&&ageMs!=null?'; '+timeAgo(Date.now()-ageMs)+', current (checks run every 5 min)':'')
         +(stale?(ageMs!=null?'; '+timeAgo(Date.now()-ageMs)+', too old to show current status (checks run every 5 min)':'; report age unknown, so current status is not shown'):'');
+    }
+  }
+  // Freshness meter: the report's age against the window after which it is no longer current.
+  var age=document.getElementById('sentry-age');
+  if(age){
+    var known=!!report&&ageMs!=null&&limitMs>0;
+    age.hidden=!known;
+    if(known){
+      document.getElementById('sentry-age-fill').style.width=Math.min(100,Math.max(2,ageMs/limitMs*100))+'%';
+      document.getElementById('sentry-age-txt').textContent=stale?'Older than the '+_mins(limitMs)+' freshness window':'Report age '+_mins(ageMs)+' of a '+_mins(limitMs)+' freshness window';
+    }
+  }
+  // Per-status counts from the report. When stale they are labeled as the last report, not current.
+  var counts=document.getElementById('sentry-counts');
+  if(counts){
+    var checks=report&&Array.isArray(report.checks)?report.checks:null;
+    if(!checks||!checks.length){counts.innerHTML='<div class="sys-counts-empty">'+(report?'The last report lists no services.':'No health check has been recorded yet.')+'</div>';}
+    else{
+      var c={ok:0,warn:0,fail:0,unconfigured:0,other:0};
+      checks.forEach(function(x){var k=x&&x.status;if(k!=='other'&&Object.prototype.hasOwnProperty.call(c,k))c[k]++;else c.other++;});
+      var cell=function(k,label){return '<div class="sys-count" data-k="'+k+'"><b>'+c[k]+'</b><span>'+label+'</span></div>';};
+      counts.innerHTML=(stale?'<div class="sys-counts-note">Last report, not current status</div>':'<div class="sys-counts-note">'+checks.length+' service'+(checks.length===1?'':'s')+' on the latest check</div>')
+        +'<div class="sys-count-row">'+cell('ok','Healthy')+cell('warn','Degraded')+cell('fail','Down')+cell('unconfigured','Not configured')+(c.other?cell('other','Unknown'):'')+'</div>';
     }
   }
 }
@@ -194,25 +228,25 @@ function renderSentryIncidents(data){
   var raw=data&&data.serviceGroups;
   if(!Array.isArray(raw)){
     el.innerHTML='<div class="unk-note">Incident history is unavailable in this response.</div>';
-    if(countEl)countEl.textContent='Incident history unavailable. Separate from current health above.';
+    if(countEl)countEl.textContent='Incident history unavailable. Separate from current health.';
     return;
   }
   var groups=raw.filter(function(g){return g&&typeof g==='object'&&typeof g.service==='string'&&g.service;});
   var dropped=raw.length-groups.length;
   if(!groups.length&&dropped){
     el.innerHTML='<div class="unk-note">All '+dropped+' incident group'+(dropped===1?' is':'s are')+' malformed, so incident history is unknown.</div>';
-    if(countEl)countEl.textContent='Incident history unknown. Separate from current health above.';
+    if(countEl)countEl.textContent='Incident history unknown. Separate from current health.';
     return;
   }
   if(!groups.length){
     var days=_isCount(data.retentionDays)?data.retentionDays:30;
     if(data.incidentTotal===0&&!data.truncated){
-      el.innerHTML='<div style="text-align:center;color:var(--t3);font-size:13px;padding:28px 0;">No incidents in the last '+days+' days</div>';
-      if(countEl)countEl.textContent='No disruptions recorded. Separate from current health above.';
+      el.innerHTML='<div class="sys-clear">No incidents in the last '+days+' days</div>';
+      if(countEl)countEl.textContent='No disruptions recorded. Separate from current health.';
     }else{
       var tot=_isCount(data.incidentTotal)?data.incidentTotal+' incident record'+(data.incidentTotal===1?' exists':'s exist'):'the record count is unknown';
       el.innerHTML='<div class="unk-note">No incident groups in this response, but '+tot+(data.truncated?' and the read was truncated':'')+', so the history shown is incomplete.</div>';
-      if(countEl)countEl.textContent='Incident history incomplete. Separate from current health above.';
+      if(countEl)countEl.textContent='Incident history incomplete. Separate from current health.';
     }
     return;
   }
@@ -228,14 +262,16 @@ function renderSentryIncidents(data){
       'first '+_dt(g.firstDetectedAt)+', last seen '+_dt(g.lastSeenAt)];
     if(g.lastResolvedAt)meta.push('last recovery recorded '+_dt(g.lastResolvedAt));
     if(g.state==='unresolved_record_now_healthy')meta.push('no recovery was recorded on this record, so the recovery time is unknown');
-    meta.push('current: '+(SENTRY_STATUS_LABEL[g.currentStatus]||'Unknown (no fresh check)'));
-    if(_groupInconsistent(g))meta.push('recorded state contradicts the current check, treat as unverified');
-    return '<div class="sg-row" style="border-left-color:'+st[1]+'">'
-      +'<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">'
-      +'<strong style="color:#fff;font-size:13px;">'+esc(friendly)+'</strong>'
-      +'<span style="font-size:12px;font-weight:700;color:'+st[1]+'">'+esc(st[0])+'</span></div>'
-      +'<div class="sg-meta">'+esc(g.lastMessage||'')+'</div>'
-      +'<div class="sg-meta">'+esc(meta.join('; '))+'</div></div>';
+    // History and current state are kept on separate lines: the record never stands in for "now".
+    var now=['current: '+(SENTRY_STATUS_LABEL[g.currentStatus]||'Unknown (no fresh check)')];
+    if(_groupInconsistent(g))now.push('recorded state contradicts the current check, treat as unverified');
+    return '<div class="sg-row" style="--sg:'+st[1]+'">'
+      +'<div class="sg-top">'
+      +'<strong class="sg-name">'+esc(friendly)+'</strong>'
+      +'<span class="sg-state">'+esc(st[0])+'</span></div>'
+      +(g.lastMessage?'<div class="sg-msg">'+esc(g.lastMessage)+'</div>':'')
+      +'<div class="sg-meta">'+esc(meta.join('; '))+'</div>'
+      +'<div class="sg-now'+(_groupInconsistent(g)?' is-bad':'')+'">'+esc(now.join('; '))+'</div></div>';
   }).join('');
 }
 
@@ -275,7 +311,7 @@ function renderSentryView(){
       if(!g||typeof g!=='object')return g;
       return Object.assign({},g,{state:g.state==='resolved'?'resolved':'open_record_status_unknown',currentStatus:'unknown'});})});
   }
-  renderSentryOverall(d.report,stale,age);
+  renderSentryOverall(d.report,stale,age,limit);
   renderSentryGrid(d.report,stale);
   renderSentryIncidents(view);
   // Heartbeat also while stale, so the shown age stays current.
@@ -283,6 +319,8 @@ function renderSentryView(){
 }
 document.addEventListener('visibilitychange',function(){if(!document.hidden)renderSentryView();});
 window.addEventListener('focus',renderSentryView);
+// A hidden view measures 0 wide; re-balance the service grid once System is shown.
+window.addEventListener('admin:view',function(e){if(e.detail!=='system')return;var g=document.getElementById('sentry-grid');if(g)_balanceGrid(g);});
 async function loadSentry(){
   showSentry(await apiGet('/admin/sentry'));
 }

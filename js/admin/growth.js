@@ -81,15 +81,6 @@ function renderAcquisition(d){
     else cv.textContent='Accounts created in the last '+p+' report-zone days, today partial. Shares are of recorded values; undated accounts are not included.';
   });
 }
-// The overview loader fills these two lists with the shared renderer, before the rest of the
-// response is stored. Defer to the full response so a missing field reads as missing, not empty.
-// (Candidate for the lead: call renderAcquisition(d) from loadAnalytics instead.)
-var _grCoreHBars=_renderHBars;
-_renderHBars=function(id){
-  if(id==='channel-bars'||id==='attribution-bars'){queueMicrotask(function(){if(LAST_ANALYTICS)renderAcquisition(LAST_ANALYTICS);});return;}
-  return _grCoreHBars.apply(this,arguments);
-};
-
 /* ---- world map ---- */
 var _GEO_MAP_DATA = null;
 // One color scale for the map fill, the top-country swatches, the legend and the mini map.

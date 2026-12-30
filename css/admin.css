@@ -514,7 +514,6 @@ dialog::backdrop{background:rgba(0,0,0,.6);overflow:hidden;overscroll-behavior:c
 #bento-grid .top-ai-bd{display:flex;flex-direction:column}
 /* Return card carries the longest caveat: give it a double column on wide screens
    so the row does not stretch every sibling into empty space. */
-@media(min-width:1100px){#retention-grid{grid-template-columns:1fr 1fr 2fr 1fr!important;align-items:start}#retention-grid .mini-stat{height:100%}}
 #bento-grid p.tot{margin:0;display:flex;flex-direction:column;gap:2px;color:#b9b9c8}
 #bento-grid p.tot .num{display:block;line-height:1}
 @media(max-width:1100px){.kpi-list{grid-template-columns:repeat(3,minmax(0,1fr))}.kpi:nth-child(4){border-left:0}.kpi:nth-child(n+4){border-top:1px solid rgba(255,255,255,.08)}}

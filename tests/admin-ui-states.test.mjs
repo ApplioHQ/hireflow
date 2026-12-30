@@ -207,7 +207,7 @@ test('stale monitoring report: status unknown, open record not "ongoing" or "hea
 });
 
 test('cohort table and CSV: any-time vs recorded 7-day share, pending, before-boundary and unknown cases', { skip }, async (t) => {
-  const { page, errors } = await openAdmin(t, cohortSeed(), {});
+  const { page, errors } = await openAdmin(t, cohortSeed(), {}, { view: 'quality' });
   await page.waitForFunction(() => document.querySelectorAll('#q-cohorts tbody tr').length >= 4, null, { timeout: 15000 });
   const rows = await page.$$eval('#q-cohorts tbody tr', trs => Object.fromEntries(trs.map(tr => [tr.querySelector('th').innerText, [...tr.querySelectorAll('td')].map(td => td.innerText.replace(/\s+/g, ' ').trim())])));
   const head = await page.$$eval('#q-cohorts thead th', ths => ths.map(th => th.textContent.trim()));
@@ -382,7 +382,7 @@ test('delete feedback: completed with lost audit, partial with lost audit, then 
 });
 
 test('timezone and rollout copy: viewer in Tokyo sees the boundary in New York time; lagged verified deploys are explained', { skip }, async (t) => {
-  const { page } = await openAdmin(t, rolloutSeed(), {}, { timezoneId: 'Asia/Tokyo' });
+  const { page } = await openAdmin(t, rolloutSeed(), {}, { timezoneId: 'Asia/Tokyo', view: 'quality' });
   await page.waitForFunction(() => /earliest one observed/.test(document.getElementById('q-cohort-note').textContent), null, { timeout: 15000 });
   const note = await page.textContent('#q-cohort-note');
   // firstExportAt 2027-01-02 10:00 New York; must not be shown as Jan 3 (Tokyo).
@@ -418,7 +418,7 @@ test('timezone and rollout copy: viewer in Tokyo sees the boundary in New York t
 });
 
 test('verified deploy later than code date: cohort starts after it; write-loss caveat stays; mixed rows; earlier returns still approximate', { skip }, async (t) => {
-  const { page } = await openAdmin(t, rolloutSeed(), {}, { verified: { firstTouch: '2026-09-20', onboardingAnswers: '2026-08-27', onboardingCompleteEvent: '2026-12-03', dayBucketsInNY: '2027-01-05', selfReportedSource: '2026-02-30' } });
+  const { page } = await openAdmin(t, rolloutSeed(), {}, { verified: { firstTouch: '2026-09-20', onboardingAnswers: '2026-08-27', onboardingCompleteEvent: '2026-12-03', dayBucketsInNY: '2027-01-05', selfReportedSource: '2026-02-30' }, view: 'quality' });
   await page.waitForFunction(() => document.querySelectorAll('#q-cohorts tbody tr').length >= 4, null, { timeout: 15000 });
   const cov = await page.$$eval('#q-coverage tbody tr', trs => Object.fromEntries(trs.map(tr => [tr.querySelector('th').innerText, tr.innerText.replace(/\s+/g, ' ')])));
   assert.match(cov['First-touch channel'], /^First-touch channel 2026-09-21 verified deploy 2026-09-20 /);
@@ -2456,13 +2456,15 @@ test('display buckets: stage merge note, category labels, top-10 bars with an ac
 test('tables at 1280 and 390: no nested vertical scroll for tables that fit; header sticks under the nav; daily fits a phone; text >= 12px outside charts', { skip }, async (t) => {
   for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
     const days = {}; for (let i = 0; i < 30; i++) Object.assign(days, U('u' + i, { createdAt: FAKE_NOW - i * 86400000 }));
-    const { page, errors } = await openAdmin(t, days, {}, { viewport });
-    await page.waitForSelector('#daily-tbody tr:nth-child(20)');
+    const { page, errors } = await openAdmin(t, days, {}, { viewport, view: 'quality' });
     await page.waitForSelector('#q-cohorts tbody tr th');
+    await showView(page, 'daily');
+    await page.waitForSelector('#daily-tbody tr:nth-child(20)');
     // Reveal transitions translate cards for 0.9s; measure the settled layout.
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const m = await page.evaluate(() => {
-      const nav = document.querySelector('.admin-nav').getBoundingClientRect().height;
+      // The view nav is a side column on wide screens (it covers no table header) and a full-width sticky bar on narrow ones.
+      const side = document.getElementById('adm-side').getBoundingClientRect(), nav = side.width < innerWidth / 2 ? 0 : side.height;
       const box = document.getElementById('daily-table').closest('.table-scroll');
       const out = { navH: nav, xOverflow: box.hasAttribute('data-x-overflow'), nested: box.scrollHeight > box.clientHeight + 1, pageX: document.documentElement.scrollWidth - innerWidth };
       // Scroll the page so the table's top is above the viewport: the header must sit just under the nav, uncovered.
@@ -2610,7 +2612,7 @@ test('deployed-baseline worker (d97fa87c): Coverage renders the compact table; o
     ...U('in1', { createdAt: ny('2026-12-01T10:00'), ...exp, interviewWins: [{ outcome: 'offer' }] }),
     ...U('in2', { createdAt: ny('2026-12-02T10:00'), ...exp }),
     ...U('old', { createdAt: ny('2026-07-01T10:00'), ...exp, interviewWins: [{ outcome: 'interview' }] }) };
-  const { page, errors } = await openAdmin(t, seed, {}, { workerSrc: BASELINE_SRC });
+  const { page, errors } = await openAdmin(t, seed, {}, { workerSrc: BASELINE_SRC, view: 'quality' });
   await page.waitForFunction(() => document.querySelectorAll('#q-coverage tbody tr th').length >= 5 && /Cohort size/.test(document.getElementById('q-out').textContent)
     && document.querySelector('#onb-stage-bars') && document.querySelector('#onb-stage-bars').textContent.trim().length > 0, null, { timeout: 20000 });
   const txt = s => page.$eval(s, e => e.innerText.replace(/\s+/g, ' ').trim());
@@ -2626,6 +2628,7 @@ test('deployed-baseline worker (d97fa87c): Coverage renders the compact table; o
   assert.match(out, /Cohort size: accounts created on or after 2026-08-29 that have ever exported 3(?!\d)/);
   assert.match(out, /Cohort coverage: of those, answered unknown in this response/);
   assert.match(out, /Users who answered, all time 2(?!\d)/);
+  await showView(page, 'win-share');
   assert.match(await txt('#win-share'), /^Wins among respondents 100% of 2 respondents, all time.*Cohort coverage unknown\.$/i);
   assert.match(await txt('#onb-stage-bars'), /Actively applying/, 'stage bars fall back to the raw stage counts');
   const body = await page.evaluate(() => document.body.innerText);
@@ -2636,7 +2639,7 @@ test('deployed-baseline worker (d97fa87c): Coverage renders the compact table; o
 test('quality tables: empty-state "No data" spans each table\'s real column count (Coverage 5, cohorts 6, acquisition 3) at desktop and narrow widths', { skip }, async (t) => {
   for (const viewport of [{ width: 1280, height: 900 }, { width: 375, height: 812 }]) {
     // Only the admin account: no first-touch data.
-    const { page, errors } = await openAdmin(t, { ...U('admin', { createdAt: ny('2026-10-01T09:00:00') }) }, {}, { viewport });
+    const { page, errors } = await openAdmin(t, { ...U('admin', { createdAt: ny('2026-10-01T09:00:00') }) }, {}, { viewport, view: 'quality' });
     await page.waitForFunction(() => document.querySelectorAll('#q-coverage tbody tr th').length >= 5, null, { timeout: 15000 });
     const heads = await page.evaluate(() => Object.fromEntries(['q-coverage', 'q-cohorts', 'q-acq'].map(id => [id, document.querySelectorAll('#' + id + ' thead th').length])));
     assert.deepEqual(heads, { 'q-coverage': 5, 'q-cohorts': 6, 'q-acq': 3 }, 'actual header counts');

@@ -363,38 +363,59 @@
   </section>
 
   <section class="band view" id="quality" data-view tabindex="-1" hidden>
-    <div class="band-hd"><h2>Data quality &amp; cohorts</h2><span class="band-note" id="q-defs">Definitions, coverage and what is unknown</span></div>
-    <div class="section-card">
-      <div class="section-hd"><div><h2>Coverage</h2><div class="section-sub" id="cov-sub"><span class="cav-sum">Share of each field's cohort with data. "At least" = lower bound; blank = unknown, not zero.</span><details class="cav" id="cov-details"><summary>Details</summary><div class="cav-body"><p><b>code date</b>: no verified deploy date, so the cohort starts at the writer's git code date. <b>verified deploy</b>: the cohort starts the day after it.</p><p><b>rollout</b>: the cohort may include users created before the deploy, who could not be recorded. <b>write loss</b>: the field is saved onto the account after signup, so a concurrent account write can drop it. Either one makes coverage a lower bound.</p><dl class="q-dl" id="cov-notes"></dl></div></details></div></div>
-        <button class="btn btn-ghost btn-sm q-csv" type="button" data-csv="coverage">Download CSV</button></div>
-      <div class="section-bd table-scroll pg-sticky" tabindex="0" role="region" aria-label="Data coverage">
-        <table class="user-table q-table" id="q-coverage"><caption class="sr-only">Coverage of each tracked field</caption>
-          <thead><tr><th scope="col">Field</th><th scope="col">Cohort start</th><th scope="col" class="num">Eligible users</th><th scope="col" class="num">With data</th><th scope="col" class="num">Coverage</th></tr></thead>
-          <tbody><tr><td colspan="5">Loading...</td></tr></tbody></table>
+    <div class="band-hd"><h2>Data quality &amp; cohorts</h2><span class="band-note">How complete each tracked field is, and what stays unknown. Unknown is never shown as zero.</span></div>
+    <div class="q-bento">
+      <div class="section-card q-tile q-head-tile" id="q-head">
+        <div class="section-hd"><div><h2>Report</h2><span class="section-sub">Every count below uses this window and timezone.</span></div></div>
+        <div class="section-bd">
+          <dl class="q-facts" id="q-defs"><div class="q-fact"><dt>Report window</dt><dd>Loading...</dd></div></dl>
+          <ul class="q-legend" aria-label="How values are marked">
+            <li><span class="q-lb">at least</span> lower bound: some records may be missing</li>
+            <li><span class="unk">unknown</span> not recorded; never counted as zero</li>
+            <li><span class="unk q-pend">pending</span> day 7 has not passed yet</li>
+            <li><span class="q-lb">about</span> approximate: activity near midnight may be one day off</li>
+          </ul>
+        </div>
       </div>
-      <p class="q-note" id="q-onb-cohort" style="padding:0 24px 20px"></p>
-    </div>
-    <div class="section-card">
-      <div class="section-hd"><div><h2>Weekly signup cohorts</h2><span class="section-sub" id="q-cohort-sub">Weeks start Monday.</span></div>
-        <button class="btn btn-ghost btn-sm q-csv" type="button" data-csv="cohorts">Download CSV</button></div>
-      <div class="section-bd table-scroll pg-sticky" tabindex="0" role="region" aria-label="Weekly signup cohorts">
-        <table class="user-table q-table" id="q-cohorts"><caption class="sr-only">Signups, activation, export and day-7 return by signup week</caption>
-          <thead><tr><th scope="col">Week of</th><th scope="col" class="num">Signups</th><th scope="col" class="num">Used AI or exported, any time</th><th scope="col" class="num">Exported, any time</th><th scope="col" class="num">Recorded activation, days 0-7</th><th scope="col" class="num">Returned, days 1-7</th></tr></thead>
-          <tbody><tr><td colspan="6">Loading...</td></tr></tbody></table>
+      <div class="section-card q-tile q-wide" id="q-cov-tile">
+        <div class="section-hd"><div><h2>Coverage</h2><div class="section-sub" id="cov-sub"><span class="cav-sum">Share of each field's cohort with data. "At least" = lower bound; blank = unknown, not zero.</span><details class="cav" id="cov-details"><summary>Details</summary><div class="cav-body"><p><b>code date</b>: no verified deploy date, so the cohort starts at the writer's git code date. <b>verified deploy</b>: the cohort starts the day after it.</p><p><b>rollout</b>: the cohort may include users created before the deploy, who could not be recorded. <b>write loss</b>: the field is saved onto the account after signup, so a concurrent account write can drop it. Either one makes coverage a lower bound.</p><dl class="q-dl" id="cov-notes"></dl></div></details></div></div>
+          <button class="btn btn-ghost btn-sm q-csv" type="button" data-csv="coverage">Download CSV<span class="sr-only"> of coverage</span></button></div>
+        <div class="section-bd table-scroll pg-sticky" tabindex="0" role="region" aria-label="Data coverage">
+          <table class="user-table q-table" id="q-coverage"><caption class="sr-only">Coverage of each tracked field</caption>
+            <thead><tr><th scope="col">Field</th><th scope="col">Cohort start</th><th scope="col" class="num">Eligible users</th><th scope="col" class="num">With data</th><th scope="col" class="num">Coverage</th></tr></thead>
+            <tbody><tr><td colspan="5">Loading...</td></tr></tbody></table>
+        </div>
+        <p class="q-note q-foot" id="q-onb-cohort"></p>
       </div>
-        <div class="q-note" id="q-cohort-note" style="padding:12px 24px 20px">Any-time columns have no window, so older weeks have had longer. Day-based columns count only users whose day 7 has passed.</div>
-    </div>
-    <div class="q-grid">
-      <div class="section-card"><div class="section-hd"><div><h2>Acquisition sources</h2><span class="section-sub" id="q-acq-sub">Users created since first-touch capture</span></div></div>
-        <div class="section-bd"><table class="user-table q-table" id="q-acq"><caption class="sr-only">Which acquisition source is known per user</caption>
-          <thead><tr><th scope="col">Known source</th><th scope="col" class="num">All eligible</th><th scope="col" class="num">Last 30 days</th></tr></thead><tbody></tbody></table>
+      <div class="section-card q-tile q-wide" id="q-cohort-tile">
+        <div class="section-hd"><div><h2>Weekly signup cohorts</h2><span class="section-sub" id="q-cohort-sub">Weeks start Monday.</span></div>
+          <button class="btn btn-ghost btn-sm q-csv" type="button" data-csv="cohorts">Download CSV<span class="sr-only"> of weekly cohorts</span></button></div>
+        <div class="section-bd table-scroll pg-sticky" tabindex="0" role="region" aria-label="Weekly signup cohorts">
+          <table class="user-table q-table" id="q-cohorts"><caption class="sr-only">Signups, activation, export and day-7 return by signup week</caption>
+            <thead><tr><th scope="col">Week of</th><th scope="col" class="num">Signups</th><th scope="col" class="num">Used AI or exported, any time</th><th scope="col" class="num">Exported, any time</th><th scope="col" class="num">Recorded activation, days 0-7</th><th scope="col" class="num">Returned, days 1-7</th></tr></thead>
+            <tbody><tr><td colspan="6">Loading...</td></tr></tbody></table>
+        </div>
+        <div class="q-note q-foot" id="q-cohort-note">Any-time columns have no window, so older weeks have had longer. Day-based columns count only users whose day 7 has passed.</div>
+      </div>
+      <div class="q-col">
+      <div class="section-card q-tile q-acq-tile">
+        <div class="section-hd"><div><h2>Acquisition sources</h2><span class="section-sub" id="q-acq-sub">Users created since first-touch capture</span></div></div>
+        <div class="section-bd"><div class="q-split" id="q-acq-bar" aria-hidden="true"></div>
+          <table class="user-table q-table" id="q-acq"><caption class="sr-only">Which acquisition source is known per user</caption>
+            <thead><tr><th scope="col">Known source</th><th scope="col" class="num">All eligible</th><th scope="col" class="num">Last 30 days</th></tr></thead><tbody></tbody></table>
           <p class="q-note">First-touch is automatic; self-report is optional. They measure different things.</p></div></div>
-      <div class="section-card"><div class="section-hd"><div><h2>Outcome responses</h2><span class="section-sub" id="q-out-sub">Opt-in, asked after export</span></div></div>
+      <div class="section-card q-tile q-out-tile">
+        <div class="section-hd"><div><h2>Outcome responses</h2><span class="section-sub" id="q-out-sub">Opt-in, asked after export</span></div></div>
         <div class="section-bd"><dl class="q-dl" id="q-out"></dl><div class="q-note" id="q-out-note"></div></div></div>
-      <div class="section-card"><div class="section-hd"><div><h2>Signup category &amp; stage</h2><span class="section-sub">Reporting labels; stored answers unchanged</span></div></div>
+      </div>
+      <div class="q-col">
+      <div class="section-card q-tile q-tax-tile">
+        <div class="section-hd"><div><h2>Signup category &amp; stage</h2><span class="section-sub">Reporting labels; stored answers unchanged</span></div></div>
         <div class="section-bd"><dl class="q-dl" id="q-tax"></dl></div></div>
-      <div class="section-card"><div class="section-hd"><div><h2>Exports &amp; consent</h2><span class="section-sub">Aggregate counters</span></div></div>
+      <div class="section-card q-tile q-exp-tile">
+        <div class="section-hd"><div><h2>Exports &amp; consent</h2><span class="section-sub">Aggregate counters</span></div></div>
         <div class="section-bd"><dl class="q-dl" id="q-exp"></dl></div></div>
+      </div>
     </div>
   </section>
   </div>

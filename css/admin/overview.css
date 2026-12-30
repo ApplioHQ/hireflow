@@ -1,1 +1,113 @@
-/* Admin view: overview. Scope every rule to #overview. */
+/* Admin view: overview. Scope every rule to #overview.
+   One dense bento grid: named areas place every tile, so the reading order (DOM) and the
+   visual order stay independent of the shared #bento-grid rules in admin.css. */
+#overview .ov-hd{margin-bottom:12px}
+#overview .ov-hd .band-note{color:rgba(255,255,255,.62)}
+/* The view is a programmatic focus target (tabindex -1), not a control: no ring around the whole view. */
+#overview.view:focus-visible{outline:none!important;box-shadow:none!important}
+
+/* ---- KPI row: five glass tiles ---- */
+#overview .kpi-strip{margin:0 0 16px;border:0;border-radius:0;background:none;box-shadow:none}
+#overview .kpi-list{grid-template-columns:repeat(5,minmax(0,1fr));gap:16px}
+#overview .kpi{position:relative;border:1px solid rgba(255,255,255,.09);border-radius:24px;padding:20px 20px 18px;gap:6px;
+  background:linear-gradient(180deg,#181926,#11121a);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 10px 30px -18px rgba(0,0,0,.8)}
+#overview .kpi::before{content:"";position:absolute;left:20px;right:20px;top:0;height:2px;border-radius:0 0 2px 2px;background:var(--kpi-acc,#6d4dfc);opacity:.85}
+#overview .kpi:nth-child(1){--kpi-acc:#8a73f8;background:radial-gradient(ellipse at 0% 0%,rgba(109,77,252,.24),transparent 62%),linear-gradient(180deg,#181829,#10111a)}
+#overview .kpi:nth-child(2){--kpi-acc:#34d399}
+#overview .kpi:nth-child(3){--kpi-acc:#A9B2FF}
+#overview .kpi:nth-child(4){--kpi-acc:#FFB37A}
+#overview .kpi:nth-child(5){--kpi-acc:#5eead4}
+#overview .kpi-num{font-size:clamp(32px,2.7vw,42px)}
+
+/* ---- grid and areas ---- */
+#overview #bento-grid{display:grid;gap:16px;grid-template-columns:repeat(12,minmax(0,1fr));
+  grid-template-areas:
+    "nw nw nw nw nw nw nw nw al al al al"
+    "rt rt rt rt py py py py sy sy sy sy"
+    "fl fl fl fl fl fl fl fl mp mp mp mp"
+    "ft ft ft ft ft ft ex ex ex ex ex ex"}
+#overview #bento-grid>section{order:0;grid-column:auto;min-width:0;padding:22px}
+#overview #bento-grid #nw{grid-area:nw}
+#overview #bento-grid #alloc{grid-area:al}
+#overview #bento-grid #ov-map{grid-area:mp;--card-acc:#6d9dfc;background:radial-gradient(ellipse at 70% 30%,rgba(109,157,252,.14),transparent 65%),linear-gradient(180deg,#151a28,#0f121a)}
+#overview #bento-grid #ret{grid-area:rt}
+#overview #bento-grid #pay{grid-area:py}
+#overview #bento-grid #flow{grid-area:fl;padding:0}
+#overview #bento-grid #ov-sys{grid-area:sy;--card-acc:#22c55e}
+#overview #bento-grid #crypto{grid-area:ft}
+#overview #bento-grid #stocks{grid-area:ex}
+#overview #bento-grid #chart{height:250px}
+
+/* Corner link to the full view. Header rows leave room for it. */
+#overview .ov-go{position:absolute;top:14px;right:14px;z-index:10;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;
+  color:#d9d2ff;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);transition:background .15s,color .15s}
+#overview .ov-go:hover{background:rgba(109,77,252,.35);color:#fff}
+#overview .ov-go:focus-visible{outline:2px solid #c4b5fd;outline-offset:2px}
+#overview #bento-grid .ov-go svg{width:15px;height:15px;display:block;overflow:visible}
+#overview #bento-grid section>.row:first-child,#overview #flow .in-c>.row:first-child{padding-right:42px}
+#overview #bento-grid #stocks>h2{padding-right:42px}
+
+/* ---- map tile ---- */
+#overview .ov-map-sum{display:flex;align-items:baseline;gap:10px;margin:0;color:#b9b9c8;font-size:13px}
+#overview .ov-map-big{font-size:40px;font-weight:400;letter-spacing:-.045em;line-height:1;color:#fff;font-variant-numeric:tabular-nums}
+#overview .ov-map-canvas{position:relative;min-height:0;flex:1 1 auto;display:flex;align-items:center;justify-content:center}
+#overview .ov-map-canvas svg{width:100%;height:auto;max-height:230px}
+#overview .ov-map-canvas.is-off{display:block}
+#overview .ov-map-top{list-style:none;margin:0;padding:0;display:grid;gap:0}
+#overview .ov-map-top li{display:flex;align-items:center;gap:10px;padding:8px 0;font-size:13.5px;font-weight:500;min-width:0}
+#overview .ov-map-top li+li{border-top:1px solid rgba(255,255,255,.09)}
+#overview .ov-map-top .ov-cn{min-width:0;overflow-wrap:anywhere}
+#overview .ov-map-top .value{margin-left:auto}
+#overview .ov-map-top small{width:6ch;text-align:right}
+#overview .ov-cc{flex:0 0 auto;display:grid;place-items:center;width:30px;height:22px;border-radius:7px;background:rgba(109,157,252,.16);color:#c9d6ff;font:600 12px "Geist Mono",ui-monospace,monospace}
+
+/* ---- system tile ---- */
+#overview .ov-sys-state{display:flex;align-items:center;gap:10px;margin:0;color:#fff;font-size:20px;letter-spacing:-.02em}
+#overview .ov-sys-state b{font-weight:500}
+#overview .ov-sys-state i{flex:0 0 12px;width:12px;height:12px;border-radius:50%;background:#94a3b8;box-shadow:0 0 0 5px rgba(148,163,184,.14)}
+#overview .ov-sys-state[data-state=ok] i{background:#22c55e;box-shadow:0 0 0 5px rgba(34,197,94,.16)}
+#overview .ov-sys-state[data-state=warn] i{background:#eab308;box-shadow:0 0 0 5px rgba(234,179,8,.16)}
+#overview .ov-sys-state[data-state=fail] i{background:#ef4444;box-shadow:0 0 0 5px rgba(239,68,68,.18)}
+#overview #ov-sys:has([data-state=ok]){--card-acc:#22c55e}
+#overview #ov-sys:has([data-state=warn]){--card-acc:#eab308}
+#overview #ov-sys:has([data-state=fail]){--card-acc:#ef4444}
+#overview #ov-sys:has([data-state=unknown],[data-state=none],[data-state=unavailable],[data-state=loading]){--card-acc:#94a3b8}
+#overview .ov-sys-counts{margin:0}
+#overview .ov-sys-issues{list-style:none;margin:0;padding:0}
+#overview .ov-sys-issues li{display:flex;align-items:center;gap:10px;padding:8px 0;font-size:13.5px;font-weight:500}
+#overview .ov-sys-issues li+li{border-top:1px solid rgba(255,255,255,.09)}
+#overview .ov-sys-issues .value{margin-left:auto}
+#overview #ov-sys .src-note{margin-top:auto}
+#overview .ov-wait{color:#b9b9c8}
+
+/* ---- tighter tiles ---- */
+#overview #bento-grid #crypto .bars{height:96px;margin:14px 0 22px}
+#overview #bento-grid #flow .in-c{padding:22px 24px;flex:1 1 auto}
+
+/* ---- medium: two columns ---- */
+@media(max-width:1240px){
+  #overview .kpi-list{grid-template-columns:repeat(6,minmax(0,1fr))}
+  #overview .kpi{grid-column:span 2;border-left:1px solid rgba(255,255,255,.09);border-top:1px solid rgba(255,255,255,.09)}
+  #overview .kpi:nth-child(4),#overview .kpi:nth-child(5){grid-column:span 3}
+  #overview #bento-grid{grid-template-columns:repeat(2,minmax(0,1fr));
+    grid-template-areas:"nw nw" "al mp" "rt py" "fl fl" "ft ex" "sy sy"}
+  #overview #bento-grid #chart{height:210px}
+}
+/* ---- narrow: one column ---- */
+@media(max-width:700px){
+  #overview .kpi-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  #overview .kpi,#overview .kpi:nth-child(4){grid-column:span 1;padding:16px}
+  #overview .kpi:nth-child(5){grid-column:1/-1}
+  #overview .kpi-num{font-size:30px}
+  #overview #bento-grid{gap:12px;grid-template-columns:minmax(0,1fr);grid-template-areas:"nw" "al" "rt" "py" "mp" "sy" "fl" "ft" "ex"}
+  #overview #bento-grid>section{padding:20px}
+  #overview #bento-grid #flow{padding:0}
+  #overview #bento-grid #flow .in-c{padding:20px}
+  #overview .ov-go{width:40px;height:40px;top:12px;right:12px}
+  #overview #bento-grid section>.row:first-child,#overview #flow .in-c>.row:first-child,#overview #bento-grid #stocks>h2{padding-right:46px}
+}
+@media(max-width:360px){
+  #overview .kpi-list{grid-template-columns:minmax(0,1fr)}
+  #overview .kpi,#overview .kpi:nth-child(4),#overview .kpi:nth-child(5){grid-column:auto}
+}
+@media(prefers-reduced-motion:reduce){#overview .ov-go{transition:none}}

@@ -1313,8 +1313,10 @@ test('overview KPI strip and 7-day feature/export cards: valid, absent, invalid,
 test('signup scope and growth chart: dated current accounts only, undated/unreadable named, daily counter gaps never plotted as 0', { skip }, async (t) => {
   const usersBody = { users: [{ email: 'a@example.test', createdAt: FAKE_NOW - 86400000 }], total: 1, unreadable: 2 };
   const { page, errors } = await openAdmin(t, { ...U('a', { createdAt: FAKE_NOW - 86400000 }) }, { '/admin/users': { respond: () => ({ status: 200, body: usersBody }) } });
+  await showView(page, 'users');
   await page.waitForSelector('#user-dir-body tr');
   assert.match(await page.textContent('#user-dir-count'), /^1–1 of 1 users · 2 unreadable records not listed$/);
+  await showView(page, 'overview');   // the growth chart measures its card, so Overview must be displayed
   const day = (i) => '2026-12-' + String(i + 1).padStart(2, '0');
   const rows = Array.from({ length: 30 }, (_, i) => ({ day: day(i), signups: i % 3 === 0 ? 1 : 0, visitors: i === 5 ? 0 : 2, aiUses: 1, status: { visitors: i === 5 ? 'absent' : 'valid', aiUses: i < 2 ? 'invalid' : 'valid' } }));
   const g = (d, metric) => page.evaluate(async ([d, metric]) => {
@@ -1371,6 +1373,7 @@ test('signup scope and growth chart: dated current accounts only, undated/unread
   assert.match(k.kpi[1], /Dated current accounts created in the last 7 report-zone days, today partial; 3 undated not included/);
   assert.match(k.sub, /^10 dated signups in 30 days/);
   assert.match(k.note, /New users: Dated signups among current accounts; deleted accounts are not counted\. 3 accounts have no usable creation date/);
+  await showView(page, 'users');
   const us = await page.evaluate((d) => { LAST_ANALYTICS = d; renderUsers(); return document.getElementById('user-stats-row').innerText.replace(/\s+/g, ' ').trim(); },
     { ...base, signupsToday: 0, last7Signups: 2, last30Signups: undefined, activated: 1, activationRate: 100, total: 1, reportTimezone: 'America/New_York' });
   assert.match(us, /^Signups today 0 Signups, 30 days unknown Calendar days in America\/New_York, today partial\. Dated signups among current accounts; deleted accounts are not counted\. 3 accounts have no usable creation date and are in no day; 1 user record was unreadable\.$/i);
@@ -1421,7 +1424,9 @@ test('geometry (1x viewports 320/390/640/1099/1100/1440, plus text-spacing overr
   // tested here; it narrows the CSS viewport, which the 320/390 runs approximate.
   for (const [w, h] of [[320, 700], [390, 844], [640, 900], [1099, 900], [1100, 900], [1440, 900]]) {
     const { page, errors } = await openAdmin(t, { ...U('a', { createdAt: FAKE_NOW - 86400000 }) }, {}, { viewport: { width: w, height: h } });
+    await showView(page, 'engagement');
     await page.waitForSelector('#return-card');
+    await showView(page, 'overview');
     await page.evaluate(() => { window.__spacing = (m) => { let st = document.getElementById('__ts'); if (!st) { st = document.createElement('style'); st.id = '__ts'; document.head.appendChild(st); }
       st.textContent = m === 'spacing' ? '*{line-height:1.5!important;letter-spacing:.12em!important;word-spacing:.16em!important}p{margin-bottom:2em!important}' : ''; }; });
     for (const zoom of ['none', 'spacing']) {
@@ -1459,7 +1464,8 @@ test('geometry (1x viewports 320/390/640/1099/1100/1440, plus text-spacing overr
         assert.equal(g.hOverflow <= 0, true, `${tag}: no horizontal page overflow (${g.hOverflow}) ${JSON.stringify(g.wide)}`);
         if (name !== 'normal') assert.ok(g.noteText.length > 80, `${tag}: caveat rendered`);
       }
-      // Retention grid with long caveats and unknown states.
+      // Retention grid with long caveats and unknown states (Engagement view).
+      await showView(page, 'engagement');
       const rg = await page.evaluate(async (zoom) => {
         window.__spacing(zoom);
         renderRetention({ total: 22, wau: 55, mau: 91, stickiness: 60.4, activeToday: 12, returning: 3, returnObserved: 10, returnEligible: 14, returnUntracked: 4, returnLegacy: 6, returnUnknownCreated: 2,
@@ -1483,6 +1489,7 @@ test('geometry (1x viewports 320/390/640/1099/1100/1440, plus text-spacing overr
       if (w >= 1100) { assert.equal(rg.cols, 4, tag); assert.ok(ret.w > wau.w * 1.6, tag + ': return card has the wide column'); }
       else assert.ok(ret.w >= wau.w - 1, tag + ': return card never narrower than its neighbours');
       // KPI strip: contained, and a Details link takes visible focus.
+      await showView(page, 'overview');
       const k = await page.evaluate(async (zoom) => { window.__spacing(zoom); await new Promise(r => requestAnimationFrame(r));
         const s = document.getElementById('kpi-strip').getBoundingClientRect(); const items = [...document.querySelectorAll('#kpi-list .kpi')];
         return { ok: items.every(i => { const r = i.getBoundingClientRect(); return r.left >= s.left - 1 && r.right <= s.right + 1 && i.scrollWidth <= i.clientWidth + 1; }) }; }, zoom);
@@ -2378,16 +2385,21 @@ test('outcomes: missing fields, no responses, a genuine zero and real answers re
 test('caveats: concise summary stays visible; full definitions sit in keyboard-operable disclosures', { skip }, async (t) => {
   const { page, errors } = await openAdmin(t, { ...U('a', { createdAt: FAKE_NOW - 86400000, aiUsed: true }), ...U('b', { createdAt: FAKE_NOW - 2 * 86400000 }) }, {});
   await page.waitForSelector('#act-rel details.cav');
+  await showView(page, 'engagement');
   await page.waitForSelector('#daily-note details.cav');
   const vis = (sel) => page.$eval(sel, e => e.innerText.replace(/\s+/g, ' ').trim());
   // Collapsed: windows, denominators and lower-bound warnings are in the visible summary.
+  await showView(page, 'overview');
   assert.match(await vis('#act-rel'), /Of all 2 current accounts, all time; recorded signals only \(lower bound\)\./);
+  await showView(page, 'engagement');
   assert.match(await vis('#daily-note'), /Valid daily counters: visitors \d+, AI uses \d+, exports \d+ of 30 days; "no counter" is not a zero\./);
+  await showView(page, 'system');
   assert.match(await vis('#sentry-rules'), /^Status rules and freshness$/, 'collapsed: only the summary line');
   // Every disclosure summary is focusable and toggles with the keyboard.
   const sums = await page.$$eval('details.cav > summary', s => s.map(x => x.textContent.trim()));
   assert.ok(sums.length >= 8, 'disclosures present: ' + sums.length);
   assert.ok(sums.every(s => s.length > 0));
+  await showView(page, 'engagement');
   await page.focus('#daily-note details.cav > summary');
   await page.keyboard.press('Enter');
   assert.equal(await page.$eval('#daily-note details.cav', d => d.open), true);

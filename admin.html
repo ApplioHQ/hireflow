@@ -79,23 +79,18 @@
   <!-- ==================== OVERVIEW (Bento Grid) ==================== -->
   <div class="views">
   <section class="band view" id="overview" data-view tabindex="-1">
-    <div class="band-hd"><h2>Overview</h2></div>
+    <div class="band-hd ov-hd"><h2>Overview</h2><span class="band-note">At a glance; every tile links to its full view</span></div>
 
     <section class="kpi-strip" id="kpi-strip" aria-labelledby="kpi-h"><h3 id="kpi-h" class="sr-only">Key figures</h3>
       <dl class="kpi-list" id="kpi-list"><div class="kpi"><dt>Key figures</dt><dd class="kpi-num">Loading...</dd></div></dl></section>
     <div class="grid" id="bento-grid" aria-busy="true">
-      <h3 class="ov-sub" id="ov-g1">Growth and activation</h3>
-      <h3 class="ov-sub" id="ov-g2">Signups and AI use</h3>
-      <h3 class="ov-sub" id="ov-g3">Traffic and feature use</h3>
-      <!-- User growth stream -->
       <section class="card hero" id="nw" aria-label="User growth"></section>
-      <!-- Activation gauge -->
       <section class="card side" id="alloc" aria-label="Activation"></section>
-      <!-- KPI tiles -->
+      <section class="card" id="ov-map" aria-labelledby="ov-map-h"><div class="row"><h2 id="ov-map-h">Users by country</h2></div><p class="ov-wait">Loading...</p></section>
       <section class="card signups" id="ret" aria-label="Signup momentum"></section>
       <section class="card" id="pay" aria-label="Top AI features"></section>
-      <!-- Bottom row -->
       <section class="card wide" id="flow" aria-label="Daily traffic"></section>
+      <section class="card" id="ov-sys" aria-labelledby="ov-sys-h"><div class="row"><h2 id="ov-sys-h">System status</h2></div><p class="ov-wait">Loading...</p></section>
       <section class="card side" id="crypto" aria-label="Feature adoption"></section>
       <section class="card" id="stocks" aria-label="Exports"></section>
     </div>

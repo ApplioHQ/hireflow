@@ -18,11 +18,11 @@ function renderUserGrowth(d){
  const host=document.getElementById('nw');
  const rows=periodRows(d.dailyBreakdown||[]);
  if(!rows.length){host.innerHTML='<p>No growth data available</p>';return;}
- if(!host.querySelector('#chart')) host.innerHTML=`<div class="row"><h2 id="growth">User growth</h2><div class="switch" role="group" aria-label="Growth metric"><button aria-pressed="true">Signups</button><button>AI Uses</button><button>Visitors</button></div></div>
+ if(!host.querySelector('#chart')) host.innerHTML=`<div class="row"><h2 id="nw-title">User growth</h2><div class="switch" role="group" aria-label="Growth metric"><button aria-pressed="true">Signups</button><button>AI Uses</button><button>Visitors</button></div></div>
 <div class="metric" aria-live="polite"><svg id="digits" aria-hidden="true"></svg><div><b id="label"></b><p id="summary"></p><p class="src-note" id="growth-note"></p></div></div>
 <div class="row"><output id="readout" for="day"></output><label class="range"><select aria-label="Chart time range"><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30" selected>Last 30 days</option></select></label></div>
 <div class="plot"><svg id="chart" role="img"></svg><input id="day" type="range" min="0" max="29" value="29" aria-label="Inspect daily value"></div>
-`;
+${_ovGo('#growth','Growth')}`;
  const $=selector=>host.querySelector(selector);
  const date=i=>new Date(rows[i].day+'T00:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'});
   const glyphs = [
@@ -85,7 +85,7 @@ function renderUserGrowth(d){
    $('#label').textContent=value==null?label+': unknown':label;
    $('#summary').textContent=(selected===2?(obs.length?'Daily peak · '+Math.max(...obs):'No valid daily counts'):total+' '+unit+' in '+count+' days')+(gaps?'; '+gaps+' day'+(gaps===1?'':'s')+(selected?' without a valid stored counter':' with a missing or malformed signup count')+' (gaps)':'');
    $('#growth-note').textContent=selected?_DAY_NOTE:_signupScope(d);
-   $('#growth').textContent=['User growth','AI activity','Visitor traffic'][selected];
+   $('#nw-title').textContent=['User growth','AI activity','Visitor traffic'][selected];
    svg.setAttribute('aria-label',(value==null?label+' unknown':value+' '+label)+'. '+vals.map((x,i)=>date(i)+' '+_dayText(x)).join(', '));
    const steps=selected?5:3;
    const top=Math.max(1,Math.ceil(Math.max(0,...obs)/steps))*steps, bottom=h-27;
@@ -186,7 +186,7 @@ function renderActivation(d){
     <div class="gauge" ${chartValue("Activation",ar.ok?A.num+" of "+total+" users · "+rate+"%":"unknown, "+_ratioWhy(ar,'no users yet'))}><svg id="gauge" viewBox="-150 -150 300 154" aria-hidden="true">${marks}</svg>
     <div class="center">${ar.ok?`<div class="num">${rate}<sup>%</sup></div><p>${A.num.toLocaleString()} of ${total.toLocaleString()} with recorded AI or export${A.src==='legacy'?' (legacy count)':''}</p>`:`<div class="num unk" style="font-size:28px">unknown</div><p>${esc(_ratioWhy(ar,'no users yet'))}</p>`}</div></div>
     <div>${items.map(([label,value,color])=>`<div class="item"><i style="--dot:${color}"></i>${label}
-      <small>${_isCount(value)&&total&&value<=total?Math.round(value*1000/total)/10+'%':'-'}</small><span class="value">${_isCount(value)?value.toLocaleString():'unknown'}</span></div>`).join('')}<div class="src-note" id="act-rel">${_cav(esc(relSum),esc(rel.join(' ')))}</div></div>`;
+      <small>${_isCount(value)&&total&&value<=total?Math.round(value*1000/total)/10+'%':'-'}</small><span class="value">${_isCount(value)?value.toLocaleString():'unknown'}</span></div>`).join('')}<div class="src-note" id="act-rel">${_cav(esc(relSum),esc(rel.join(' ')))}</div></div>${_ovGo('#engagement','Engagement')}`;
 }
 
 function renderMomentum(d){
@@ -206,7 +206,7 @@ function renderMomentum(d){
     ${rows.map((r,i)=>{
       const height=2+46*(r.signups||0)/peak;
       return `<rect x="${(14-rows.length+i)*15}" y="${48-height}" height="${height}" width="11" rx="3" fill="${i<rows.length-7?'#494a5b':'#83eac0'}"/><rect x="${(14-rows.length+i)*15}" width="15" height="48" fill="transparent" ${chartValue(r.day,(r.signups||0)+(r.signups===1?' signup':' signups'))}/>`;
-    }).join('')}</svg>`;
+    }).join('')}</svg>${_ovGo('#growth','Growth')}`;
 }
 
 function renderTopAI(d){
@@ -216,7 +216,7 @@ function renderTopAI(d){
     <div class="top-ai-bd">${top.map(([key,count,cst])=>{
       const label=_aiLabel(key);
       return `<div class="item"><span class="icon">${esc(label.charAt(0).toUpperCase())}</span>${esc(label)}<span class="value">${count.toLocaleString()}${cst==='legacy'?' <small>unverified</small>':''}</span></div>`;
-    }).join('')||'<p class="unk-note">'+esc(_aiEmptyText(d))+'</p>'}${top.length&&_aiActionHealth(d).bad?'<p class="src-note">'+_aiActionHealth(d).bad+' other per-action counter(s) invalid or unknown.</p>':''}${_aiDrift(d)?'<p class="src-note">'+esc(_aiDrift(d))+'</p>':''}</div>`;
+    }).join('')||'<p class="unk-note">'+esc(_aiEmptyText(d))+'</p>'}${top.length&&_aiActionHealth(d).bad?'<p class="src-note">'+_aiActionHealth(d).bad+' other per-action counter(s) invalid or unknown.</p>':''}${_aiDrift(d)?'<div class="src-note">'+_cav('Per-action counters and the total counter disagree.',esc(_aiDrift(d)))+'</div>':''}</div>${_ovGo('#engagement','Engagement')}`;
 }
 
 // ---- Daily Traffic (traditional dual-line area chart) ----
@@ -305,7 +305,7 @@ function renderTraffic(d){
   el.innerHTML=bg(GR.pink)+'<div class="in-c">'
     +'<div class="row" style="justify-content:space-between;margin-bottom:'+(TRAFFIC_H+16)+'px"><div><div class="ttl">Daily traffic</div><div class="muted" style="margin-top:4px">Last '+slice.length+' days</div>'+'<div class="unk-note" id="flow-note" style="margin-top:10px;max-width:560px">'+_cav(esc(flowSum),esc(notes.join(' ')))+'</div>'+'</div>'
     +'<div class="legend" style="flex-direction:column;gap:4px;align-items:flex-end"><span><i style="background:#fff"></i>Visitors</span><span><i style="background:#FFD0E6"></i>AI Uses</span></div></div>'
-    +'<svg class="fls" style="position:absolute;left:0;bottom:12px" aria-hidden="true"></svg></div><div class="rim"></div>';
+    +'<svg class="fls" style="position:absolute;left:0;bottom:12px" aria-hidden="true"></svg></div><div class="rim"></div>'+_ovGo('#daily','Daily breakdown');
 
   requestAnimationFrame(function(){
     if(!el.querySelector('.fls'))return;
@@ -483,7 +483,7 @@ function renderFeatureAdoption(d){
     ${shown.length?(Number.isSafeInteger(fsum)?`<p class="tot"><span class="num">${fsum.toLocaleString()}</span> <span>events recorded by daily counters</span></p>`:'<p class="unk-note">Event total too large to show exactly.</p>'):''}
     ${note?`<p class="unk-note">${esc(note)}</p>`:''}
     <div class="src-note l7-cav">${_l7Range(d)}${_cav(esc([_l7Partial(d,features.map(f=>f[1]),features.map(f=>f[0])),'Events, not users; lower bounds.',_l7Short(d)].filter(Boolean).join(' ')),esc(_l7Caveat(d)))}</div>
-    <div class="bars">${rows.map(r=>`<div ${chartValue(r.key.replaceAll("_"," "),_l7Text(r.st,r.v)+" · Last 7 days")} style="height:${r.v*100/peak}%"><span>${r.st==='valid'||r.st==='legacy'?r.v:r.st==='absent'?'-':'?'}</span><small>${r.label}</small></div>`).join('')}</div>`;
+    <div class="bars">${rows.map(r=>`<div ${chartValue(r.key.replaceAll("_"," "),_l7Text(r.st,r.v)+" · Last 7 days")} style="height:${r.v*100/peak}%"><span>${r.st==='valid'||r.st==='legacy'?r.v:r.st==='absent'?'-':'?'}</span><small>${r.label}</small></div>`).join('')}</div>${_ovGo('#engagement','Engagement')}`;
 }
 
 function renderExportBars(d){
@@ -502,14 +502,9 @@ function renderExportBars(d){
   document.getElementById('stocks').innerHTML=`<h2>Exports</h2>${!cur7?'<p class="unk-note" id="exp-dates">Export total unknown: the daily rows in this response are not 7 consecutive days ending on the report day.</p>':!totalSafe?'<p class="unk-note" id="exp-unsafe">Export total too large to show exactly.</p>':ok?`<div><p class="tot"><span class="num">${total.toLocaleString()}</span> <span>exports recorded</span></p><p>${esc(win)}${badDays?'; excludes '+badDays+' day'+(badDays===1?'':'s')+' with invalid, inconsistent, unknown or too-large counts':bad?'; some export types have invalid or unknown counters':''}</p></div>`:''}
     ${note?`<p class="unk-note">${esc(note)}</p>`:''}
     <div class="src-note l7-cav">${cur7&&cur7.anchored?_l7Range(d):''}${_cav(esc([PR.why&&!meta&&total>P.v+G.v?'The total includes formats this response does not break down.':'',_l7Partial(d,['download_pdf','export_gdoc','export_print'],['PDF','Google Docs','Print']),'Export events, not users; lower bounds.',_l7Short(d)].filter(Boolean).join(' ')),esc(_l7Caveat(d)))}</div>
-    <div class="end">${formats.map(([name,,x])=>`<div class="item">${name}<span class="value">${esc(_l7Text(x.st,x.v))}</span></div>`).join('')}</div>`;
+    <div class="end">${formats.map(([name,,x])=>`<div class="item">${name}<span class="value">${esc(_l7Text(x.st,x.v))}</span></div>`).join('')}</div>${_ovGo('#engagement','Engagement')}`;
 }
 
-/* ---- Initialize section cards with bento gradients ---- */
-/* ---- narrow layouts: wide tables become one card per row ----
-   CSS shows .stack tables as cards under 640px. Each cell gets its column name
-   (data-label), and explicit ARIA table roles keep row/column semantics, which
-   display:block can drop in some browsers. */
 function setupPeriod(){
   var host=document.getElementById('period');
   if(!host)return;
@@ -550,6 +545,119 @@ function renderKpiStrip(d){
   document.getElementById('kpi-list').innerHTML=cells.map(([label,val,def,href])=>
     `<div class="kpi"><dt>${label}</dt><dd class="kpi-num">${val}</dd><dd class="kpi-def">${def} <a class="kpi-link" href="${href}" aria-label="${label}: details">Details</a></dd></div>`).join('');
 }
+// Corner link from a tile to the view that holds its full detail. Text-free (icon plus
+// aria-label) so it adds nothing to the tile's reading text.
+function _ovGo(href,view){
+  return '<a class="ov-go" href="'+href+'" aria-label="Open '+esc(view)+'"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6.5 5H11v4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>';
+}
+
+// Compact world map. The map itself is drawn by the Growth view's renderMiniMap; this
+// tile adds the located-user summary and top countries as text. Same validity rule as
+// the Growth map: uppercase ISO alpha-2 keys with positive counts; anything else is
+// malformed and left out, never counted as 0.
+function renderOverviewMap(d){
+  const el=document.getElementById('ov-map');
+  if(!el)return;
+  const raw=d?d.geoCountry:undefined;
+  const head='<div class="row"><h2 id="ov-map-h">Users by country</h2><small>All time</small></div>';
+  const go=_ovGo('#growth','Growth');
+  if(!raw||typeof raw!=='object'||Array.isArray(raw)){el.innerHTML=head+'<p class="unk-note" id="ov-map-state" data-state="no-data">Country data is not in this response, so the map is not shown.</p>'+go;return;}
+  const data={};let bad=0;
+  Object.keys(raw).forEach(k=>{const v=raw[k];if(_isCount(v)&&v>0&&/^[A-Z]{2}$/.test(k))data[k]=v;else bad++;});
+  const codes=Object.keys(data).sort((a,b)=>data[b]-data[a]||(a<b?-1:1));
+  const located=codes.reduce((s,k)=>s+data[k],0);
+  const badTxt=bad?' '+bad+' malformed country '+(bad===1?'entry was':'entries were')+' left out.':'';
+  if(!codes.length){
+    el.innerHTML=head+'<p class="unk-note" id="ov-map-state" data-state="empty">'+(bad?'All '+bad+' country '+(bad===1?'entry is':'entries are')+' malformed, so no countries are shown.':'No users have a recorded country yet, so the map is empty.')+'</p>'+go;
+    return;
+  }
+  const names=typeof WORLD_MAP_NAMES==='object'&&WORLD_MAP_NAMES?WORLD_MAP_NAMES:{};
+  const pct=k=>Math.round(data[k]/located*1000)/10;
+  const top=codes.slice(0,3).map(k=>'<li><span class="ov-cc">'+esc(k)+'</span><span class="ov-cn">'+esc(names[k]||k)+'</span><span class="value">'+data[k].toLocaleString()+'</span><small>'+pct(k)+'%</small></li>').join('');
+  el.innerHTML=head
+    +'<p class="ov-map-sum"><span class="ov-map-big">'+codes.length.toLocaleString()+'</span><span>'+(codes.length===1?'country':'countries')+', '+located.toLocaleString()+' located user'+(located===1?'':'s')+'</span></p>'
+    +'<div class="ov-map-canvas" id="ov-map-canvas"></div>'
+    +'<ol class="ov-map-top" aria-label="Top countries by located users">'+top+'</ol>'
+    +'<p class="src-note">Each user\'s most recent country; shares are of located users.'+badTxt+'</p>'+go;
+  const canvas=el.querySelector('#ov-map-canvas');
+  let why=null;
+  if(typeof renderMiniMap!=='function')why='The map is not available in this build; the top countries are listed below.';
+  else{try{renderMiniMap(canvas,raw);}catch(e){console.warn('mini map',e);why='The map could not be drawn; the top countries are listed below.';}}
+  if(why){canvas.innerHTML='<p class="unk-note" id="ov-map-state" data-state="no-map">'+why+'</p>';canvas.classList.add('is-off');}
+  else canvas.setAttribute('data-state','map');
+}
+
+// System status from the monitoring report the System view already loaded (SENTRY_VIEW,
+// set in system.js). Read-only: the staleness rule mirrors renderSentryView (server age
+// plus time since arrival, latched; missing age is stale), so this tile never shows a
+// report as current when the System view would not.
+function _ovAgo(ms){
+  const m=Math.round(ms/60000);
+  return m<1?'under a minute':m<60?m+' min':m<1440?Math.round(m/60)+' h':Math.round(m/1440)+' d';
+}
+function _ovSentry(){
+  const V=typeof SENTRY_VIEW!=='undefined'?SENTRY_VIEW:null;
+  if(!V||!V.data||typeof V.data!=='object')return null;
+  const d=V.data,num=v=>typeof v==='number'&&isFinite(v);
+  const limit=num(d.staleAfterMs)&&d.staleAfterMs>0?d.staleAfterMs:15*60000;
+  const ageKnown=!!d.report&&num(d.reportAgeMs)&&d.reportAgeMs>=0;
+  const elapsed=Math.max(V.maxElapsed||0,performance.now()-V.perf,Date.now()-V.wall);
+  const age=ageKnown?d.reportAgeMs+elapsed:null;
+  return {report:d.report&&typeof d.report==='object'?d.report:null,age,stale:!!V.staleLatched||!ageKnown||!!d.stale||age>limit,limit};
+}
+var _OV_SYS_KEY='',_OV_SYS_SEEN=false;
+function renderOverviewSystem(){
+  const el=document.getElementById('ov-sys');
+  if(!el)return;
+  const s=_ovSentry();
+  // Loading until a refresh has been seen running and has finished (app.js _refreshing).
+  let busy=typeof _refreshing!=='undefined'&&_refreshing;
+  if(busy)_OV_SYS_SEEN=true;else if(!_OV_SYS_SEEN)busy=true;
+  const names=typeof SENTRY_FRIENDLY==='object'&&SENTRY_FRIENDLY?SENTRY_FRIENDLY:{};
+  let state,title,body='';
+  if(!s){
+    state=busy?'loading':'unavailable';
+    title=busy?'Checking monitoring...':'Monitoring unavailable';
+    body=busy?'':'<p>The latest health report could not be loaded. Open System to retry.</p>';
+  }else if(!s.report){
+    state='none';title='No health check yet';body='<p>No health check has been recorded yet.</p>';
+  }else if(s.stale){
+    state='unknown';title='Status unknown';
+    body='<p>'+(s.age!=null?'The last report is '+_ovAgo(s.age)+' old, too old to show current status':'Report age unknown, so current status is not shown')+' (checks run every 5 min).</p>';
+  }else{
+    const r=s.report,checks=Array.isArray(r.checks)?r.checks.filter(c=>c&&typeof c==='object'):[];
+    const known={ok:['ok','All systems go'],degraded:['warn','Degraded'],down:['fail','Outage detected']};
+    const k=known[r.overallStatus];
+    state=k?k[0]:'unknown';title=k?k[1]:'Status not recognized';
+    const n=st=>checks.filter(c=>c.status===st).length;
+    const parts=[[n('ok'),'healthy'],[n('warn'),'degraded'],[n('fail'),'down'],[n('unconfigured'),'not configured']].filter(p=>p[0]).map(p=>p[0]+' '+p[1]);
+    const other=checks.length-n('ok')-n('warn')-n('fail')-n('unconfigured');
+    if(other)parts.push(other+' unknown');
+    const issues=checks.filter(c=>c.status==='fail'||c.status==='warn').slice(0,3).map(c=>'<li><i style="--dot:'+(c.status==='fail'?'#ef4444':'#eab308')+'"></i>'+esc(names[c.name]||c.name)+'<span class="value">'+(c.status==='fail'?'down':'degraded')+'</span></li>').join('');
+    body='<p class="ov-sys-counts">'+(checks.length?checks.length+' services: '+parts.join(', '):'No service checks in this report')+'</p>'
+      +(issues?'<ul class="ov-sys-issues">'+issues+'</ul>':'')
+      +'<p class="src-note">Last check '+_ovAgo(s.age)+' ago; checks run every 5 min.</p>';
+  }
+  const html='<div class="row"><h2 id="ov-sys-h">System status</h2></div><p class="ov-sys-state" data-state="'+state+'"><i aria-hidden="true"></i><b>'+title+'</b></p>'+body+_ovGo('#system','System');
+  if(html===_OV_SYS_KEY)return;   // unchanged: leave the DOM (and focus) alone
+  _OV_SYS_KEY=html;
+  el.innerHTML=html;
+}
+// The monitoring request settles independently of analytics; re-read it on a light
+// heartbeat (the tile only rewrites when its text changes) and when the tab returns.
+setInterval(renderOverviewSystem,3000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden)renderOverviewSystem();});
+
+// A hidden view measures 0 wide. When Overview is shown again, redraw the width-measured
+// charts from the latest data (app.js only redraws when the width changed, which misses
+// data that arrived while another view was open).
+window.addEventListener('admin:view',function(e){
+  if(e.detail!=='overview'||!LAST_ANALYTICS)return;
+  renderUserGrowth(LAST_ANALYTICS);
+  renderTraffic(LAST_ANALYTICS);
+  renderOverviewSystem();
+});
+
 function renderBento(d){
   renderKpiStrip(d);
   renderUserGrowth(d);
@@ -559,6 +667,8 @@ function renderBento(d){
   renderTraffic(d);
   renderFeatureAdoption(d);
   renderExportBars(d);
+  renderOverviewMap(d);
+  renderOverviewSystem();
   // Trigger entrance animation
   requestAnimationFrame(function(){var g=document.getElementById('bento-grid');if(g){g.classList.add('in');g.querySelectorAll('.card').forEach(function(c,i){c.style.transitionDelay=(i*60)+'ms';});}});
 }
@@ -591,7 +701,3 @@ async function loadAnalytics(){
 
 }
 
-
-/* ================================================================
-   DATA QUALITY (aggregates only; never per-user rows)
-   ================================================================ */

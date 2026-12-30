@@ -1,9 +1,8 @@
-
 function _tickGauge(frac,color,w){
   w=w||120;var n=28,s='';
   for(var i=0;i<n;i++){var on=i/n<=frac;var x=1+i*(w-2)/(n-1);
-    s+='<line x1="'+x+'" x2="'+x+'" y1="'+(i%7===0?0:3)+'" y2="10" stroke="'+(on?color:'rgba(255,255,255,.18)')+'" stroke-width="1.4" stroke-linecap="round" style="opacity:0;animation:tk .3s '+(i*12)+'ms forwards"/>';}
-  return'<svg width="'+w+'" height="10" style="display:block;margin-top:8px"><style>@keyframes tk{to{opacity:1}}</style>'+s+'</svg>';
+    s+='<line x1="'+x+'" x2="'+x+'" y1="'+(i%7===0?0:3)+'" y2="10" stroke="'+(on?color:'rgba(255,255,255,.18)')+'" stroke-width="1.4" stroke-linecap="round" vector-effect="non-scaling-stroke" style="opacity:0;animation:tk .3s '+(i*12)+'ms forwards"/>';}
+  return'<svg class="tick-gauge" width="'+w+'" height="10" viewBox="0 0 '+w+' 10" preserveAspectRatio="none" aria-hidden="true" style="display:block;margin-top:8px"><style>@keyframes tk{to{opacity:1}}</style>'+s+'</svg>';
 }
 
 // Repeat AI use over users with a recorded per-user AI count (same field for both
@@ -87,27 +86,46 @@ function renderOutcomes(d){
       +_miniStat('Save Actions',o.jobTrackerSaves||0,'all time','#f59e0b');}
 }
 
+// All-time export events from the site counters, split by type. The total is a sum of
+// the recorded types only: an invalid or unknown type makes it a lower bound, and the
+// proportion bar is drawn only when every type is verified or absent.
 function renderExports(d){
   var el=document.getElementById('exports-grid');if(!el)return;
-  var fu=d.featureUsage||{},fl7=d.featureLast7||{};
-  var stOf=function(k){return _counterStatus(d,'feature',k,fu[k]);};
-  var val=function(k){var st=stOf(k);return st==='valid'||st==='legacy'?(fu[k]||0):0;};
-  var pdf=val('download_pdf'),gdoc=val('export_gdoc'),print=val('export_print');
-  var anyValid=['download_pdf','export_gdoc','export_print'].some(function(k){var st=stOf(k);return st==='valid'||st==='legacy';});
-  var total=pdf+gdoc+print||1;
-  var usersExported=d.exportedUsers||0;
-  var convRate=d.total?Math.round(usersExported/d.total*1000)/10:0;
-  // Bento-style: hero number + segmented bar + row breakdown
-  var segHtml='<div style="display:flex;gap:2px;height:6px;border-radius:3px;overflow:hidden;margin:12px 0 16px">'+[['#ff2a85',pdf],['#36956f',gdoc],['#c2683a',print]].map(function(x){
-    return'<div style="flex:0 0 '+(x[1]/total*100)+'%;background:'+x[0]+';transition:flex .8s var(--ease)"></div>';}).join('')+'</div>';
-  el.innerHTML='<div class="mini-stat" style="--ms-accent:#6d4dfc;grid-column:1/-1"><div class="ms-label">Total Exports</div>'
-    +'<div style="display:flex;align-items:baseline;gap:12px;margin-top:4px"><span style="font-size:36px;font-weight:200;letter-spacing:-.04em;line-height:1;font-family:Geist,sans-serif">'+(anyValid?(pdf+gdoc+print).toLocaleString():'<span class="unk" style="font-size:20px">not recorded</span>')+'</span><span class="chip" style="background:rgba(255,255,255,.12)">'+convRate+'% of users exported ('+usersExported.toLocaleString()+')</span></div>'
-    +'<div class="ms-sub">Export events counted by site-wide counters (not users). The user share comes from user records.</div>'
-    +segHtml
-    +[['PDF Downloads',pdf,fl7.download_pdf||0,'#ff2a85','download_pdf'],['Google Docs',gdoc,fl7.export_gdoc||0,'#36956f','export_gdoc'],['Print',print,0,'#c2683a','export_print']].map(function(r,i){
-      return'<div class="row" style="padding:8px 0;'+(i?'border-top:1px solid rgba(255,255,255,.06)':'')+'"><i style="width:8px;height:8px;border-radius:50%;background:'+r[3]+';flex:0 0 8px"></i><span style="flex:1;font-size:13px;font-weight:600">'+r[0]+'</span>'+(r[2]&&(stOf(r[4])==='valid'||stOf(r[4])==='legacy')?'<span class="muted mono" style="font-size:12px;text-align:right">'+r[2]+' in 7 days</span>':'')+'<span style="min-width:96px;text-align:right;font-size:13px;font-weight:600">'+_countCell(r[1],'events',stOf(r[4]))+'</span></div>';
-    }).join('')+'</div>';
+  var fu=d.featureUsage||{},cm=d.counterMeta||{};
+  var parts=[['download_pdf','PDF downloads','#ff5c9d'],['export_gdoc','Google Docs','#3fb68b'],['export_print','Print','#e08a52']].map(function(p){
+    var st=_counterStatus(d,'feature',p[0],fu[p[0]]);
+    return {key:p[0],label:p[1],color:p[2],st:st,v:st==='valid'||st==='legacy'?(fu[p[0]]||0):0};});
+  var shown=parts.filter(function(p){return p.st==='valid'||p.st==='legacy';});
+  var sum=shown.reduce(function(a,p){return a+p.v;},0);
+  var gaps=shown.length&&parts.some(function(p){return p.st==='invalid'||p.st==='unknown';});
+  var legacy=shown.some(function(p){return p.st==='legacy';});
+  var verified=shown.length&&sum>0&&!gaps&&shown.every(function(p){return p.st==='valid';});
+  var hero=shown.length
+    ?'<div class="exp-hero">'+(gaps?'<span class="exp-pre">at least</span>':'')+'<span class="exp-num">'+sum.toLocaleString()+'</span><span class="exp-unit">export events'+(legacy?', unverified':'')+'</span></div>'
+    :'<div class="exp-hero"><span class="exp-num unk" data-unknown>not recorded</span></div>';
+  var tot=d.total,ex=d.exportedUsers,share;
+  if(!_isCount(ex))share='<span class="unk">Accounts that exported: unknown in this response.</span>';
+  else if(!_isCount(tot)||!tot)share=ex.toLocaleString()+' accounts exported; no account total, so no share is shown.';
+  else if(ex>tot)share='<span class="unk">Accounts that exported: inconsistent fields in the response.</span>';
+  else share='<b>'+(Math.round(ex/tot*1000)/10)+'%</b> of accounts exported ('+ex.toLocaleString()+' of '+tot.toLocaleString()+', user records)';
+  var seg=verified?'<div class="seg-bar exp-seg" aria-hidden="true">'+shown.filter(function(p){return p.v;}).map(function(p){return '<div style="flex:0 0 '+(p.v/sum*100)+'%;background:'+p.color+'"></div>';}).join('')+'</div>':'';
+  el.innerHTML=hero+'<p class="exp-share">'+share+'</p>'+seg
+    +'<ul class="exp-list">'+parts.map(function(p){
+      var pct=verified&&p.st==='valid'?'<span class="exp-pct">'+Math.round(p.v/sum*100)+'%</span>':'';
+      return '<li class="exp-row"><i class="exp-dot" style="background:'+p.color+'" aria-hidden="true"></i><span class="exp-name">'+p.label+'</span>'+pct+'<span class="use-val">'+_countCell(p.v,'events',p.st)+'</span></li>';}).join('')+'</ul>'
+    +_sourceNote('<b>Events</b>: site-wide export counters, not people'+_codeDate(cm.featureCodeDate)+'. <b>Accounts</b>: user records with an export. Both are lower bounds.');
 }
+
+// Two bars per row, each scaled to its own largest row: actions or events from the
+// site counters (verified values only) and accounts from user records.
+function _useBars(a,aMax,u,uMax){
+  var w=function(v,m){return v>0&&m?Math.max(2,Math.round(v/m*100)):0;};
+  return '<span class="use-bars" aria-hidden="true"><span class="ub ub-a'+(a==null?' ub-none':'')+'"><i style="width:'+(a==null?0:w(a,aMax))+'%"></i></span><span class="ub ub-u"><i style="width:'+w(u,uMax)+'%"></i></span></span>';
+}
+function _useLegend(unit){
+  return '<div class="use-legend" aria-hidden="true"><span class="lg lg-a">'+unit+' (site counters)</span><span class="lg lg-u">Users (account records)</span><span class="lg-note">Each bar is scaled to its top row</span></div>';
+}
+function _maxOf(o,keys){return keys.reduce(function(m,k){var v=o[k];return typeof v==='number'&&v>m?v:m;},0);}
 
 function renderAiBars(byAction,byUser,d){
   var el=document.getElementById('ai-bars');if(!el)return;d=d||{};
@@ -118,8 +136,9 @@ function renderAiBars(byAction,byUser,d){
   if(_aiDrift(d))note=_sourceNote(esc(_aiDrift(d)))+note;
   if(!keys.length){el.innerHTML='<div class="unk-note">'+esc(_aiEmptyText(d))+'</div>'+note;return;}
   keys.sort(function(a,b){return(shown[b]||0)-(shown[a]||0)||(byUser[b]||0)-(byUser[a]||0);});
-  el.innerHTML=_segBar(keys,valid,'138,115,248')+'<ul class="use-list">'+keys.map(function(k){var users=byUser[k]||0;
-    return'<li class="use-row"><span class="use-ico ai" aria-hidden="true">'+esc(_aiLabel(k).charAt(0))+'</span><span class="use-main"><span class="use-name">'+esc(_aiLabel(k))+'</span><span class="use-sub">'+users.toLocaleString()+(users===1?' user':' users')+'</span></span><span class="use-val">'+_countCell(byAction[k],'actions',_counterStatus(d,'ai',k,byAction[k]))+'</span></li>';}).join('')+'</ul>'+note;
+  var aMax=_maxOf(valid,keys),uMax=_maxOf(byUser,keys);
+  el.innerHTML=_segBar(keys,valid,'138,115,248')+_useLegend('Actions')+'<ul class="use-list">'+keys.map(function(k){var users=byUser[k]||0,st=_counterStatus(d,'ai',k,byAction[k]);
+    return'<li class="use-row"><span class="use-ico ai" aria-hidden="true">'+esc(_aiLabel(k).charAt(0))+'</span><span class="use-main"><span class="use-name">'+esc(_aiLabel(k))+'</span><span class="use-sub">'+users.toLocaleString()+(users===1?' user':' users')+'</span>'+_useBars(st==='valid'?valid[k]||0:null,aMax,users,uMax)+'</span><span class="use-val">'+_countCell(byAction[k],'actions',st)+'</span></li>';}).join('')+'</ul>'+note;
 }
 
 function renderFeatureBars(byFeature,byUser,last7,d){
@@ -130,40 +149,45 @@ function renderFeatureBars(byFeature,byUser,last7,d){
   var note=_sourceNote('<b>Events</b>: site-wide counters'+_codeDate(cm.featureCodeDate)+'; 7-day counts only for '+(l7.length?l7.map(_featureLabel).map(esc).join(', '):'a few features')+'. <b>Users</b>: accounts listing the feature. Both are lower bounds.');
   if(!keys.length){el.innerHTML='<div class="unk-note">'+(!d.counterMeta?'Feature counter status is unknown (older worker response) and no user records list a feature.':!Object.keys(cm.features||{}).length?'No feature events recorded; feature counters do not exist yet.':'No feature events recorded by the site counters or user records.')+'</div>'+note;return;}
   keys.sort(function(a,b){return(shown[b]||0)-(shown[a]||0)||(byUser[b]||0)-(byUser[a]||0);});
-  el.innerHTML=_segBar(keys,valid,'20,184,166')+'<ul class="use-list">'+keys.map(function(k){var users=byUser[k]||0,st=_counterStatus(d,'feature',k,byFeature[k]);
+  var aMax=_maxOf(valid,keys),uMax=_maxOf(byUser,keys);
+  el.innerHTML=_segBar(keys,valid,'20,184,166')+_useLegend('Events')+'<ul class="use-list">'+keys.map(function(k){var users=byUser[k]||0,st=_counterStatus(d,'feature',k,byFeature[k]);
     var w=st==='valid'&&l7.indexOf(k)>=0?' · '+(last7[k]||0).toLocaleString()+' events last 7 days':'';
-    return'<li class="use-row"><span class="use-ico ft" aria-hidden="true">'+esc(_featureLabel(k).charAt(0))+'</span><span class="use-main"><span class="use-name">'+esc(_featureLabel(k))+'</span><span class="use-sub">'+users.toLocaleString()+(users===1?' user':' users')+w+'</span></span><span class="use-val">'+_countCell(byFeature[k],'events',st)+'</span></li>';}).join('')+'</ul>'+note;
+    return'<li class="use-row"><span class="use-ico ft" aria-hidden="true">'+esc(_featureLabel(k).charAt(0))+'</span><span class="use-main"><span class="use-name">'+esc(_featureLabel(k))+'</span><span class="use-sub">'+users.toLocaleString()+(users===1?' user':' users')+w+'</span>'+_useBars(st==='valid'?valid[k]||0:null,aMax,users,uMax)+'</span><span class="use-val">'+_countCell(byFeature[k],'events',st)+'</span></li>';}).join('')+'</ul>'+note;
 }
 
 function renderTemplateBars(picks){
   var el=document.getElementById('template-bars');if(!el)return;
-  var total=Object.values(picks||{}).reduce(function(s,v){return s+v;},0);
-  var count=Object.keys(picks||{}).length;
-  if(!count){el.innerHTML='<div class="unk-note" id="template-empty">No template picks recorded: either none happened or nothing was recording.</div>';return;}
-  el.innerHTML='<div style="display:flex;align-items:baseline;gap:12px;margin-bottom:14px"><span style="font-size:32px;font-weight:200;letter-spacing:-.03em;line-height:1;font-family:Geist,sans-serif">'+total.toLocaleString()+'</span><span class="cap" style="font-size:12px">template picks (selection events, not users), all time, across '+count+' templates</span></div><div id="template-bars-inner"></div>';
-  _renderHBars('template-bars-inner',picks,'#8a73f8',5);
+  picks=picks||{};
+  var keys=Object.keys(picks).sort(function(a,b){return(picks[b]||0)-(picks[a]||0);});
+  if(!keys.length){el.innerHTML='<div class="unk-note" id="template-empty">No template picks recorded: either none happened or nothing was recording.</div>';return;}
+  var total=keys.reduce(function(s,k){return s+(picks[k]||0);},0),max=picks[keys[0]]||1,n=8;
+  var row=function(k,i){var v=picks[k]||0,pct=total?Math.round(v/total*100):0;
+    return '<li class="tpl-row"><span class="tpl-rank" aria-hidden="true">'+(i+1)+'</span><span class="tpl-main"><span class="tpl-name">'+esc(k)+'</span><span class="tpl-track" aria-hidden="true"><i style="width:'+Math.max(2,Math.round(v/max*100))+'%;opacity:'+Math.max(.45,1-i*.08).toFixed(2)+'"></i></span></span><span class="tpl-val"><span class="mono cnt">'+v.toLocaleString()+'</span><span class="cnt-unit">'+pct+'%</span></span></li>';};
+  var rest=keys.slice(n);
+  el.innerHTML='<div class="tpl-hero"><span class="exp-num">'+total.toLocaleString()+'</span><span class="exp-unit">template picks (selection events, not users), all time, across '+keys.length+' templates</span></div>'
+    +'<ol class="tpl-list">'+keys.slice(0,n).map(row).join('')+'</ol>'
+    +(rest.length?'<details class="cav hbars-more"><summary>Show all '+keys.length+' ('+rest.length+' more)</summary><ol class="tpl-list" start="'+(n+1)+'">'+rest.map(function(k,i){return row(k,i+n);}).join('')+'</ol></details>':'');
 }
+
+function _mbar(pct,cls){return '<span class="mbar" aria-hidden="true"><i class="'+cls+'" style="width:'+pct+'%"></i></span>';}
 function renderDailyBreakdown(bd){
   document.getElementById('daily-title').textContent='Last '+parseInt(S.period,10)+' days';
   document.getElementById('daily-sub').textContent=bd.length?signupSummary(bd):'No daily records';
   markSort('daily-table',dailyKeys.indexOf(dailyKey),dailyAscending);
   var tbody=document.getElementById('daily-tbody');if(!tbody)return;
-  if(!bd||!bd.length){tbody.innerHTML='<tr><td colspan="5" style="color:var(--t3);">No data</td></tr>';return;}
+  if(!bd||!bd.length){tbody.innerHTML='<tr><td colspan="5" class="eng-empty">No data</td></tr>';return;}
   var rev=periodRows(bd).sort(function(a,b){
     var diff=dailyKey==='day'?a.day.localeCompare(b.day):(a[dailyKey]||0)-(b[dailyKey]||0);
     return dailyAscending?diff:-diff;
   });
-  var maxS=Math.max.apply(null,rev.map(function(r){return r.signups||0;}))||1;
-  var maxV=Math.max.apply(null,rev.map(function(r){var x=_dayVal(r,'visitors');return x.obs?x.v:0;}))||1;
+  var obsMax=function(f){return Math.max.apply(null,rev.map(function(r){var x=f(r);return x.obs?x.v:0;}))||1;};
+  var vis=function(r){return _dayVal(r,'visitors');},ai=function(r){return _dayVal(r,'aiUses');};
+  var maxS=Math.max.apply(null,rev.map(function(r){return r.signups||0;}))||1,maxV=obsMax(vis),maxA=obsMax(ai),maxE=obsMax(_exportsDay);
+  var cell=function(x,max,cls){return '<td class="num"><span class="dcell">'+_mbar(x.obs?Math.round(x.v/max*100):0,cls)+'<span class="mono dval'+(x.obs?'':' unk')+'">'+_dayText(x)+'</span></span></td>';};
   tbody.innerHTML=rev.map(function(r){
-    var sPct=Math.round((r.signups||0)/maxS*100);
-    var vx=_dayVal(r,'visitors'),ax=_dayVal(r,'aiUses'),ex=_exportsDay(r);
-    var vPct=vx.obs?Math.round(vx.v/maxV*100):0;
-    return'<tr><td style="font-weight:600;font-family:Geist Mono,monospace;font-size:12px;letter-spacing:-.01em">'+r.day.slice(5)+'</td>'
-      +'<td style="text-align:right;"><div style="display:flex;align-items:center;gap:8px;justify-content:flex-end"><div class="mbar" aria-hidden="true" style="width:48px;height:5px;border-radius:3px;background:rgba(255,255,255,.06);overflow:hidden"><div style="height:100%;width:'+sPct+'%;background:var(--acc);border-radius:3px;transition:width .6s var(--ease)"></div></div><span class="mono" style="font-size:12.5px;font-weight:600;min-width:28px">'+(r.signups||0)+'</span></div></td>'
-      +'<td style="text-align:right;"><div style="display:flex;align-items:center;gap:8px;justify-content:flex-end"><div class="mbar" aria-hidden="true" style="width:48px;height:5px;border-radius:3px;background:rgba(255,255,255,.06);overflow:hidden"><div style="height:100%;width:'+vPct+'%;background:rgba(255,255,255,.5);border-radius:3px;transition:width .6s var(--ease)"></div></div><span class="mono" style="font-size:12.5px;min-width:36px">'+_dayText(vx)+'</span></div></td>'
-      +'<td style="text-align:right;" class="mono">'+_dayText(ax)+'</td>'
-      +'<td style="text-align:right;" class="mono">'+_dayText(ex)+'</td></tr>';
+    return'<tr><td class="mono dday">'+r.day.slice(5)+'</td>'
+      +'<td class="num"><span class="dcell">'+_mbar(Math.round((r.signups||0)/maxS*100),'m-s')+'<span class="mono dval">'+(r.signups||0)+'</span></span></td>'
+      +cell(vis(r),maxV,'m-v')+cell(ai(r),maxA,'m-a')+cell(_exportsDay(r),maxE,'m-e')+'</tr>';
   }).join('');
   var foot=document.getElementById('daily-note');
   if(foot){var pr=periodRows(bd),cv=[_dayCaveat('Visitors',pr.map(function(r){return _dayVal(r,'visitors');})),_dayCaveat('AI uses',pr.map(function(r){return _dayVal(r,'aiUses');})),_dayCaveat('Exports',pr.map(_exportsDay))].filter(Boolean);

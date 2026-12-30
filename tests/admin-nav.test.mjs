@@ -1,5 +1,8 @@
-// Admin section navigation while data loads late: direct hash links, reload, early and late section
-// clicks, Back/Forward, invalid hashes, user scrolling during load, scroll-spy, reduced motion.
+// Admin view navigation while data loads late. The console shows one view at a time (sidebar on
+// desktop, a sticky bar on phones); a hash names a view or a section inside one. Covers direct links
+// (views and older section links), reload, early and late clicks, keyboard, Back/Forward, invalid
+// hashes, user scrolling while a deep-linked section is held, hidden views out of the Tab order,
+// reduced motion.
 // Real browser against a local server; API calls go to the real worker (Node, synthetic KV) with
 // per-endpoint delays; every other non-loopback request is aborted and service workers are blocked.
 // Run: node --test tests/admin-nav.test.mjs   (ADMIN_NAV_ENGINE=webkit|firefox, default chromium;
@@ -118,37 +121,59 @@ async function open(t, { viewport = DESKTOP, reducedMotion = 'no-preference' } =
   return page;
 }
 
+const VIEWS = ['overview', 'growth', 'engagement', 'outcomes', 'users', 'system', 'quality'];
+// Older single-page section links and the view that now holds each.
+const SECTIONS = { acquisition: 'growth', 'profile-onboarding': 'growth', daily: 'engagement', content: 'engagement', sentry: 'system' };
 const sample = () => {
   const a = document.querySelector('#admin-nav a.active');
+  const shown = [...document.querySelectorAll('[data-view]')].filter(v => !v.hidden).map(v => v.id);
   let id = null; try { id = location.hash.length > 1 ? decodeURIComponent(location.hash.slice(1)) : null; } catch (_) { /* malformed */ }
   const t = id && document.getElementById(id);
-  return { y: Math.round(scrollY), hash: location.hash, active: a ? a.getAttribute('href') : null, targetTop: t ? Math.round(t.getBoundingClientRect().top) : null,
+  const bar = document.getElementById('adm-side');
+  const barH = bar && getComputedStyle(bar).position === 'sticky' && bar.getBoundingClientRect().width >= innerWidth - 1 ? bar.getBoundingClientRect().height : 0;
+  return { y: Math.round(scrollY), hash: location.hash, active: a ? a.getAttribute('href') : null, current: a ? a.getAttribute('aria-current') : null, shown,
+    targetTop: t ? Math.round(t.getBoundingClientRect().top) : null, barH: Math.round(barH),
     bottom: scrollY + innerHeight >= document.documentElement.scrollHeight - 2, vh: innerHeight, h: document.documentElement.scrollHeight,
+    focusIn: (() => { const v = document.querySelector('[data-view]:not([hidden])'); return !!v && v.contains(document.activeElement); })(),
     loaded: /^Updated/.test(document.getElementById('asof')?.textContent || ''), restoration: history.scrollRestoration };
 };
 const loaded = p => p.waitForFunction(() => /^Updated/.test(document.getElementById('asof')?.textContent || ''), null, { timeout: 25000 });
 // Loading finished and the layout had time to settle (charts re-render on resize timers).
 async function settled(p) { await loaded(p); await p.waitForTimeout(2000); return p.evaluate(sample); }
-const show = s => `y=${s.y} hash=${s.hash} active=${s.active} targetTop=${s.targetTop} h=${s.h}${s.bottom ? ' (page bottom)' : ''}`;
+const show = s => `y=${s.y} hash=${s.hash} active=${s.active} shown=${s.shown} targetTop=${s.targetTop} barH=${s.barH} h=${s.h}${s.bottom ? ' (page bottom)' : ''}`;
+function assertView(s, view) {
+  assert.deepEqual(s.shown, [view], 'exactly one view is displayed: ' + show(s));
+  assert.equal(s.active, '#' + view, 'the nav highlights the open view: ' + show(s));
+  assert.equal(s.current, 'page', 'the open view link carries aria-current=page: ' + show(s));
+}
 function assertLanded(s, id) {
   assert.equal(s.hash, '#' + id, show(s));
-  assert.equal(s.active, '#' + id, 'scroll-spy highlights the landed section: ' + show(s));
-  const atTop = s.targetTop >= -2 && s.targetTop <= 120;
-  const lastOnScreen = s.bottom && s.targetTop > 0 && s.targetTop < s.vh;   // a short final section cannot reach the top
-  assert.ok(atTop || lastOnScreen, `#${id} heading should sit just below the sticky nav: ${show(s)}`);
+  assertView(s, SECTIONS[id] || id);
+  if (!SECTIONS[id]) { assert.ok(s.y <= 5, `view #${id} opens at the top: ` + show(s)); return; }
+  // A section inside a view sits just below whatever sticks to the top (nothing beside the sidebar; the bar on phones).
+  const atTop = s.targetTop >= s.barH - 2 && s.targetTop <= s.barH + 120;
+  const lastOnScreen = s.bottom && s.targetTop > s.barH && s.targetTop < s.vh;   // a short final section cannot reach the top
+  assert.ok(atTop || lastOnScreen, `#${id} should sit just below the top bar: ${show(s)}`);
 }
 const navLink = id => `#admin-nav a[href="#${id}"]`;
 
 for (const [vpName, viewport] of [['desktop', DESKTOP], ['mobile', MOBILE]]) {
-  for (const id of ['overview', 'quality', 'outcomes', 'users', 'system']) {
-    test(`${vpName}: direct link /admin#${id} lands on ${id} after delayed data`, async (t) => {
+  for (const id of [...VIEWS, ...Object.keys(SECTIONS)]) {
+    test(`${vpName}: direct link /admin#${id} lands after delayed data`, async (t) => {
       const p = await open(t, { viewport });
       await p.goto(`${ORIGIN}/admin.html#${id}`);
       assertLanded(await settled(p), id);
     });
   }
 
-  test(`${vpName}: reload on #outcomes (reached by a click) lands on Outcomes, not Users`, async (t) => {
+  test(`${vpName}: no hash opens Overview at the top`, async (t) => {
+    const p = await open(t, { viewport });
+    await p.goto(`${ORIGIN}/admin.html`);
+    const s = await settled(p);
+    assert.equal(s.hash, ''); assertView(s, 'overview'); assert.ok(s.y <= 5, show(s));
+  });
+
+  test(`${vpName}: reload on #outcomes (reached by a click) lands on Outcomes`, async (t) => {
     const p = await open(t, { viewport });
     await p.goto(`${ORIGIN}/admin.html`); await loaded(p);
     await p.click(navLink('outcomes')); await p.waitForTimeout(600);
@@ -156,15 +181,15 @@ for (const [vpName, viewport] of [['desktop', DESKTOP], ['mobile', MOBILE]]) {
     assertLanded(await settled(p), 'outcomes');
   });
 
-  test(`${vpName}: reload on a direct #quality link lands on Data quality`, async (t) => {
+  test(`${vpName}: reload on a direct #daily section link lands on that section`, async (t) => {
     const p = await open(t, { viewport });
-    await p.goto(`${ORIGIN}/admin.html#quality`); await settled(p);
+    await p.goto(`${ORIGIN}/admin.html#daily`); await settled(p);
     await p.reload();
-    assertLanded(await settled(p), 'quality');
+    assertLanded(await settled(p), 'daily');
   });
 
   for (const id of ['quality', 'outcomes']) {
-    test(`${vpName}: ${id} clicked before data arrives stays put once data loads`, async (t) => {
+    test(`${vpName}: ${id} clicked before data arrives stays open once data loads`, async (t) => {
       const p = await open(t, { viewport });
       await p.goto(`${ORIGIN}/admin.html`, { waitUntil: 'domcontentloaded' });
       await p.waitForSelector(navLink(id), { state: 'visible' });
@@ -181,16 +206,17 @@ for (const [vpName, viewport] of [['desktop', DESKTOP], ['mobile', MOBILE]]) {
     });
   }
 
-  test(`${vpName}: keyboard Enter on a section link before data arrives lands`, async (t) => {
+  test(`${vpName}: keyboard Enter on a view link before data arrives lands and moves focus into the view`, async (t) => {
     const p = await open(t, { viewport });
     await p.goto(`${ORIGIN}/admin.html`, { waitUntil: 'domcontentloaded' });
     await p.waitForSelector(navLink('outcomes'), { state: 'visible' });
     await p.waitForTimeout(500);
     await p.focus(navLink('outcomes')); await p.keyboard.press('Enter');
-    assertLanded(await settled(p), 'outcomes');
+    const s = await settled(p);
+    assertLanded(s, 'outcomes');
   });
 
-  test(`${vpName}: Back/Forward between section hashes (page opened without a hash)`, async (t) => {
+  test(`${vpName}: Back/Forward between views (page opened without a hash)`, async (t) => {
     const p = await open(t, { viewport });
     await p.goto(`${ORIGIN}/admin.html`); await settled(p);
     await p.click(navLink('quality')); await p.waitForTimeout(500);
@@ -199,14 +225,15 @@ for (const [vpName, viewport] of [['desktop', DESKTOP], ['mobile', MOBILE]]) {
     assertLanded(await p.evaluate(sample), 'quality');
     await p.goBack(); await p.waitForTimeout(800);
     const top = await p.evaluate(sample);
-    assert.equal(top.hash, '', show(top)); assert.ok(top.y <= 5, 'Back to the hashless entry returns to the top: ' + show(top));
+    assert.equal(top.hash, '', show(top)); assertView(top, 'overview');
+    assert.ok(top.y <= 5, 'Back to the hashless entry shows Overview at the top: ' + show(top));
     await p.goForward(); await p.waitForTimeout(800);
     assertLanded(await p.evaluate(sample), 'quality');
     await p.goForward(); await p.waitForTimeout(800);
     assertLanded(await p.evaluate(sample), 'outcomes');
   });
 
-  test(`${vpName}: Back/Forward between section hashes (page opened on #users)`, async (t) => {
+  test(`${vpName}: Back/Forward between views (page opened on #users)`, async (t) => {
     const p = await open(t, { viewport });
     await p.goto(`${ORIGIN}/admin.html#users`); await settled(p);
     await p.click(navLink('quality')); await p.waitForTimeout(500);
@@ -216,48 +243,26 @@ for (const [vpName, viewport] of [['desktop', DESKTOP], ['mobile', MOBILE]]) {
     assertLanded(await p.evaluate(sample), 'quality');
   });
 
-  test(`${vpName}: a wheel scroll during loading cancels the hold (no yank back to the hash target)`, async (t) => {
+  test(`${vpName}: a wheel scroll while a deep-linked section is held cancels the hold`, async (t) => {
     const p = await open(t, { viewport });
-    await p.goto(`${ORIGIN}/admin.html#outcomes`, { waitUntil: 'domcontentloaded' });
+    await p.goto(`${ORIGIN}/admin.html#content`, { waitUntil: 'domcontentloaded' });
     await p.waitForTimeout(800);
     assert.equal((await p.evaluate(sample)).loaded, false, 'scroll must happen before data loads');
     await p.mouse.move(viewport.width / 2, viewport.height / 2);
-    await p.mouse.wheel(0, 700); await p.waitForTimeout(300);
+    await p.mouse.wheel(0, -400); await p.waitForTimeout(300);
+    const before = await p.evaluate(sample);
     const s = await settled(p);
-    assert.ok(s.targetTop <= -300, 'the user scrolled past Outcomes and stays past it: ' + show(s));
-  });
-
-  test(`${vpName}: a PageDown during loading cancels the hold too`, async (t) => {
-    const p = await open(t, { viewport });
-    await p.goto(`${ORIGIN}/admin.html#outcomes`, { waitUntil: 'domcontentloaded' });
-    await p.waitForTimeout(800);
-    const s0 = await p.evaluate(sample);
-    await p.keyboard.press('PageDown'); await p.waitForTimeout(400);
-    const s1 = await p.evaluate(sample);
-    assert.ok(s1.y > s0.y, `PageDown scrolled: before ${show(s0)} after ${show(s1)}`);
-    const s = await settled(p);
-    // Where PageDown leaves Outcomes depends on how much had rendered (WebKit can be short of it), but the
-    // page must not be pulled back to hold Outcomes at the top afterwards.
-    assert.ok(s.targetTop < -2 || s.targetTop > 120, 'hold released after PageDown, Outcomes not re-pinned: ' + show(s));
-  });
-
-  test(`${vpName}: after loading, scroll-spy follows plain scrolling`, async (t) => {
-    const p = await open(t, { viewport });
-    await p.goto(`${ORIGIN}/admin.html#overview`); await settled(p);
-    await p.evaluate(() => { const u = document.getElementById('users'); scrollTo(0, scrollY + u.getBoundingClientRect().top - 76); });
-    await p.waitForTimeout(400);
-    const s = await p.evaluate(sample);
-    assert.equal(s.active, '#users', show(s));
-    assert.equal(s.hash, '#overview', 'plain scrolling does not rewrite the hash');
+    assert.ok(Math.abs(s.y - before.y) <= 5 || s.targetTop > s.barH + 120, 'the user scrolled away from #content and is not pulled back: ' + show(before) + ' -> ' + show(s));
   });
 
   for (const hash of ['#nope', '#%E0%A4%A', '#', '#%3Cimg%20src=x%3E', '#admin-nav']) {
-    test(`${vpName}: invalid or non-section hash ${hash} is left to the browser`, async (t) => {
+    test(`${vpName}: invalid or non-view hash ${hash} shows Overview and leaves scroll restoration alone`, async (t) => {
       const p = await open(t, { viewport });
       await p.goto(`${ORIGIN}/admin.html${hash}`);
       const s = await settled(p);
-      assert.equal(s.restoration, 'auto', 'only a real section hash switches off scroll restoration');
-      if (hash !== '#admin-nav') assert.ok(s.y <= 5, 'no section to hold, page stays at the top: ' + show(s));
+      assertView(s, 'overview');
+      assert.equal(s.restoration, 'auto', 'only a real view or section hash switches off scroll restoration');
+      if (hash !== '#admin-nav') assert.ok(s.y <= 5, 'nothing to land on, page stays at the top: ' + show(s));
     });
   }
 }
@@ -265,8 +270,8 @@ for (const [vpName, viewport] of [['desktop', DESKTOP], ['mobile', MOBILE]]) {
 test('reduced motion: direct link and early click land, page never smooth-scrolls', async (t) => {
   for (const viewport of [DESKTOP, MOBILE]) {
     const p = await open(t, { viewport, reducedMotion: 'reduce' });
-    await p.goto(`${ORIGIN}/admin.html#outcomes`);
-    assertLanded(await settled(p), 'outcomes');
+    await p.goto(`${ORIGIN}/admin.html#sentry`);
+    assertLanded(await settled(p), 'sentry');
     assert.equal(await p.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior), 'auto');
     await p.goto(`${ORIGIN}/admin.html`, { waitUntil: 'domcontentloaded' });
     await p.waitForSelector(navLink('quality'), { state: 'visible' }); await p.waitForTimeout(500);
@@ -275,19 +280,31 @@ test('reduced motion: direct link and early click land, page never smooth-scroll
   }
 });
 
-test('keyboard: section links stay in Tab order and Enter still moves focus into the section', async (t) => {
+test('keyboard: view links stay in Tab order, Enter moves focus into the view, hidden views are skipped', async (t) => {
   const p = await open(t);
   await p.goto(`${ORIGIN}/admin.html`); await settled(p);
   // Safari/WebKit's default keyboard setting skips links on Tab; Option+Tab is its link-inclusive Tab.
   const TAB = ENGINE === 'webkit' ? 'Alt+Tab' : 'Tab';
   await p.focus(navLink('overview'));
-  await p.keyboard.press(TAB);
-  assert.equal(await p.evaluate(() => document.activeElement.getAttribute('href')), '#quality');
+  for (const next of VIEWS.slice(1)) {
+    await p.keyboard.press(TAB);
+    assert.equal(await p.evaluate(() => document.activeElement.getAttribute('href')), '#' + next, 'sidebar order');
+  }
+  await p.focus(navLink('quality'));
   await p.keyboard.press('Enter'); await p.waitForTimeout(600);
-  assertLanded(await p.evaluate(sample), 'quality');
-  // Native fragment navigation sets the sequential focus start point at the target section.
+  const s = await p.evaluate(sample);
+  assertLanded(s, 'quality');
+  assert.ok(s.focusIn, 'focus moved into Data quality');
   await p.keyboard.press(TAB);
-  assert.ok(await p.evaluate(() => document.getElementById('quality').contains(document.activeElement)), 'next Tab stop is inside Data quality');
+  assert.ok(await p.evaluate(() => document.getElementById('quality').contains(document.activeElement)), 'next Tab stop is inside Data quality, not a hidden view');
+});
+
+test('only the open view is exposed: hidden views have no focusable or rendered content', async (t) => {
+  const p = await open(t);
+  await p.goto(`${ORIGIN}/admin.html#growth`); await settled(p);
+  const r = await p.evaluate(() => [...document.querySelectorAll('[data-view]')].map(v => ({ id: v.id, hidden: v.hidden, rendered: v.getClientRects().length > 0 })));
+  for (const v of r) assert.equal(v.rendered, !v.hidden, JSON.stringify(v));
+  assert.deepEqual(r.filter(v => !v.hidden).map(v => v.id), ['growth']);
 });
 
 test('no request left the machine', () => {

@@ -27,6 +27,8 @@
     brag:      '<path d="M6 9a6 6 0 1 0 12 0a6 6 0 1 0 -12 0"/><path d="M12 15l3.4 5.89l1.598 -3.233l3.598 .232l-3.4 -5.889"/><path d="M6.802 12l-3.4 5.89l3.598 -.233l1.598 3.232l3.4 -5.889"/>',
     days90:    '<path d="M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -12"/><path d="M16 3l0 4"/><path d="M8 3l0 4"/><path d="M4 11l16 0"/><path d="M8 15h2v2h-2l0 -2"/>',
     skill:     '<path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M7 12a5 5 0 1 0 10 0a5 5 0 1 0 -10 0"/><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/>',
+    templates: '<path d="M4 5a1 1 0 0 1 1 -1h14a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-14a1 1 0 0 1 -1 -1l0 -2"/><path d="M4 13a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -6"/><path d="M14 12l6 0"/><path d="M14 16l6 0"/><path d="M14 20l6 0"/>',
+    signin:    '<path d="M9 8v-2a2 2 0 0 1 2 -2h7a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-7a2 2 0 0 1 -2 -2v-2"/><path d="M3 12h13l-3 -3"/><path d="M13 15l3 -3"/>',
     salary:    '<path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M14.8 9a2 2 0 0 0 -1.8 -1h-2a2 2 0 1 0 0 4h2a2 2 0 1 1 0 4h-2a2 2 0 0 1 -1.8 -1"/><path d="M12 7v10"/>'
   };
   var NAV = [
@@ -97,9 +99,11 @@
     // of the dock" look. Clipping the y-axis here would hide that entirely.
     '.dock-scroll{margin:0 8px;display:flex;align-items:flex-end;max-width:100%;overflow-x:auto;' +
       'scrollbar-width:none;scroll-snap-type:x proximity;pointer-events:auto;' +
-      // Make horizontal overflow visible with fade-edges so a user can see
-      // there are more icons off-screen. mask-image creates fade edges on
-      // both sides; scroll-snap-type (already set) keeps swipes smooth.
+      '}' +
+    // Fade the edges only when icons actually overflow (narrow screens), so a user
+    // can see there are more off-screen. Masking a dock that fits would clip the
+    // panel's rounded corners and border into a flat-edged band.
+    '.dock-scroll.is-overflow{' +
       '-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 14px,#000 calc(100% - 14px),transparent 100%);' +
       'mask-image:linear-gradient(90deg,transparent 0,#000 14px,#000 calc(100% - 14px),transparent 100%);' +
       '}' +
@@ -127,7 +131,11 @@
       'font-size:12px;line-height:16px;opacity:0;transform:translateX(-50%);pointer-events:none;}' +
     '.dock-item:hover .dock-label,.dock-item:focus-visible .dock-label{opacity:1;transform:translateX(-50%) translateY(-10px);}' +
     // Light theme uses the reference's light palette; Applio switches via html.light-mode.
-    'html.light-mode .dock-panel{background:#f9fafb;}' +
+    // The light panel sits on white pages, so it needs a border to read as a surface. (A
+    // shadow here would be clipped square by .dock-scroll's overflow box.)
+    'html.light-mode .dock-panel{background:#f9fafb;border-color:#e5e7eb;}' +
+    // Toasts default to bottom:20px, which lands on top of the dock and hides navigation.
+    'body.has-dock #toast-container{bottom:calc(88px + env(safe-area-inset-bottom,0px));}' +
     'html.light-mode .dock-item{background:#e5e7eb;color:#525252;}' +
     'html.light-mode .dock-label{background:#f3f4f6;border-color:#e5e7eb;color:#404040;}' +
     // Current page: tint the icon only, so the dock's geometry is untouched. Must
@@ -146,14 +154,19 @@
   style.textContent = css;
   document.head.appendChild(style);
 
-  var items = NAV.map(function (n) {
-    var current = n[0] === here ? ' aria-current="page"' : '';
-    return '<a class="dock-item" href="' + n[2] + '" aria-label="' + n[1] + '"' + current + '>' +
-      '<span class="dock-label" aria-hidden="true">' + n[1] + '</span>' +
-      '<span class="dock-icon">' +
-        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[n[3]] + '</svg>' +
-      '</span></a>';
-  }).join('');
+  function itemsHtml(list, size) {
+    return list.map(function (n) {
+      var current = n[0] === here ? ' aria-current="page"' : '';
+      var w = size ? ' style="width:' + size + 'px"' : '';
+      var iw = size ? ' style="width:' + size / 2 + 'px;height:' + size / 2 + 'px"' : '';
+      return '<a class="dock-item" href="' + n[2] + '" aria-label="' + n[1] + '"' + current + w + '>' +
+        '<span class="dock-label" aria-hidden="true">' + n[1] + '</span>' +
+        '<span class="dock-icon"' + iw + '>' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[n[3]] + '</svg>' +
+        '</span></a>';
+    }).join('');
+  }
+  var items = itemsHtml(NAV);
 
   // A <nav> of links, not the reference's role="toolbar" of role="button" divs:
   // these navigate, so they belong in the tab order as real links.
@@ -162,8 +175,41 @@
   dock.setAttribute('aria-label', 'Primary');
   dock.innerHTML = '<div class="dock-scroll"><div class="dock-panel">' + items + '</div></div>';
   document.body.appendChild(dock);
-  document.body.classList.add('has-dock');
-  document.documentElement.classList.add('has-dock');
+  // Logged-out visitors in the editor get only resume-editing navigation (the editor's own
+  // sidebar); the other tools appear once they sign in. Those pages stay reachable by URL.
+  function _guestEditor() {
+    if (here !== 'editor') return false;
+    try { return !localStorage.getItem('hf_token'); } catch (_) { return false; }
+  }
+  // Guests get a small static dock instead: the public site, this editor, templates, sign in.
+  var guestDock = null;
+  if (here === 'editor') {
+    guestDock = document.createElement('nav');
+    guestDock.className = 'app-dock app-dock-guest';
+    guestDock.setAttribute('aria-label', 'Primary');
+    guestDock.innerHTML = '<div class="dock-scroll" style="height:' + PANEL_H + 'px"><div class="dock-panel">' + itemsHtml([
+      ['home',      'Applio home',    '/',                   'home'],
+      ['editor',    'Resume Builder', '/editor',             'builder'],
+      ['templates', 'Templates',      '/resume-templates/',  'templates'],
+      ['signin',    'Sign in',        '/login',              'signin']
+    ], BASE_W) + '</div></div>';
+    document.body.appendChild(guestDock);
+  }
+  function _syncGuest() {
+    var guest = _guestEditor();
+    dock.hidden = guest;
+    if (guestDock) guestDock.hidden = !guest;
+    var docked = !!(guest ? guestDock : dock);
+    document.body.classList.toggle('has-dock', docked);
+    document.documentElement.classList.toggle('has-dock', docked);
+    return guest;
+  }
+  _syncGuest();
+  // Signing in or out in another tab updates this one without a reload.
+  window.addEventListener('storage', function (e) {
+    if (e.key !== 'hf_token' && e.key !== null) return;
+    if (!_syncGuest()) _syncOverflow();
+  });
 
   // Narrow->wide resize leaves a stale scrollTop on the root scroller.
   // The editor's CSS is `body.app-body{height:100vh;overflow:hidden}` at
@@ -203,6 +249,10 @@
 
   var scroll = dock.querySelector('.dock-scroll');
   var panel = dock.querySelector('.dock-panel');
+  // Compare the panel, not scrollWidth: the hidden hover labels poke past the last
+  // item and inflate scrollWidth by a few px even when every icon fits.
+  function _overflows() { return panel.offsetWidth > scroll.clientWidth + 1; }
+  function _syncOverflow() { scroll.classList.toggle('is-overflow', _overflows()); }
   var nodes = [].slice.call(dock.querySelectorAll('.dock-item'));
 
   // One spring per animated value: the scroll container's height plus each item's width.
@@ -288,9 +338,16 @@
     icons[i].style.height = BASE_W / 2 + 'px';
   });
 
+  _syncOverflow();
+  var _ovRaf = 0;
+  window.addEventListener('resize', function () {
+    if (_ovRaf) return;
+    _ovRaf = requestAnimationFrame(function () { _ovRaf = 0; _syncOverflow(); });
+  });
+
   // Keep the current page in view when the dock overflows a narrow viewport.
   var active = dock.querySelector('.dock-item[aria-current="page"]');
-  if (active && scroll.scrollWidth > scroll.clientWidth) {
+  if (active && _overflows()) {
     scroll.scrollLeft = active.offsetLeft - (scroll.clientWidth - active.offsetWidth) / 2;
   }
 })();

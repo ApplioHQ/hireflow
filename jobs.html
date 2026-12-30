@@ -29,22 +29,51 @@
   }
   .jt-stat:hover { transform:translateY(-2px); box-shadow:var(--sh-2); }
   .jt-stat.active { box-shadow:0 0 0 2px var(--c), var(--sh-1); }
-  .jt-stat-num { font-size:24px; font-weight:800; color:var(--c); line-height:1; }
-  .jt-stat-label { font-size:11px; color:var(--muted); font-weight:600; letter-spacing:.02em; }
+  /* Status colours are brand hues; text uses a tint (dark) or shade (light) of them so it stays >= 4.5:1. */
+  .jt-stat-num, .jt-badge { color:color-mix(in srgb, var(--c) 58%, #fff); }
+  html.light-mode .jt-stat-num, html.light-mode .jt-badge { color:color-mix(in srgb, var(--c) 58%, #000); }
+  .jt-stat-num { font-size:24px; font-weight:800; line-height:1; }
+  .jt-stat-label { font-size:12px; color:var(--muted); font-weight:600; letter-spacing:.02em; }
   .jt-card { box-shadow:var(--sh-1), var(--hi); transition:transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
   .jt-card:hover { transform:translateY(-2px); box-shadow:var(--sh-2), var(--hi); }
+  .jt-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px 20px; align-items:start; }
+  .jt-head { display:flex; align-items:center; gap:8px 10px; flex-wrap:wrap; margin-bottom:6px; }
+  .jt-title { font-size:15px; margin:0; overflow-wrap:anywhere; }
+  .jt-at { color:var(--muted); font-weight:400; }
+  .jt-badge { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:700;
+    background:color-mix(in srgb, var(--c) 14%, transparent); border:1px solid color-mix(in srgb, var(--c) 40%, transparent);
+    border-radius:20px; padding:3px 10px; }
+  .jt-badge::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--c); }
+  .jt-status { min-height:32px; padding:4px 8px; background:var(--bg-2); border:1px solid var(--border); border-radius:6px; color:var(--text); font-size:13px; font-family:inherit; }
+  .jt-meta { color:var(--muted); font-size:13px; }
+  /* pre-line keeps the line breaks people paste (job posting excerpts) without trusting any markup. */
+  .jt-notes { font-size:14px; line-height:1.55; margin:10px 0 0; max-width:75ch; white-space:pre-line; overflow-wrap:anywhere; }
+  .jt-actions { display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end; }
+  .jt-due { color:var(--warning-text); font-weight:600; }
+  html.light-mode .jt-due { color:#b45309; }
   .jt-followup {
-    margin-top:8px; font-size:12px; font-weight:600; color:#b45309;
+    margin-top:8px; font-size:13px; font-weight:600; color:var(--warning-text);
     background:rgba(245,158,11,.12); border:1px solid rgba(245,158,11,.3);
     border-radius:8px; padding:6px 10px;
     display:flex; align-items:center; gap:10px; flex-wrap:wrap;
   }
+  html.light-mode .jt-followup { color:#b45309; }
   .jt-followup-btn {
-    font:inherit; font-size:11px; font-weight:700; cursor:pointer;
-    color:#fff; background:#f59e0b; border:0; border-radius:6px; padding:4px 10px;
+    font:inherit; font-size:12px; font-weight:700; cursor:pointer; min-height:32px;
+    color:#2b1700; background:#f59e0b; border:0; border-radius:6px; padding:4px 12px;
     white-space:nowrap;
   }
-  .jt-followup-btn:hover { background:#d97706; }
+  .jt-followup-btn:hover { background:#fbbf24; }
+  .jt-followup-btn:focus-visible, .jt-status:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .jt-mail-x { position:absolute; top:6px; right:6px; width:44px; height:44px; display:grid; place-items:center;
+    background:none; border:none; border-radius:8px; color:var(--muted); font-size:22px; cursor:pointer; line-height:1; }
+  .jt-mail-x:hover { color:var(--text); background:var(--bg-2); }
+  .jt-mail-x:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+  .jt-mail-label { font-size:13px; color:var(--muted); }
+  @media (max-width:760px){
+    .jt-row { grid-template-columns:minmax(0,1fr); }
+    .jt-actions { justify-content:flex-start; }
+  }
   .jt-mail-field { width:100%; box-sizing:border-box; padding:9px 11px; background:var(--bg-2);
     border:1px solid var(--border); border-radius:var(--r-sm); color:var(--text); font-size:13px; font-family:inherit;
     transition:border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
@@ -77,7 +106,7 @@
   <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
     <div>
       <h1 style="font-size:22px; display:flex; align-items:center; gap:10px;" id="jt-title"></h1>
-      <p style="color:var(--muted); font-size:13px;" id="job-count">0 jobs tracked</p>
+      <p style="color:var(--muted); font-size:13px;" id="job-count" aria-live="polite">0 jobs tracked</p>
     </div>
     <button class="btn btn-primary" onclick="toggleForm()" id="add-btn"></button>
   </div>
@@ -111,7 +140,7 @@
   </div>
 
   <div style="margin-bottom:14px;">
-    <input id="jt-search" placeholder="Search by title, company, or notes…" oninput="render()"
+    <input id="jt-search" type="search" aria-label="Search jobs" placeholder="Search by title, company, or notes…" oninput="render()"
       style="width:100%; box-sizing:border-box; padding:10px 14px; background:var(--bg-2); border:1px solid var(--border); border-radius:10px; color:var(--text); font-size:14px;">
   </div>
 
@@ -248,8 +277,7 @@ function updateStatus(id, s){ const j=jobs.find(x=>x.id===id); if(j){ if(j.statu
 
 function _statusBadge(s){
   const c = STATUS_COLOR[s] || '#64748b';
-  return `<span style="display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;color:${c};background:${c}1f;border:1px solid ${c}40;border-radius:20px;padding:3px 10px;">
-    <span style="width:6px;height:6px;border-radius:50%;background:${c};"></span>${esc(s)}</span>`;
+  return `<span class="jt-badge" style="--c:${c};">${esc(s)}</span>`;
 }
 
 function _renderStats(){
@@ -257,7 +285,7 @@ function _renderStats(){
   jobs.forEach(j=>{ if(counts[j.status]!=null) counts[j.status]++; });
   document.getElementById('jt-stats').innerHTML = STATUSES.map(s=>{
     const c = STATUS_COLOR[s]; const active = filter===s;
-    return `<button class="jt-stat${active?' active':''}" onclick="setFilter('${active?'all':s}')" style="--c:${c};">
+    return `<button class="jt-stat${active?' active':''}" onclick="setFilter('${active?'all':s}')" style="--c:${c};" aria-pressed="${active}">
       <span class="jt-stat-num">${counts[s]}</span>
       <span class="jt-stat-label">${s}</span>
     </button>`;
@@ -270,32 +298,32 @@ function render(){
     (!q || [j.title,j.company,j.notes,j.location].some(v => (v||'').toLowerCase().includes(q))));
   const dueCount = jobs.filter(_followUpDays).length;
   document.getElementById('job-count').innerHTML = jobs.length + ' job' + (jobs.length===1?'':'s') + ' tracked' +
-    (dueCount ? ` · <span style="color:#f59e0b;font-weight:600;">⏰ ${dueCount} to follow up</span>` : '');
+    (dueCount ? ` · <span class="jt-due">⏰ ${dueCount} to follow up</span>` : '');
   document.getElementById('empty').style.display = jobs.length===0 ? '' : 'none';
-  document.querySelectorAll('[data-filter]').forEach(b => b.classList.toggle('success', b.dataset.filter===filter));
+  document.querySelectorAll('[data-filter]').forEach(b => { const on = b.dataset.filter===filter; b.classList.toggle('success', on); b.setAttribute('aria-pressed', String(on)); });
   _renderStats();
   document.getElementById('job-list').innerHTML = (list.length===0 && jobs.length>0)
     ? `<div class="section-card" style="text-align:center;color:var(--muted);padding:30px;">No jobs match your search/filter.</div>`
     : list.map(j => { const fu = _followUpDays(j); return `
     <div class="section-card jt-card" style="margin-bottom:10px;border-left:3px solid ${STATUS_COLOR[j.status]||'#64748b'};">
-      <div style="display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap;">
+      <div class="jt-row">
         <div style="min-width:0;">
-          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px;">
-            <h2 style="font-size:1em;margin:0;">${esc(j.title)} <span style="color:var(--muted); font-weight:normal;">at</span> ${esc(j.company)}</h2>
+          <div class="jt-head">
+            <h2 class="jt-title">${esc(j.title)} <span class="jt-at">at</span> ${esc(j.company)}</h2>
             ${_statusBadge(j.status)}
-            <select onchange="updateStatus(${j.id}, this.value)" style="padding:4px 8px; background:var(--bg-2); border:1px solid var(--border); border-radius:6px; color:var(--text); font-size:11px;">
+            <select class="jt-status" onchange="updateStatus(${j.id}, this.value)" aria-label="Status for ${esc(j.title)} at ${esc(j.company)}">
               ${STATUSES.map(s=>`<option ${j.status===s?'selected':''}>${s}</option>`).join('')}
             </select>
           </div>
-          <div style="color:var(--muted); font-size:12px;">${j.location?esc(j.location)+' · ':''}added ${new Date(j.addedAt).toLocaleDateString()}</div>
+          <div class="jt-meta">${j.location?esc(j.location)+' · ':''}added ${new Date(j.addedAt).toLocaleDateString()}</div>
           ${fu ? `<div class="jt-followup">
             <span>⏰ No update in ${fu} days, time to follow up on this ${j.status==='Interviewing'?'interview':'application'}.</span>
             <button class="jt-followup-btn" onclick="draftFollowUp(${j.id})">✉ Draft follow-up</button>
           </div>` : ''}
-          ${j.notes ? `<p style="font-size:13px; margin-top:8px; word-break:break-word;">${esc(j.notes)}</p>`:''}
+          ${j.notes ? `<p class="jt-notes">${esc(String(j.notes).replace(/\r\n?/g, '\n').trim())}</p>`:''}
         </div>
-        <div style="display:flex; flex-direction:column; gap:6px; align-items:flex-end; flex-shrink:0;">
-          <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">
+        <div>
+          <div class="jt-actions">
             <a class="btn btn-primary btn-xs" href="editor?section=tailor&job=${j.id}" title="Rewrite your resume to match this job with AI">${ICON('sparkle','ico ico-sm')} Tailor resume</a>
             <a class="btn btn-ghost btn-xs" href="skill-gap?job=${j.id}" title="See what this job wants that your resume is missing">${ICON('target','ico ico-sm')} Skill gap</a>
             <button class="btn btn-ghost btn-xs" onclick="editJob(${j.id})">${ICON('settings','ico ico-sm')} Edit</button>
@@ -325,14 +353,15 @@ function _openEmailDialog(subject, body){
   const bd = document.createElement('div');
   bd.id = 'mail-dialog-bd';
   bd.style.cssText = 'position:fixed;inset:0;z-index:1000;background:rgba(8,10,25,.6);display:flex;align-items:center;justify-content:center;padding:20px;';
+  const opener = document.activeElement;
   bd.innerHTML =
-    '<div class="section-card" style="max-width:560px;width:100%;position:relative;">' +
-      '<button id="md-x" style="position:absolute;top:12px;right:14px;background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer;line-height:1;">×</button>' +
-      '<h2 style="font-size:1.17em;margin:0 0 4px;">✉ Follow-up email</h2>' +
-      '<p style="font-size:12px;color:var(--muted);margin:0 0 14px;">Fill in the [bracketed] bits, then copy or open in your mail app.</p>' +
-      '<label for="md-subj" style="font-size:12px;color:var(--muted);">Subject</label>' +
+    '<div class="section-card" role="dialog" aria-modal="true" aria-labelledby="md-h" aria-describedby="md-sub" style="max-width:560px;width:100%;max-height:calc(100dvh - 40px);overflow:auto;position:relative;">' +
+      '<button id="md-x" class="jt-mail-x" aria-label="Close">×</button>' +
+      '<h2 id="md-h" style="font-size:1.17em;margin:0 0 4px;padding-right:40px;">✉ Follow-up email</h2>' +
+      '<p id="md-sub" style="font-size:13px;color:var(--muted);margin:0 0 14px;">Fill in the [bracketed] bits, then copy or open in your mail app.</p>' +
+      '<label for="md-subj" class="jt-mail-label">Subject</label>' +
       '<input id="md-subj" class="jt-mail-field" style="margin:4px 0 12px;">' +
-      '<label for="md-body" style="font-size:12px;color:var(--muted);">Message</label>' +
+      '<label for="md-body" class="jt-mail-label">Message</label>' +
       '<textarea id="md-body" rows="11" class="jt-mail-field" style="margin-top:4px;resize:vertical;line-height:1.5;"></textarea>' +
       '<div style="display:flex;gap:8px;margin-top:14px;">' +
         '<button class="btn btn-secondary" id="md-copy" style="flex:1;">Copy</button>' +
@@ -342,9 +371,12 @@ function _openEmailDialog(subject, body){
   document.body.appendChild(bd);
   bd.querySelector('#md-subj').value = subject;
   bd.querySelector('#md-body').value = body;
-  const close = () => bd.remove();
+  const onKey = e => { if (e.key === 'Escape') close(); };
+  const close = () => { document.removeEventListener('keydown', onKey); bd.remove(); if (opener && opener.isConnected) opener.focus(); };
+  document.addEventListener('keydown', onKey);
   bd.addEventListener('click', e => { if (e.target === bd) close(); });
   bd.querySelector('#md-x').onclick = close;
+  const subj = bd.querySelector('#md-subj'); subj.focus(); subj.setSelectionRange(0, 0); subj.scrollLeft = 0;
   bd.querySelector('#md-copy').onclick = async () => {
     const text = bd.querySelector('#md-subj').value + '\n\n' + bd.querySelector('#md-body').value;
     try { await navigator.clipboard.writeText(text); toast('Copied to clipboard', { type:'success' }); }

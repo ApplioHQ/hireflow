@@ -111,7 +111,7 @@ function buildPreviewHTML(slug, tpl, roleTitle) {
         <iframe class="rp-frame-inner" id="rp-frame-${slug}" scrolling="no"></iframe>
       </div>
       <div class="rp-cta-row">
-        <a class="btn btn-primary" href="/login?mode=signup&template=${tpl}">Use this template free</a>
+        <a class="btn btn-primary" href="/editor">Use this template free</a>
         <span class="rp-cta-note">No credit card · Export PDF instantly</span>
       </div>
     </section>`;

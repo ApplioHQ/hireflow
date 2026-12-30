@@ -62,7 +62,7 @@
   /* ===== Header ===== */
   .ca-head { display: flex; align-items: center; gap: 11px; margin-bottom: 4px; }
   .ca-head h1 { font-size: 20px; margin: 0; display: flex; align-items: center; gap: 9px; }
-  .ca-live { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; color: #10b981; background: rgba(16,185,129,.12); border: 1px solid rgba(16,185,129,.32); padding: 3px 10px; border-radius: 999px; letter-spacing: .03em; }
+  .ca-live { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; color: var(--success-text); background: rgba(16,185,129,.12); border: 1px solid rgba(16,185,129,.32); padding: 3px 10px; border-radius: 999px; letter-spacing: .03em; }
   .ca-live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #10b981; animation: caPulseDot 2s infinite; }
   @keyframes caPulseDot { 0% { box-shadow: 0 0 0 0 rgba(16,185,129,.55); } 70% { box-shadow: 0 0 0 6px rgba(16,185,129,0); } 100% { box-shadow: 0 0 0 0 rgba(16,185,129,0); } }
   .ca-sub { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
@@ -92,11 +92,11 @@
   .ca-msg.assistant .ca-avatar { background: transparent; }
   .ca-msg.user .ca-avatar { background: var(--bg-3); color: var(--text); }
 
-  .ca-bubble { padding: 12px 15px; border-radius: 16px; font-size: 14.5px; line-height: 1.62; position: relative; }
+  .ca-bubble { padding: 12px 15px; border-radius: 16px; font-size: 14.5px; line-height: 1.62; position: relative; min-width: 0; overflow-wrap: anywhere; }
   .ca-msg.assistant .ca-bubble { background: var(--bg-2); border: 1px solid var(--border); color: var(--text); border-top-left-radius: 5px; box-shadow: 0 4px 18px rgba(0,0,0,.18); }
   .ca-msg.user .ca-bubble { background: linear-gradient(135deg, var(--accent), #8a73f8); color: #fff; border-top-right-radius: 5px; box-shadow: 0 6px 20px rgba(109,77,252,.35); }
   .ca-bubble p { margin: 0 0 8px; } .ca-bubble p:last-child { margin-bottom: 0; }
-  .ca-bubble ul { margin: 6px 0; padding-left: 18px; } .ca-bubble li { margin: 3px 0; }
+  .ca-bubble ul, .ca-bubble ol { margin: 6px 0; padding-left: 20px; } .ca-bubble li { margin: 3px 0; }
   .ca-bubble strong { font-weight: 700; }
   /* word-by-word fade-in reveal for a fresh reply */
   .ccw { display: inline-block; opacity: 0; transform: translateY(3px); transition: opacity .45s ease, transform .45s ease; }
@@ -258,7 +258,6 @@ function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;'
 function signOut(){ localStorage.removeItem('hf_token'); localStorage.removeItem('hf_email'); location.href='index'; }
 function _resume(){ try { return JSON.parse(localStorage.getItem('hf_resume') || '{}') || {}; } catch { return {}; } }
 function _reduced(){ try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } }
-function _isFreeUser(){ return typeof isFree === 'function' ? isFree() : false; }
 
 let messages = (function(){ try { const m = JSON.parse(localStorage.getItem(STORE) || '[]'); return Array.isArray(m) ? m : []; } catch { return []; } })();
 let busy = false;
@@ -284,10 +283,10 @@ function killHeroOrb(){ if (heroOrb) { try { heroOrb.destroy(); } catch (e) {} h
 /* ── light markdown ── */
 function fmtFull(text){
   const lines = esc(text).split('\n'); let html='', inUl=false;
-  const closeUl=()=>{ if(inUl){ html+='</ul>'; inUl=false; } };
+  const closeUl=()=>{ if(inUl){ html+='</'+inUl+'>'; inUl=false; } };
   for(let raw of lines){ const line=raw.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
-    const m=line.match(/^\s*(?:[-*•]|\d+\.)\s+(.*)$/);
-    if(m){ if(!inUl){ html+='<ul>'; inUl=true; } html+='<li>'+m[1]+'</li>'; }
+    const m=line.match(/^\s*([-*•]|\d+\.)\s+(.*)$/);
+    if(m){ const tag=/\d/.test(m[1])?'ol':'ul'; if(inUl!==tag){ closeUl(); html+= tag==='ol' ? '<ol start="'+parseInt(m[1],10)+'">' : '<ul>'; inUl=tag; } html+='<li>'+m[2]+'</li>'; }
     else if(line.trim()===''){ closeUl(); } else { closeUl(); html+='<p>'+line+'</p>'; } }
   closeUl(); return html || '<p></p>';
 }
@@ -424,9 +423,11 @@ async function send(){
     if (r.status === 402) { reply = 'Career Coach is temporarily unavailable. Please try again shortly.'; }
     else {
       const data = await r.json().catch(() => ({}));
-      if (!r.ok) { const m = data.error || ''; reply = /usage limit|limit reached|quota|neuron|429/i.test(m)
-        ? 'The daily AI limit was reached. It resets shortly, please try again later.'
-        : 'The AI is busy right now, give it a few seconds and try again.'; }
+      if (!r.ok) { const m = data.error || ''; reply = (r.status === 429 || /too many|faster than/i.test(m))
+        ? 'Too many AI requests at once. Wait a few seconds and try again.'
+        : /usage limit|limit reached|quota|neuron/i.test(m)
+          ? 'The AI service is at capacity right now. Please try again in a little while.'
+          : 'The AI is busy right now, give it a few seconds and try again.'; }
       else reply = data.reply || 'Sorry, I could not generate a response, please try again.';
     }
   } catch (e) { reply = 'The AI is busy right now, give it a few seconds and try again.'; }

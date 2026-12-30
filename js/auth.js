@@ -13,11 +13,36 @@ function _switchAccountIfNeeded(newEmail) {
   }
 }
 
-function showView(v) {
+var AUTH_TITLES = { signin: 'Sign in', signup: 'Sign up', reset: 'Reset password', 'reset-confirm': 'Choose a new password' };
+function authViewFromUrl() {
+  var m = new URLSearchParams(location.search).get('mode');
+  return AUTH_TITLES[m] ? m : 'signin';
+}
+// opts.focus moves focus to the view's heading (after a user switch); opts.push records it in history.
+function showView(v, opts) {
+  opts = opts || {};
+  if (!AUTH_TITLES[v]) v = 'signin';
   ['signin', 'signup', 'reset', 'reset-confirm'].forEach(function (id) {
     var el = document.getElementById('view-' + id);
     if (el) el.style.display = id === v ? '' : 'none';
   });
+  document.title = AUTH_TITLES[v] + ' | Applio';
+  if (opts.push) {
+    var url = new URL(location.href);
+    if (v === 'signin') url.searchParams.delete('mode'); else url.searchParams.set('mode', v);
+    if (url.href !== location.href) history.pushState(null, '', url.pathname + url.search + url.hash);
+  }
+  if (opts.focus) {
+    var h = document.querySelector('#view-' + v + ' h1');
+    if (h) h.focus({ preventScroll: false });
+  }
+}
+// In-page switch for plain clicks; modified clicks (new tab/window) keep the real link.
+function authNav(e, v) {
+  if (e && (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button > 0)) return true;
+  if (e) e.preventDefault();
+  showView(v, { push: true, focus: true });
+  return false;
 }
 
 function setMsg(formId, type, text) {

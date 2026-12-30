@@ -55,8 +55,10 @@
     grid-column: 2; grid-row: 2; justify-self: start; margin-top: 8px;
     font: inherit; font-size: 13px; font-weight: 700;
     white-space: nowrap; cursor: pointer; text-decoration: none;
-    color: var(--nc, var(--accent)); background: none; border: 0; padding: 2px 0;
+    color: color-mix(in srgb, var(--nc, var(--accent)) 58%, #fff); background: none; border: 0; padding: 2px 0;
   }
+  /* Status hues are tinted (dark) or shaded (light) for text so links and numbers stay readable. */
+  html.light-mode .nudge-cta { color: color-mix(in srgb, var(--nc, var(--accent)) 58%, #000); }
   .nudge-cta:hover { text-decoration: underline; }
   .dash-allclear { padding: 22px; text-align: center; color: var(--muted); font-size: 14px; background: var(--bg-2); border: 1px dashed var(--border); border-radius: var(--r-md); }
 
@@ -64,8 +66,9 @@
   .dash-pipe { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
   .pipe-stat { padding: 16px 12px; border-radius: var(--r-md); background: var(--bg-2); border: 1px solid var(--border); border-top: 3px solid var(--c); text-align: center; text-decoration: none; display: block; transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
   .pipe-stat:hover { transform: translateY(-2px); box-shadow: var(--sh-2); }
-  .pipe-num { font-size: 28px; font-weight: 800; color: var(--c); line-height: 1; letter-spacing: -.5px; }
-  .pipe-label { font-size: 11.5px; color: var(--muted); font-weight: 600; margin-top: 4px; letter-spacing: .01em; }
+  .pipe-num { font-size: 28px; font-weight: 800; color: color-mix(in srgb, var(--c) 58%, #fff); line-height: 1; letter-spacing: -.5px; }
+  html.light-mode .pipe-num { color: color-mix(in srgb, var(--c) 58%, #000); }
+  .pipe-label { font-size: 12.5px; color: var(--muted); font-weight: 600; margin-top: 4px; letter-spacing: .01em; }
   @media (max-width: 560px) { .dash-pipe { grid-template-columns: repeat(3, 1fr); } }
 
   /* Autopilot hero, the flagship one-shot flow, led with so users go past import+ATS */
@@ -142,7 +145,7 @@
   .win-empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
   .win-emailpref { background:none; border:0; padding:0; text-align:left; width:100%; font:inherit; display: flex; align-items: center; gap: 10px; margin-top: 14px; padding-top: 13px; border-top: 1px solid var(--border); cursor: pointer; user-select: none; }
   .win-emailpref-txt { font-size: 12.5px; color: var(--text); line-height: 1.35; }
-  .win-emailpref-sub { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; }
+  .win-emailpref-sub { display: block; font-size: 12px; color: var(--muted); margin-top: 1px; }
 </style>
 <link rel="manifest" href="/manifest.json">
 <meta name="theme-color" content="#111113">

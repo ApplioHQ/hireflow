@@ -1,0 +1,55 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>draft fixture</title></head>
+<body>
+<div id="strip"></div>
+<input id="f-text" />
+<div id="chip-row">
+  <button id="chip-alpha" data-v="alpha">alpha</button>
+  <button id="chip-beta" data-v="beta">beta</button>
+</div>
+<div id="out-wrap"><div id="f-out"></div></div>
+<script>
+// Minimal tool page driven by QA Section 50: a plain input, a custom chip
+// control and the real Active-resume strip. It never writes storage itself;
+// the harness seeds hf_resumes / hf_active_id / hf_resume and restores them.
+window._chip = 'default';
+window._chipListeners = [];
+window._setChip = function (v) {
+  if (!v) return;
+  window._chip = v;
+  window._chipListeners.forEach(function (cb) { try { cb(); } catch (_) {} });
+};
+// Generated result. ?carry=1 behaves like Cover Letter (shown on another
+// resume with a notice); otherwise like Autopilot (kept with its resume).
+window._out = '';
+window._showOut = function (v) { window._out = v; document.getElementById('f-out').textContent = v; };
+window._gen = function (v) { window._showOut(v); ApplioActiveResume.markFresh(); };
+document.getElementById('chip-row').addEventListener('click', function (e) {
+  var b = e.target.closest('button'); if (b) window._setChip(b.getAttribute('data-v'));
+});
+</script>
+<script src="/js/active-resume.js"></script>
+<script>
+ApplioActiveResume.registerDraft({
+  scope: 'fx-draft',
+  inputs: ['#f-text'],
+  custom: {
+    chip: {
+      get: function () { return window._chip; },
+      set: function (v) { window._setChip(v); },
+      onChange: function (cb) { window._chipListeners.push(cb); }
+    }
+  },
+  outputKey: 'f-out',
+  output: {
+    get: function () { return window._out; },
+    set: function (v) { window._showOut(v); },
+    carryStale: /[?&]carry=1/.test(location.search)
+  }
+});
+ApplioActiveResume.mount('strip');
+window._fxBooted = true;
+</script>
+</body>
+</html>

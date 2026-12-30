@@ -6,6 +6,8 @@
    Run from repo root: node scripts/gen-blog.js  */
 const fs = require('fs');
 const path = require('path');
+const { siteHeader, activeFor, headAssets, bodyAssets } = require('./lib/site-header.js');
+const hdr = rel => siteHeader({ active: activeFor(rel), rel });
 
 const ROOT = process.cwd();
 const OUT = path.join(ROOT, 'blog');
@@ -112,7 +114,7 @@ const POSTS = [
         <p>There is a growing trend toward visually complex resumes filled with icons, graphics, and elaborate layouts.</p>
         <p>While these designs may stand out, they don't always improve communication.</p>
         <p>Recruiters typically spend only a short amount of time reviewing an application before deciding whether to continue reading. During that initial review, clarity matters far more than decoration.</p>
-        <p>Simple typography, consistent spacing, logical section headings, and concise bullet points make information easier to scan. A clean resume helps employers focus on your experience rather than the design itself, which is why every <a href="/resume-templates">Applio template</a> is built to stay clean and easy to parse.</p>`},
+        <p>Simple typography, consistent spacing, logical section headings, and concise bullet points make information easier to scan. A clean resume helps employers focus on your experience rather than the design itself, which is why every <a href="/resume-templates/">Applio template</a> is built to stay clean and easy to parse.</p>`},
       {h:'4. Strong candidates connect their experience to the role', html:`
         <p>Hiring managers are not simply evaluating whether a candidate is qualified.</p>
         <p>They're evaluating whether the candidate is qualified for <em>this</em> position.</p>
@@ -192,19 +194,14 @@ function postHTML(p){
 <meta name="twitter:description" content="${esc(p.metaDesc)}">
 ${ld.map(o=>`<script type="application/ld+json">\n${JSON.stringify(o,null,2)}\n</script>`).join('\n')}
 <link rel="stylesheet" href="/css/styles.css">
+${headAssets()}
 <script src="/js/theme.js"></script>
 ${BLOG_CSS}
 </head>
 <body class="app-body-scroll">
-<header class="app-topbar">
-  <a href="/" class="brand"><img src="/logo.jpeg" class="brand-logo" alt="Applio"><span>Applio</span></a>
-  <div class="topbar-right">
-    <a class="btn btn-ghost btn-sm" href="/login">Sign in</a>
-    <a class="btn btn-primary btn-sm" href="/login?mode=signup">Build resume free</a>
-  </div>
-</header>
-<main class="blog-wrap">
-  <nav class="blog-crumb"><a href="/">Home</a> › <a href="/blog">Blog</a> › ${esc(p.title)}</nav>
+${hdr(`blog/${p.slug}.html`)}
+<main id="main-content" class="blog-wrap">
+  <nav class="blog-crumb"><a href="/">Home</a> › <a href="/blog/">Blog</a> › ${esc(p.title)}</nav>
   <article>
     <div class="blog-tag">${esc(p.tag)}</div>
     <h1>${esc(p.title)}</h1>
@@ -217,7 +214,7 @@ ${BLOG_CSS}
   <div class="blog-final">
     <h2>Put this into practice</h2>
     <p>Build an ATS-optimized resume free with Applio and let AI tailor it to any job, then track every application in one place.</p>
-    <a class="btn btn-primary" href="/login?mode=signup">Start free, no credit card</a>
+    <a class="btn btn-primary" href="/editor">Start free, no credit card</a>
   </div>
   <div class="blog-rel">
     <h2>Keep reading</h2>
@@ -225,6 +222,7 @@ ${BLOG_CSS}
   </div>
 </main>
 <script src="/js/footer.js"></script>
+${bodyAssets()}
 </body>
 </html>`;
 }
@@ -263,18 +261,13 @@ function hubHTML(){
 <meta name="twitter:card" content="summary_large_image">
 ${ld.map(o=>`<script type="application/ld+json">\n${JSON.stringify(o,null,2)}\n</script>`).join('\n')}
 <link rel="stylesheet" href="/css/styles.css">
+${headAssets()}
 <script src="/js/theme.js"></script>
 ${BLOG_CSS}
 </head>
 <body class="app-body-scroll">
-<header class="app-topbar">
-  <a href="/" class="brand"><img src="/logo.jpeg" class="brand-logo" alt="Applio"><span>Applio</span></a>
-  <div class="topbar-right">
-    <a class="btn btn-ghost btn-sm" href="/login">Sign in</a>
-    <a class="btn btn-primary btn-sm" href="/login?mode=signup">Build resume free</a>
-  </div>
-</header>
-<main class="bh-wrap">
+${hdr('blog/index.html')}
+<main id="main-content" class="bh-wrap">
   <div class="bh-head">
     <h1>The Applio Blog</h1>
     <p>Resume tips, interview strategies, and AI-powered guidance for every stage of your career.</p>
@@ -291,6 +284,7 @@ ${BLOG_CSS}
   </div>
 </main>
 <script src="/js/footer.js"></script>
+${bodyAssets()}
 </body>
 </html>`;
 }

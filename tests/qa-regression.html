@@ -68,6 +68,73 @@ function done() {
   if (_pendingAsync <= 0 && _summaryQueued) _renderSummary();
 }
 
+// Iframe journeys share localStorage/sessionStorage (same origin) and
+// navigate pages, so they run one at a time instead of on fixed delays.
+// Each job gets its own heading, a storage sandbox that is restored when it
+// finishes, and a hard timeout that reports FAIL (never a silent pass).
+var _serialQ = [], _serialBusy = false;
+var SHARED_KEYS = ['hf_resumes', 'hf_active_id', 'hf_resume', 'hf_ai_results', 'hf_resume_folders'];
+function serial(label, timeoutMs, fn) { pending(); _serialQ.push({ label: label, timeoutMs: timeoutMs, fn: fn }); setTimeout(_serialPump, 0); }
+function _serialPump() {
+  if (_serialBusy) return;
+  var job = _serialQ.shift(); if (!job) return;
+  _serialBusy = true;
+  var h = document.createElement('h3'); h.textContent = job.label + ' (async results)'; results.appendChild(h);
+  var saved = {}; SHARED_KEYS.forEach(function (k) { saved[k] = localStorage.getItem(k); });
+  var ssSaved = {}; Object.keys(sessionStorage).forEach(function (sk) { if (/^hf_draft_/.test(sk)) ssSaved[sk] = sessionStorage.getItem(sk); });
+  var finished = false;
+  function finish() {
+    if (finished) return; finished = true; clearTimeout(timer);
+    // Remove frames first: their pagehide handlers write drafts, which must
+    // not survive the restore below.
+    document.querySelectorAll('iframe[data-serial]').forEach(function (f) { f.remove(); });
+    SHARED_KEYS.forEach(function (k) { if (saved[k] == null) localStorage.removeItem(k); else localStorage.setItem(k, saved[k]); });
+    // Snapshot the key list first: Storage key order changes as keys are
+    // removed, so index-based iteration skips some.
+    Object.keys(sessionStorage).forEach(function (k2) { if (/^hf_draft_/.test(k2) && !(k2 in ssSaved)) sessionStorage.removeItem(k2); });
+    Object.keys(ssSaved).forEach(function (k3) { sessionStorage.setItem(k3, ssSaved[k3]); });
+    _serialBusy = false; done(); _serialPump();
+  }
+  var timer = setTimeout(function () { assert(job.label + ': finished within ' + (job.timeoutMs / 1000) + 's', false); finish(); }, job.timeoutMs);
+  Promise.resolve().then(function () { return job.fn(); })
+    .catch(function (e) { assert(job.label + ': ' + (e && e.message || e), false); })
+    .then(finish);
+}
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+// Navigate a serial iframe and resolve on the NEXT load event.
+function navFrame(frame, url) {
+  return new Promise(function (resolve) {
+    frame.addEventListener('load', function on() { frame.removeEventListener('load', on); resolve(frame); });
+    if (url) frame.src = url;
+  });
+}
+// Frames live in a fixed overlay so they never change the host page's
+// height or scroll position (Section 37 measures scrollTop).
+function makeFrame(w, h) {
+  var stage = document.getElementById('serial-stage');
+  if (!stage) { stage = document.createElement('div'); stage.id = 'serial-stage'; stage.style.cssText = 'position:fixed;right:8px;bottom:8px;z-index:5;pointer-events:none;opacity:.9;'; document.body.appendChild(stage); }
+  var f = document.createElement('iframe'); f.setAttribute('data-serial', '1');
+  f.style.cssText = 'width:' + w + 'px;height:' + h + 'px;border:1px solid #333;display:block;background:#fff;';
+  // Chromium's renderer crashes when view transitions (the editor's section cross-fade and
+  // the site-wide @view-transition opt-in) run inside these test frames, taking this page
+  // with it. Turn them off in each framed document as it loads; nothing asserted uses them.
+  f.addEventListener('load', function () {
+    try {
+      var d = f.contentDocument; if (!d || !d.documentElement) return;
+      delete f.contentWindow.Document.prototype.startViewTransition;
+      var st = d.createElement('style'); st.textContent = '@view-transition{navigation:none}';
+      (d.head || d.documentElement).appendChild(st);
+    } catch (_) { /* cross-origin or torn down: nothing to patch */ }
+  });
+  stage.appendChild(f); return f;
+}
+// Poll until cond() is truthy or the budget runs out; returns the final value
+// so the caller asserts on real state either way.
+async function until(cond, ms) {
+  var end = Date.now() + (ms || 5000), v;
+  for (;;) { try { v = cond(); } catch (_) { v = false; } if (v || Date.now() >= end) return v; await sleep(50); }
+}
+
 function section(title) {
   var h = document.createElement('h2'); h.textContent = title; results.appendChild(h);
 }
@@ -1288,6 +1355,656 @@ section('24. Test harness: async assertions update final summary');
   // Intentionally trivial: validates the plumbing, not a product behavior.
   assert('pending/done counter machinery is defined', typeof pending === 'function' && typeof done === 'function');
 })();
+
+// =====================================================================
+section('43. Active-resume strip: timestamp fallback skips epoch dates');
+// =====================================================================
+pending();
+fetch('/js/active-resume.js').then(r => r.text()).then(src => {
+  // _relativeTime has a 2005 floor so updatedAt=0 or tiny values no
+  // longer produce "12/31/1969" in the switcher. A past audit showed one
+  // selector entry with that date.
+  assert('source contains the 2005 floor guard', /MIN_YEAR_2005/.test(src));
+  assert('_relativeTime rejects non-finite ms', /isFinite\s*\(\s*n\s*\)/.test(src));
+  assert('fallback clamps below MIN_YEAR_2005', /n\s*<\s*MIN_YEAR_2005/.test(src));
+  done();
+}).catch(e => { assert('fetch active-resume.js: ' + e, false); done(); });
+
+// =====================================================================
+section('44. Active-resume strip: draft preservation + stale banner');
+// =====================================================================
+pending();
+fetch('/js/active-resume.js').then(r => r.text()).then(src => {
+  // Switching a resume must snapshot in-progress form fields keyed per
+  // resume id, and surface a stale banner only when there is real
+  // generated output (not the empty/loading state).
+  assert('registerDraft is exported', /registerDraft\s*=\s*function/.test(src));
+  assert('scopeKey includes prefix + scope + resume id', /_DRAFT_PREFIX\s*\+\s*spec\.scope/.test(src));
+  assert('_snapshotDraft fires on input + change', /addEventListener\(['"]input['"]/.test(src) && /addEventListener\(['"]change['"]/.test(src));
+  assert('_snapshotDraft fires on pagehide', /pagehide/.test(src));
+  // Behavior (carry, conflict, stale output) is covered in Section 50.
+  assert('switch snapshots before activating and records a carry', /_snapshotDraft\(\);[\s\S]{0,120}_activate\(id\)[\s\S]{0,200}_CARRY_PREFIX|_snapshotDraft\(\);[\s\S]{0,120}_activate\(id\)[\s\S]{0,200}_carryKey\(\)/.test(src));
+  assert('legacy global stale flag no longer written', !/_markOutputStale/.test(src));
+  assert('Open resume link snapshots before navigation', /openBtn.*addEventListener.*_snapshotDraft/.test(src));
+  done();
+}).catch(e => { assert('fetch active-resume.js: ' + e, false); done(); });
+
+// =====================================================================
+section('45. Cover Letter: empty state + no-resume path copy');
+// =====================================================================
+pending();
+fetch('/cover-letter.html').then(r => r.text()).then(src => {
+  // Previously stuck on the loading skeleton forever when no prior letter
+  // existed; now _emptyState fires 450ms after _loadingState if lastLetter
+  // is still empty. The no-resume path must NOT claim "never invents".
+  assert('empty state fires when no prior letter', /if \(!lastLetter\) _emptyState\(\)/.test(src));
+  assert('empty state names the active resume when present', /Using:.*apsName/.test(src) || /Using:.*<strong>/.test(src));
+  assert('no-resume path warns rather than claims grounding', /No resume on this device/.test(src));
+  // The phrase is allowed in explanatory comments; it must not appear in
+  // an active steps array (the bullet list shown to users).
+  assert('absolute "never invents" claim not shown as user copy', !/\[\s*['"][^'"]*,\s*['"][^'"]*never invents/.test(src));
+  assert('fields-only review language present', /over-generalize|verify before sending|review|Read, trim/.test(src));
+  assert('polish-non-ai stylesheet linked', /polish-non-ai\.css/.test(src));
+  done();
+}).catch(e => { assert('fetch cover-letter.html: ' + e, false); done(); });
+
+// =====================================================================
+section('46. Cover Letter narrow: sticky Generate removed to avoid overlap');
+// =====================================================================
+pending();
+fetch('/cover-letter.html').then(r => r.text()).then(src => {
+  // The previous position:sticky Generate button overlapped the Tone/
+  // Length controls at scroll-top. Switched to natural flow with
+  // scroll-padding so no control is hidden by the button.
+  assert('no position:sticky on cl-gen', !/\.cl-gen\s*{[^}]*position:\s*sticky/.test(src));
+  assert('scroll-padding-bottom reserved on narrow', /scroll-padding-bottom:\s*\d+px/.test(src));
+  assert('cl-gen has bottom margin on narrow for dock clearance', /\.cl-form\s+\.cl-gen\s*{\s*margin-bottom:\s*\d+px/.test(src));
+  done();
+}).catch(e => { assert('fetch cover-letter.html: ' + e, false); done(); });
+
+// =====================================================================
+section('47. Editor: ?resume=<id> deep-link honored for selected resume');
+// =====================================================================
+pending();
+fetch('/js/editor.js').then(r => r.text()).then(src => {
+  // The Active-resume strip Open link ships ?resume=<id>; editor must
+  // honor it only when the id is already locally known, then clean the
+  // URL so refresh doesn't keep forcing it.
+  assert('editor reads the resume param', /\.get\(['"]resume['"]\)/.test(src));
+  assert('editor validates id against _allResumes before loading', /_allResumes.*some.*e\.id\s*===\s*_?rid|id\s*===\s*wantedId/.test(src));
+  assert('editor replaces history after honoring the id', /replaceState\(null, ''/.test(src));
+  done();
+}).catch(e => { assert('fetch editor.js: ' + e, false); done(); });
+
+// =====================================================================
+section('48. Autopilot: Resume loaded always names the resume');
+// =====================================================================
+pending();
+fetch('/js/autopilot.js').then(r => r.text()).then(src => {
+  assert('autopilot uses shared name chain', /ApplioActiveResume\s*&&\s*window\.ApplioActiveResume\.name/.test(src));
+  assert('autopilot falls back to "Untitled resume" rather than empty', /'Untitled resume'/.test(src));
+  assert('autopilot re-runs refreshResumeNote after strip loads', /_stripUp.*refreshResumeNote|refreshResumeNote\(\).*catch/.test(src));
+  done();
+}).catch(e => { assert('fetch autopilot.js: ' + e, false); done(); });
+
+// =====================================================================
+section('49. Polish stylesheet: non-AI treatments present');
+// =====================================================================
+pending();
+fetch('/css/polish-non-ai.css').then(r => r.text()).then(src => {
+  assert('primary buttons use flat brand color (no gradient)', /\.btn-primary[\s\S]{0,120}background:\s*var\(--accent/.test(src));
+  assert('hero titles no longer use gradient text', /background-clip:\s*initial/.test(src));
+  assert('cards use hairline border over multi-layer shadow', /\.section-card[\s\S]{0,200}box-shadow:\s*none/.test(src));
+  assert('focus rings honored for keyboard a11y', /:focus-visible/.test(src));
+  done();
+}).catch(e => { assert('fetch polish-non-ai.css: ' + e, false); done(); });
+
+// =====================================================================
+section('50. Active-resume draft + switcher: behavior-level');
+// =====================================================================
+serial('50', 120000, async function () {
+  // Real active-resume.js in /tests/fx-draft.html. Storage is seeded here
+  // and restored by serial() afterwards; synthetic resumes only.
+  function res(name, extra) { var r = { personal: { fullName: name, email: name.toLowerCase().replace(/\W+/g, '') + '@example.test' }, experience: [], education: [], skills: { categories: [] }, template: 'minimal' }; for (var k in extra || {}) r[k] = extra[k]; return r; }
+  var A = { id: 'fx-rA', name: 'Alpha Fixture', resume: res('Alpha Fixture'), updatedAt: Date.now() };
+  var B = { id: 'fx-rB', name: 'Beta Fixture', resume: res('Beta Fixture'), updatedAt: Date.now() };
+  function seed(activeId, slot) {
+    localStorage.setItem('hf_resumes', JSON.stringify([A, B]));
+    localStorage.setItem('hf_active_id', activeId);
+    localStorage.setItem('hf_resume', JSON.stringify(slot));
+  }
+  var URL0 = '/tests/fx-draft.html?cb=', URL1 = '/tests/fx-draft.html?carry=1&cb=';
+  var CARRY = 'hf_draft_carry__fx-draft';
+  function dr(id) { return JSON.parse(sessionStorage.getItem('hf_draft_fx-draft__' + id) || 'null'); }
+  function setDr(id, o) { sessionStorage.setItem('hf_draft_fx-draft__' + id, JSON.stringify(o)); }
+  function clearDrafts() { [A.id, B.id].forEach(function (id) { sessionStorage.removeItem('hf_draft_fx-draft__' + id); }); sessionStorage.removeItem(CARRY); }
+  var frame = makeFrame(420, 200);
+  var w, d, item, reloaded;
+  // The open page snapshots its own draft on pagehide; unload it before
+  // reseeding so that snapshot cannot land on top of the seeded drafts.
+  async function blank() { await navFrame(frame, 'about:blank'); }
+  async function switchTo(id) {
+    d.getElementById('aps-switch-btn').click();
+    var it = await until(function () { return d.querySelector('#aps-pop [data-aps-id="' + id + '"]'); }, 2000);
+    if (!it) throw new Error('switcher item ' + id + ' not found');
+    var reloaded = navFrame(frame); it.click(); await reloaded;
+    w = frame.contentWindow; d = frame.contentDocument;
+  }
+  seed(A.id, A.resume);
+  clearDrafts();
+  await navFrame(frame, URL0 + Date.now());
+  w = frame.contentWindow; d = frame.contentDocument;
+  assert('fixture booted with the real script', w._fxBooted === true && !!w.ApplioActiveResume);
+
+  // Same resume, reload: typed text and custom chip come back.
+  d.getElementById('f-text').value = 'hello-world';
+  d.getElementById('f-text').dispatchEvent(new Event('input', { bubbles: true }));
+  w._setChip('alpha');
+  // Another tab or test changes hf_active_id while this page is open (the
+  // likely cause of the earlier background-run failures). The snapshot must
+  // still go to the resume this page loaded with.
+  localStorage.setItem('hf_active_id', 'fx-elsewhere');
+  w.ApplioActiveResume.snapshotNow();
+  assert('snapshot keyed to the loaded resume even if hf_active_id changes underneath', /hello-world/.test(sessionStorage.getItem('hf_draft_fx-draft__fx-rA') || '') && !sessionStorage.getItem('hf_draft_fx-draft__fx-elsewhere'));
+  sessionStorage.removeItem('hf_draft_fx-draft__fx-elsewhere');
+  localStorage.setItem('hf_active_id', A.id);
+  await navFrame(frame, URL0 + (Date.now() + 1));
+  w = frame.contentWindow; d = frame.contentDocument;
+  assert('text restored across reload', await until(function () { return d.getElementById('f-text').value === 'hello-world'; }, 3000), 'got "' + d.getElementById('f-text').value + '"');
+  assert('chip restored across reload', await until(function () { return w._chip === 'alpha'; }, 3000), 'got "' + w._chip + '"');
+
+  // Cross-tab style: another tab made Beta active while this page had
+  // Alpha's form. Reloading this page shows Beta's own (empty) draft; no
+  // carry is involved because nothing was switched in this tab.
+  localStorage.setItem('hf_active_id', B.id);
+  localStorage.setItem('hf_resume', JSON.stringify(B.resume));
+  await navFrame(frame, URL0 + (Date.now() + 2));
+  w = frame.contentWindow; d = frame.contentDocument;
+  assert('cross-tab: other resume shows its own empty draft', d.getElementById('f-text').value === '' && w._chip === 'default');
+  assert('cross-tab: Alpha typing still stored under Alpha', (dr(A.id) || { inputs: {} }).inputs['#f-text'] === 'hello-world');
+  assert('cross-tab: no conflict banner without a switch', !d.querySelector('.aps-conflict'));
+  assert('form restoration guard: inputs get autocomplete=off', d.getElementById('f-text').getAttribute('autocomplete') === 'off');
+
+  // Real switcher click. The outgoing slot was edited outside the editor
+  // (as Autopilot's apply does), and the page has unsaved typing.
+  var editedA = res('Alpha Fixture', { summary: 'Edited outside the editor' });
+  await blank();
+  seed(A.id, editedA);
+  clearDrafts();
+  await navFrame(frame, URL0 + (Date.now() + 3));
+  w = frame.contentWindow; d = frame.contentDocument;
+  assert('strip names the active resume', (d.getElementById('aps-name') || {}).textContent === 'Alpha Fixture');
+  d.getElementById('f-text').value = 'typed-for-alpha';
+  d.getElementById('f-text').dispatchEvent(new Event('input', { bubbles: true }));
+  w._setChip('beta');
+  await switchTo(B.id);
+  var slot = JSON.parse(localStorage.getItem('hf_resume') || '{}');
+  var list = JSON.parse(localStorage.getItem('hf_resumes') || '[]');
+  var outA = list.find(function (r) { return r.id === A.id; }) || {};
+  assert('switch: hf_active_id is the chosen resume', localStorage.getItem('hf_active_id') === B.id);
+  assert('switch: hf_resume (what tools read) holds the chosen resume', slot.personal && slot.personal.fullName === 'Beta Fixture', JSON.stringify(slot.personal || {}));
+  assert('switch: outgoing edits saved to their own entry, not lost', outA.resume && outA.resume.summary === 'Edited outside the editor');
+  assert('switch: strip and slot agree after reload', (d.getElementById('aps-name') || {}).textContent === 'Beta Fixture');
+  assert('switch: typed field carried to the chosen resume', d.getElementById('f-text').value === 'typed-for-alpha', 'got "' + d.getElementById('f-text').value + '"');
+  assert('switch: custom control (tone/length style) carried', w._chip === 'beta');
+  assert('switch: carried form now saved under the chosen resume', (dr(B.id) || { inputs: {} }).inputs['#f-text'] === 'typed-for-alpha');
+  assert('switch: outgoing resume keeps its own copy', (dr(A.id) || { inputs: {} }).inputs['#f-text'] === 'typed-for-alpha');
+  assert('switch: carry consumed, no banner when target had no draft', !sessionStorage.getItem(CARRY) && !d.querySelector('.aps-conflict'));
+
+  // Conflict: both resumes have different drafts. Neither may be silently
+  // overwritten; the user chooses.
+  await blank(); seed(A.id, A.resume); clearDrafts();
+  setDr(A.id, { inputs: { '#f-text': 'alpha-text' }, custom: { chip: 'alpha' } });
+  setDr(B.id, { inputs: { '#f-text': 'beta-text' }, custom: { chip: 'beta' } });
+  await navFrame(frame, URL0 + (Date.now() + 6));
+  w = frame.contentWindow; d = frame.contentDocument;
+  assert('conflict setup: Alpha draft restored', d.getElementById('f-text').value === 'alpha-text');
+  await switchTo(B.id);
+  var bar = d.querySelector('.aps-conflict');
+  assert('conflict: target shows its own draft', d.getElementById('f-text').value === 'beta-text' && w._chip === 'beta', 'got "' + d.getElementById('f-text').value + '"');
+  assert('conflict: banner explains both drafts', !!bar && /Beta Fixture already has a saved draft/.test(bar.textContent) && /"beta-text" here, "alpha-text" from Alpha Fixture/.test(bar.textContent), bar ? bar.textContent : 'no banner');
+  assert('conflict: banner offers Keep and Use choices', !!(bar && bar.querySelector('[data-aps-keep]') && bar.querySelector('[data-aps-use]')));
+  assert('conflict: neither stored draft overwritten', dr(B.id).inputs['#f-text'] === 'beta-text' && dr(A.id).inputs['#f-text'] === 'alpha-text');
+  await navFrame(frame, URL0 + (Date.now() + 7));
+  w = frame.contentWindow; d = frame.contentDocument;
+  assert('conflict: reload before choosing keeps both drafts and the banner', d.getElementById('f-text').value === 'beta-text' && !!d.querySelector('.aps-conflict') && dr(A.id).inputs['#f-text'] === 'alpha-text');
+  d.querySelector('.aps-conflict [data-aps-keep]').click();
+  assert('keep: banner gone and carry cleared', !d.querySelector('.aps-conflict') && !sessionStorage.getItem(CARRY));
+  assert('keep: both drafts unchanged', dr(B.id).inputs['#f-text'] === 'beta-text' && dr(A.id).inputs['#f-text'] === 'alpha-text');
+  await navFrame(frame, URL0 + (Date.now() + 8));
+  d = frame.contentDocument;
+  assert('keep: choice sticks across reload (no banner again)', !d.querySelector('.aps-conflict') && d.getElementById('f-text').value === 'beta-text');
+
+  // Back to Alpha: Beta's form differs from Alpha's draft, so conflict again;
+  // this time take the incoming form.
+  await switchTo(A.id);
+  bar = d.querySelector('.aps-conflict');
+  assert('back-switch: conflict shown on Alpha', !!bar && d.getElementById('f-text').value === 'alpha-text');
+  bar.querySelector('[data-aps-use]').click();
+  assert('use: incoming form applied', d.getElementById('f-text').value === 'beta-text' && w._chip === 'beta');
+  assert('use: saved to Alpha only by explicit choice; Beta untouched', dr(A.id).inputs['#f-text'] === 'beta-text' && dr(B.id).inputs['#f-text'] === 'beta-text' && !sessionStorage.getItem(CARRY));
+
+  // Equal forms: switching back and forth is silent and lossless.
+  await switchTo(B.id);
+  assert('back-and-forth 1: no banner when forms match', !d.querySelector('.aps-conflict') && d.getElementById('f-text').value === 'beta-text');
+  await switchTo(A.id);
+  assert('back-and-forth 2: no banner, Alpha correct', !d.querySelector('.aps-conflict') && d.getElementById('f-text').value === 'beta-text' && (d.getElementById('aps-name') || {}).textContent === 'Alpha Fixture');
+
+  // Generated output, Cover Letter mode (?carry=1): the letter follows the
+  // switch but is labeled with its source until regenerated.
+  await blank(); seed(A.id, A.resume); clearDrafts();
+  await navFrame(frame, URL1 + Date.now());
+  w = frame.contentWindow; d = frame.contentDocument;
+  w._gen('letter-from-alpha');
+  d.getElementById('f-text').value = 'job-x';
+  d.getElementById('f-text').dispatchEvent(new Event('input', { bubbles: true }));
+  await switchTo(B.id);
+  var note = d.querySelector('.aps-stale-out');
+  assert('carried output: letter shown on the new resume', w._out === 'letter-from-alpha');
+  assert('carried output: labeled with its source resume', !!note && /written from Alpha Fixture/.test(note.textContent), note ? note.textContent : 'no notice');
+  assert('carried output: stored with its true source id', (dr(B.id).output || {}).rid === A.id);
+  w._gen('letter-for-beta');
+  assert('regenerate: notice cleared, output now owned by Beta', !d.querySelector('.aps-stale-out') && (dr(B.id).output || {}).rid === B.id && dr(B.id).output.value === 'letter-for-beta');
+  assert('regenerate: Alpha keeps its own letter', (dr(A.id).output || {}).value === 'letter-from-alpha' && dr(A.id).output.rid === A.id);
+  await switchTo(A.id);
+  assert('switch back: Alpha shows its own letter, no notice', w._out === 'letter-from-alpha' && !d.querySelector('.aps-stale-out'));
+
+  // Generated output, Autopilot mode: never rendered on another resume.
+  await blank(); seed(A.id, A.resume); clearDrafts();
+  await navFrame(frame, URL0 + Date.now());
+  w = frame.contentWindow; d = frame.contentDocument;
+  w._gen('packet-alpha');
+  d.getElementById('f-text').value = 'job-y';
+  d.getElementById('f-text').dispatchEvent(new Event('input', { bubbles: true }));
+  await switchTo(B.id);
+  note = d.querySelector('.aps-stale-out');
+  assert('kept output: not rendered for the other resume', w._out === '' && d.getElementById('f-out').textContent === '');
+  assert('kept output: notice says where the results are', !!note && /previous results were made from Alpha Fixture/.test(note.textContent), note ? note.textContent : 'no notice');
+  assert('kept output: inputs still carried', d.getElementById('f-text').value === 'job-y');
+  assert('kept output: not copied into Beta draft', !dr(B.id).output);
+  await switchTo(A.id);
+  assert('kept output: restored on its own resume', w._out === 'packet-alpha' && !d.querySelector('.aps-stale-out'));
+  await navFrame(frame, URL0 + (Date.now() + 9));
+  w = frame.contentWindow;
+  assert('kept output: survives reload on its own resume', w._out === 'packet-alpha');
+
+  // Blank slot (stale/test-seeded) must not wipe the saved entry on switch.
+  seed(A.id, { personal: { fullName: '', email: '' }, experience: [], education: [], skills: { categories: [] } });
+  await navFrame(frame, URL0 + (Date.now() + 5));
+  d = frame.contentDocument;
+  d.getElementById('aps-switch-btn').click();
+  item = await until(function () { return d.querySelector('#aps-pop [data-aps-id="fx-rB"]'); }, 2000);
+  reloaded = navFrame(frame); item.click(); await reloaded;
+  outA = (JSON.parse(localStorage.getItem('hf_resumes') || '[]').find(function (r) { return r.id === A.id; }) || {}).resume || {};
+  assert('blank slot: saved entry keeps its content after switching away', (outA.personal || {}).fullName === 'Alpha Fixture');
+  assert('blank slot: switch still lands on the chosen resume', (JSON.parse(localStorage.getItem('hf_resume')).personal || {}).fullName === 'Beta Fixture');
+
+  // Unsaved slot with no matching list entry: refuse rather than overwrite.
+  var orphan = res('Unsaved Orphan');
+  localStorage.setItem('hf_resumes', JSON.stringify([A, B]));
+  localStorage.setItem('hf_active_id', 'fx-missing');
+  localStorage.setItem('hf_resume', JSON.stringify(orphan));
+  await navFrame(frame, URL0 + (Date.now() + 4));
+  w = frame.contentWindow; d = frame.contentDocument;
+  w._marker = 'same-page';
+  d.getElementById('aps-switch-btn').click();
+  item = await until(function () { return d.querySelector('#aps-pop [data-aps-id="fx-rB"]'); }, 2000);
+  item.click();
+  await sleep(600);
+  assert('orphan slot: switch refused, page not reloaded', frame.contentWindow._marker === 'same-page');
+  assert('orphan slot: unsaved resume left untouched', (JSON.parse(localStorage.getItem('hf_resume')) || {}).personal.fullName === 'Unsaved Orphan');
+});
+
+// =====================================================================
+section('51. Editor handoff: ?resume=<id> picks up the selected resume');
+// =====================================================================
+serial('51', 40000, async function () {
+  // Real editor in an iframe. Catches the Phase-1c failure where the deep
+  // link ran before _allResumes populated and was silently dropped.
+  var r1 = { id: 'tst-handoff-1', name: 'One', resume: { personal: { fullName: 'One' }, experience: [], education: [], skills: { categories: [] }, template: 'minimal' }, updatedAt: Date.now() };
+  var r2 = { id: 'tst-handoff-2', name: 'Two', resume: { personal: { fullName: 'Two' }, experience: [], education: [], skills: { categories: [] }, template: 'minimal' }, updatedAt: Date.now() };
+  localStorage.setItem('hf_resumes', JSON.stringify([r1, r2]));
+  localStorage.setItem('hf_active_id', r1.id);
+  localStorage.setItem('hf_resume', JSON.stringify(r1.resume));
+  var frame = makeFrame(420, 280);
+  await navFrame(frame, '/editor?resume=' + r2.id + '&cb=' + Date.now());
+  // The editor's boot awaits a cloud call that times out on localhost.
+  var ok = await until(function () { return localStorage.getItem('hf_active_id') === r2.id; }, 30000);
+  assert('selected resume id becomes active via ?resume=', !!ok, 'hf_active_id=' + localStorage.getItem('hf_active_id'));
+  assert('editor loaded that resume into hf_resume', (JSON.parse(localStorage.getItem('hf_resume') || '{}').personal || {}).fullName === 'Two');
+  assert('?resume= stripped from URL after handoff', frame.contentWindow.location.search.indexOf('resume=' + r2.id) === -1);
+});
+
+// =====================================================================
+section('52. Polish stylesheet is loaded product-wide via @import');
+// =====================================================================
+pending();
+fetch('/css/styles.css', { headers: { Range: 'bytes=0-200' } }).then(r => r.text()).then(src => {
+  assert('styles.css starts with @import polish-non-ai.css', /^@import\s+url\(["']?polish-non-ai\.css/.test(src));
+  done();
+}).catch(e => { assert('fetch styles.css: ' + e, false); done(); });
+
+// =====================================================================
+section('53. Cover letter subtitle encourages review, not "ready-to-send"');
+// =====================================================================
+pending();
+fetch('/cover-letter.html').then(r => r.text()).then(src => {
+  assert('subtitle no longer says "ready-to-send"', !/ready-to-send cover letter/.test(src));
+  assert('subtitle encourages review before sending', /review and edit before sending/i.test(src));
+  done();
+}).catch(e => { assert('fetch cover-letter.html: ' + e, false); done(); });
+
+// =====================================================================
+section('54. Cover letter: tone & length preserved across switch');
+// =====================================================================
+pending();
+fetch('/cover-letter.html').then(r => r.text()).then(src => {
+  assert('_setTone + _setLength exported for draft restore', /_setTone\s*=|function _setTone/.test(src) && /_setLength\s*=|function _setLength/.test(src));
+  assert('registerDraft passes custom tone + length controls', /custom:\s*{[\s\S]{0,400}tone:[\s\S]{0,200}length:/.test(src));
+  assert('tone getter uses live state', /tone:\s*{\s*get:\s*function\s*\(\)\s*{\s*return\s+tone/.test(src));
+  done();
+}).catch(e => { assert('fetch cover-letter.html: ' + e, false); done(); });
+
+// =====================================================================
+section('55. Autopilot: draft registered for JD + Role + Company + Tone');
+// =====================================================================
+pending();
+fetch('/js/autopilot.js').then(r => r.text()).then(src => {
+  assert('autopilot registerDraft includes all four controls', /registerDraft\([\s\S]{0,300}#ap-jd[\s\S]{0,120}#ap-role[\s\S]{0,120}#ap-company[\s\S]{0,120}#ap-tone/.test(src));
+  assert('autopilot stale banner wired to ap-results', /outputKey:\s*['"]ap-results['"]/.test(src));
+  done();
+}).catch(e => { assert('fetch autopilot.js: ' + e, false); done(); });
+
+// =====================================================================
+section('56. Autopilot: Role/Company/Tone controls no longer clipped');
+// =====================================================================
+pending();
+fetch('/autopilot.html').then(r => r.text()).then(src => {
+  assert('ap-opts-row stacks on narrow via flex 1 1 160px', /\.ap-opt-field\s*{[^}]*flex:\s*1\s+1\s+160px/.test(src));
+  assert('inputs width 100% (was 90px)', /\.ap-input,\s*\.ap-select\s*{[^}]*width:\s*100%/.test(src));
+  assert('input font-size at least 13px for readability', /\.ap-input,\s*\.ap-select\s*{[^}]*font-size:\s*(1[3-9]|[2-9]\d)/.test(src));
+  done();
+}).catch(e => { assert('fetch autopilot.html: ' + e, false); done(); });
+
+// =====================================================================
+section('57. Cover Letter: no quota or upgrade UI; repeated generation; error states');
+// =====================================================================
+serial('57', 45000, async function () {
+  // MOCKED: window.fetch inside the page is stubbed, so no worker or AI
+  // model is called. The guest path runs as-is. The signed-in request and
+  // render path is driven via _requestLetter(), because TOKEN is a page const
+  // read at load and this harness does not mint a session. Real generation
+  // is NOT verified here.
+  var QUOTA_RE = /free cover letters? left|last free cover letter|go unlimited|upgrade to keep|see plans|free letters used|unlock unlimited|letters? remaining|daily (ai )?limit|resets at midnight|try again tomorrow/i;
+  localStorage.setItem('hf_resume', JSON.stringify({ personal: { fullName: 'Pat Fixture', email: 'pat@example.test' }, experience: [{ title: 'QA Analyst', company: 'Example Co', description: 'Tested product workflows and documented defects' }], education: [], skills: { categories: [] }, template: 'minimal' }));
+  localStorage.removeItem('hf_resumes'); localStorage.removeItem('hf_active_id');
+  var frame = makeFrame(900, 600);
+  await navFrame(frame, '/cover-letter?cb=' + Date.now());
+  var w = frame.contentWindow, d = frame.contentDocument;
+  await until(function () { return typeof w._requestLetter === 'function' && d.querySelector('#cl-body .cl-empty'); }, 10000);
+  function quotaFree() {
+    var scope = ['.app-topbar', '.cl-head', '#plan-pill', '.cl-form', '#cl-body'].map(function (s) { var el = d.querySelector(s); return el ? el.innerText : ''; }).join(' ');
+    return !QUOTA_RE.test(scope) && !d.querySelector('.app-topbar a[href*="pricing"], .cl-head a[href*="pricing"], .cl-form a[href*="pricing"], #cl-body a[href*="pricing"]');
+  }
+  assert('page booted to its empty state', !!d.querySelector('#cl-body .cl-empty'));
+  assert('no quota/upgrade text or pricing link on load (header included)', quotaFree());
+  assert('#cl-free counter element removed', !d.getElementById('cl-free'));
+  assert('_gate paywall function removed', typeof w._gate === 'undefined');
+  var pill = d.getElementById('plan-pill');
+  assert('#plan-pill shows at most a "Free" label, never upgrade/crown', !pill || /^(free)?$/i.test(pill.innerText.trim()) && !pill.querySelector('a, button'), pill && pill.innerText);
+
+  var calls = [], queue = [];
+  var LETTER = { text: 'Dear Hiring Manager,\n\nThis is a synthetic test letter for Example Co with enough words to render as a real draft.\n\nSincerely,\nPat Fixture' };
+  w.fetch = function (url, opts) {
+    calls.push(String(url));
+    var r = queue.length ? queue.shift() : { status: 200, body: LETTER };
+    var h = { 'Content-Type': 'application/json' }; if (r.retryAfter) h['Retry-After'] = String(r.retryAfter);
+    return Promise.resolve(new w.Response(JSON.stringify(r.body), { status: r.status, headers: h }));
+  };
+  function aiCalls() { return calls.filter(function (u) { return u.indexOf('/ai/cover-letter') !== -1; }).length; }
+  function body() { return d.getElementById('cl-body').innerText; }
+
+  if (w.eval('IS_ANON') === true) {
+    w.generate();
+    var bd = d.getElementById('signup-prompt-bd');
+    assert('guest: Generate opens the free-account prompt', !!bd);
+    assert('guest: prompt says free, no credit card', !!bd && /free/i.test(bd.innerText) && /no credit card/i.test(bd.innerText));
+    assert('guest: prompt has no plan/pricing wording', !!bd && !/upgrade|premium|pricing|plan\b/i.test(bd.innerText));
+    w.generate();
+    assert('guest: repeated Generate still only prompts, sends no request', aiCalls() === 0);
+    if (w.closeSignupPrompt) w.closeSignupPrompt();
+  } else {
+    assert('SKIPPED guest assertions: this browser has an hf_token', true);
+  }
+
+  d.getElementById('cl-company').value = 'Example Co';
+  d.getElementById('cl-role').value = 'QA Analyst';
+  var renders = 0;
+  queue.push({ status: 200, body: Object.assign({ freeRemaining: 0 }, LETTER) });
+  for (var n = 1; n <= 12; n++) {
+    await w._requestLetter();
+    if (/synthetic test letter/.test((d.getElementById('cl-paper') || {}).innerText || '')) renders++;
+    if (!quotaFree()) { assert('generation ' + n + ' showed quota/upgrade UI', false); break; }
+  }
+  assert('12 consecutive generations each rendered a letter', renders === 12, renders + '/12');
+  assert('12 requests sent (no client-side cap)', aiCalls() === 12);
+  assert('legacy freeRemaining:0 in a response shows no quota UI', quotaFree());
+  assert('Regenerate/Copy actions visible after generation', d.getElementById('cl-actions').style.display === 'flex');
+
+  queue.push({ status: 402, body: { error: 'Upgrade to Premium to use this AI feature.' } });
+  await w._requestLetter();
+  assert('402: server plan wording is not relayed', !/see plans|unlock unlimited|free letters used|upgrade|premium/i.test(body()), body().slice(0, 120));
+  assert('402: shows a plain retryable error', /could not be generated/i.test(body()));
+  assert('402: no pricing link', !d.querySelector('#cl-body a[href*="pricing"]'));
+
+  // 429 is the worker's short burst guard: wait message, inputs kept, and the
+  // very next request works (no allowance to run out).
+  queue.push({ status: 429, retryAfter: 42, body: { error: "You're sending AI requests faster than we can handle. Please wait 42 seconds and try again.", retryAfter: 42 } });
+  await w._requestLetter();
+  var t429 = body();
+  assert('429: shows "Please wait a moment"', /please wait a moment/i.test(t429));
+  assert('429: passes through the server retry time', /42 seconds/.test(t429));
+  assert('429: says it is a short pause, not a usage limit', /not a usage limit/i.test(t429));
+  assert('429: no daily-limit or tomorrow wording', !/daily|tomorrow|midnight|today/i.test(t429));
+  assert('429: no Experience-section hint, no pricing link', !/Experience section/.test(t429) && !d.querySelector('#cl-body a[href*="pricing"]'));
+  assert('429: form inputs kept for retry', d.getElementById('cl-company').value === 'Example Co' && d.getElementById('cl-role').value === 'QA Analyst');
+  await w._requestLetter();
+  assert('429 then retry: next request renders a letter', /synthetic test letter/.test(((d.getElementById('cl-paper') || {}).innerText) || ''));
+
+  queue.push({ status: 503, body: { error: 'Service temporarily unavailable.' } });
+  await w._requestLetter();
+  assert('503: shows "Temporarily unavailable"', /temporarily unavailable/i.test(body()));
+  assert('503: no quota/upgrade wording', quotaFree());
+  await w._requestLetter();
+  assert('503 then retry: next request renders a letter', /synthetic test letter/.test(((d.getElementById('cl-paper') || {}).innerText) || ''));
+
+  queue.push({ status: 500, body: { error: '<img src=x onerror=alert(1)>bad' } });
+  await w._requestLetter();
+  assert('500: server message is escaped (no injected element)', !d.querySelector('#cl-body img') && /<img/.test(body()));
+});
+
+// =====================================================================
+section('59. Cover Letter (real page): switch carries fields, labels a carried letter');
+// =====================================================================
+serial('59', 60000, async function () {
+  // Real cover-letter page and real switcher, synthetic resumes. The
+  // "regenerate" step goes through _requestLetter with a STUBBED fetch, so
+  // no worker or AI model is called.
+  function res(name) { return { personal: { fullName: name, email: name.toLowerCase().replace(/\W+/g, '') + '@example.test' }, experience: [{ title: 'QA Analyst', company: 'Example Co', description: 'Tested releases.' }], education: [], skills: { categories: [] }, template: 'minimal' }; }
+  var A = { id: 'cl-rA', name: 'Alpha Fixture', resume: res('Alpha Fixture'), updatedAt: Date.now() };
+  var B = { id: 'cl-rB', name: 'Beta Fixture', resume: res('Beta Fixture'), updatedAt: Date.now() };
+  localStorage.setItem('hf_resumes', JSON.stringify([A, B]));
+  localStorage.setItem('hf_active_id', A.id);
+  localStorage.setItem('hf_resume', JSON.stringify(A.resume));
+  function K(id) { return 'hf_draft_cover-letter__' + id; }
+  function dr(id) { return JSON.parse(sessionStorage.getItem(K(id)) || 'null'); }
+  [K(A.id), K(B.id), 'hf_draft_carry__cover-letter'].forEach(function (k) { sessionStorage.removeItem(k); });
+  sessionStorage.setItem(K(A.id), JSON.stringify({ inputs: { '#cl-company': 'Alpha Co', '#cl-role': 'QA Analyst', '#cl-jd': '', '#cl-highlights': '' }, custom: { tone: 'warm', length: 'detailed' }, output: { value: 'Dear Alpha Co team,\n\nSynthetic letter written from Alpha.', rid: A.id } }));
+  var frame = makeFrame(900, 600), w, d;
+  async function load(url) { await navFrame(frame, url); w = frame.contentWindow; d = frame.contentDocument; await until(function () { return d.getElementById('aps-name'); }, 10000); await sleep(500); }
+  async function switchTo(id) {
+    d.getElementById('aps-switch-btn').click();
+    var it = await until(function () { return d.querySelector('#aps-pop [data-aps-id="' + id + '"]'); }, 3000);
+    if (!it) throw new Error('switcher item ' + id + ' not found');
+    var reloaded = navFrame(frame); it.click(); await reloaded;
+    w = frame.contentWindow; d = frame.contentDocument;
+    await until(function () { return d.getElementById('aps-name'); }, 10000); await sleep(500);
+  }
+  function paper() { return ((d.getElementById('cl-paper') || {}).innerText || ''); }
+  await load('/cover-letter?cb=' + Date.now());
+  assert('restore: company, role, tone, length', d.getElementById('cl-company').value === 'Alpha Co' && d.getElementById('cl-role').value === 'QA Analyst' && w.eval('tone') === 'warm' && w.eval('length') === 'detailed');
+  assert('restore: own letter shown without a notice', /written from Alpha/.test(paper()) && !d.querySelector('.aps-stale-out'));
+  assert('markup sets autocomplete=off on draft inputs', ['cl-company', 'cl-role', 'cl-jd', 'cl-highlights'].every(function (id) { return d.getElementById(id).getAttribute('autocomplete') === 'off'; }));
+
+  await switchTo(B.id);
+  var note = d.querySelector('.aps-stale-out');
+  assert('switch: page now works with Beta', d.getElementById('aps-name').textContent === 'Beta Fixture' && (JSON.parse(localStorage.getItem('hf_resume')).personal || {}).fullName === 'Beta Fixture');
+  assert('switch: company/role/tone/length carried', d.getElementById('cl-company').value === 'Alpha Co' && d.getElementById('cl-role').value === 'QA Analyst' && w.eval('tone') === 'warm' && w.eval('length') === 'detailed', d.getElementById('cl-company').value + '/' + w.eval('tone') + '/' + w.eval('length'));
+  assert('switch: carried letter shown and labeled with its source', /written from Alpha/.test(paper()) && !!note && /written from Alpha Fixture/.test(note.textContent), note ? note.textContent : 'no notice');
+  assert('switch: Beta draft records the letter source as Alpha', ((dr(B.id) || {}).output || {}).rid === A.id);
+
+  var LETTER_B = { text: 'Dear Beta Co team,\n\nThis is a synthetic regenerated letter for Beta with enough words to render.\n\nSincerely,\nBeta Fixture' };
+  w.fetch = function () { return Promise.resolve(new w.Response(JSON.stringify(LETTER_B), { status: 200, headers: { 'Content-Type': 'application/json' } })); };
+  d.getElementById('cl-company').value = 'Beta Co';
+  d.getElementById('cl-company').dispatchEvent(new Event('input', { bubbles: true }));
+  await w._requestLetter();
+  assert('regenerate (stubbed): new letter rendered, notice cleared', /synthetic regenerated letter for Beta/.test(paper()) && !d.querySelector('.aps-stale-out'));
+  assert('regenerate: Beta draft owns the new letter', ((dr(B.id) || {}).output || {}).rid === B.id && /regenerated letter for Beta/.test(dr(B.id).output.value));
+  assert('regenerate: Alpha draft and letter untouched', dr(A.id).inputs['#cl-company'] === 'Alpha Co' && /written from Alpha/.test(dr(A.id).output.value));
+
+  await switchTo(A.id);
+  var bar = d.querySelector('.aps-conflict');
+  assert('back to Alpha: own draft and letter shown, conflict offered', d.getElementById('cl-company').value === 'Alpha Co' && /written from Alpha/.test(paper()) && !!bar && /"Alpha Co" here, "Beta Co" from Beta Fixture/.test(bar.textContent), bar ? bar.textContent : 'no banner');
+  assert('back to Alpha: Beta draft untouched', dr(B.id).inputs['#cl-company'] === 'Beta Co');
+  bar.querySelector('[data-aps-keep]').click();
+  await load('/cover-letter?cb=' + (Date.now() + 1));
+  assert('reload after Keep: Alpha intact, no banner', d.getElementById('cl-company').value === 'Alpha Co' && !d.querySelector('.aps-conflict') && /written from Alpha/.test(paper()));
+});
+
+// =====================================================================
+section('60. Autopilot (real page): draft handoff across a switch');
+// =====================================================================
+serial('60', 60000, async function () {
+  // Real autopilot page and switcher. The packet is a seeded draft (the
+  // shape runFree produces); no /ai/autopilot request is made. A real
+  // signed-in Autopilot run is NOT verified here.
+  function res(name) { return { personal: { fullName: name, email: name.toLowerCase().replace(/\W+/g, '') + '@example.test' }, experience: [{ title: 'QA Analyst', company: 'Example Co', description: 'Tested releases.' }], education: [], skills: { categories: [{ name: 'Skills', items: ['Testing'] }] }, template: 'minimal' }; }
+  var A = { id: 'ap-rA', name: 'Alpha Fixture', resume: res('Alpha Fixture'), updatedAt: Date.now() };
+  var B = { id: 'ap-rB', name: 'Beta Fixture', resume: res('Beta Fixture'), updatedAt: Date.now() };
+  localStorage.setItem('hf_resumes', JSON.stringify([A, B]));
+  localStorage.setItem('hf_active_id', A.id);
+  localStorage.setItem('hf_resume', JSON.stringify(A.resume));
+  function K(id) { return 'hf_draft_autopilot__' + id; }
+  function dr(id) { return JSON.parse(sessionStorage.getItem(K(id)) || 'null'); }
+  [K(A.id), K(B.id), 'hf_draft_carry__autopilot'].forEach(function (k) { sessionStorage.removeItem(k); });
+  var JD = 'Synthetic job description: QA Analyst testing releases, writing test plans, and working with engineers on quality.';
+  var PACKET = { fit: { score: 71, verdict: 'stretch', label: 'Worth a shot, a few gaps to close' }, ats: { score: 71, breakdown: { keywords: 70, experience: 70, formatting: 80, completeness: 60 }, feedback: '', wins: [], issues: [] }, tailor: null, matchedKeywords: ['testing'], missingKeywords: ['automation'], coverLetter: null, failed: {}, _free: true };
+  sessionStorage.setItem(K(A.id), JSON.stringify({ inputs: { '#ap-jd': JD, '#ap-role': 'QA Analyst', '#ap-company': 'Alpha Co', '#ap-tone': 'confident' }, custom: {}, output: { value: PACKET, rid: A.id } }));
+  var frame = makeFrame(900, 600), w, d, calls = 0;
+  function stub() { w.fetch = function () { calls++; return Promise.resolve(new w.Response('{}', { status: 500 })); }; }
+  async function settle() { w = frame.contentWindow; d = frame.contentDocument; stub(); await until(function () { return d.getElementById('aps-name'); }, 10000); await sleep(600); }
+  async function switchTo(id) {
+    d.getElementById('aps-switch-btn').click();
+    var it = await until(function () { return d.querySelector('#aps-pop [data-aps-id="' + id + '"]'); }, 3000);
+    if (!it) throw new Error('switcher item ' + id + ' not found');
+    var reloaded = navFrame(frame); it.click(); await reloaded; await settle();
+  }
+  function shown() { var r = d.getElementById('ap-results'); return !!r && r.classList.contains('show') && !!r.querySelector('.ap-scorecard'); }
+  await navFrame(frame, '/autopilot?cb=' + Date.now()); await settle();
+  assert('restore: JD, role, company, tone', d.getElementById('ap-jd').value === JD && d.getElementById('ap-role').value === 'QA Analyst' && d.getElementById('ap-company').value === 'Alpha Co' && d.getElementById('ap-tone').value === 'confident');
+  assert('restore: own results rendered, no notice', shown() && !d.querySelector('.aps-stale-out'));
+
+  await switchTo(B.id);
+  var note = d.querySelector('.aps-stale-out');
+  assert('switch: inputs carried to Beta', d.getElementById('ap-jd').value === JD && d.getElementById('ap-company').value === 'Alpha Co' && d.getElementById('ap-tone').value === 'confident');
+  assert('switch: Alpha results NOT rendered for Beta', !shown());
+  assert('switch: notice says results stay with Alpha', !!note && /previous results were made from Alpha Fixture/.test(note.textContent), note ? note.textContent : 'no notice');
+  assert('switch: packet not copied into Beta draft', !!dr(B.id) && !dr(B.id).output);
+  assert('switch: Alpha draft still holds its packet', ((dr(A.id) || {}).output || {}).rid === A.id);
+
+  await switchTo(A.id);
+  assert('switch back: results restored on Alpha, no banner', shown() && !d.querySelector('.aps-stale-out') && !d.querySelector('.aps-conflict'));
+  await navFrame(frame, '/autopilot?cb=' + (Date.now() + 1)); await settle();
+  assert('reload: Alpha results still restored', shown() && d.getElementById('ap-jd').value === JD);
+  if (!w.localStorage.getItem('hf_token')) {
+    d.getElementById('ap-run').click();
+    await sleep(200);
+    assert('guest: Run prompts for a free account and sends no AI request', !!d.getElementById('signup-prompt-bd') && calls === 0);
+  } else {
+    assert('SKIPPED guest Run check: this browser has an hf_token', true);
+  }
+});
+
+// =====================================================================
+section('61. Editor (real page): Open resume when already active; dashboard cards');
+// =====================================================================
+serial('61', 90000, async function () {
+  // Reproduces the reported "Open resume ended on Welcome with no cards".
+  function res(name) { return { personal: { fullName: name, email: name.toLowerCase().replace(/\W+/g, '') + '@example.test' }, experience: [], education: [], skills: { categories: [] }, template: 'minimal' }; }
+  var A = { id: 'ed-rA', name: 'Alpha Fixture', resume: res('Alpha Fixture'), updatedAt: Date.now() };
+  var B = { id: 'ed-rB', name: 'Beta Fixture', resume: res('Beta Fixture'), updatedAt: Date.now() };
+  localStorage.setItem('hf_resumes', JSON.stringify([A, B]));
+  localStorage.setItem('hf_active_id', B.id);
+  localStorage.setItem('hf_resume', JSON.stringify(B.resume));
+  localStorage.removeItem('hf_resume_folders');
+  var frame = makeFrame(900, 600);
+  await navFrame(frame, '/editor?resume=' + B.id + '&cb=' + Date.now());
+  var w = frame.contentWindow;
+  var sec = await until(function () { return w.eval('currentSection') === 'personal'; }, 30000);
+  assert('Open resume (already active) lands on Personal, not the dashboard', !!sec, 'currentSection=' + w.eval('currentSection'));
+  assert('editor shows the selected resume', w.eval('resume.personal.fullName') === 'Beta Fixture');
+  var list = JSON.parse(localStorage.getItem('hf_resumes') || '[]');
+  function nm(id) { var e = list.find(function (r) { return r.id === id; }); return e && e.resume && e.resume.personal.fullName; }
+  assert('no overwrite: both saved resumes keep their contents', nm(A.id) === 'Alpha Fixture' && nm(B.id) === 'Beta Fixture');
+  assert('?resume= stripped from URL', w.location.search.indexOf('resume=') === -1);
+
+  await navFrame(frame, '/editor?cb=' + (Date.now() + 1));
+  w = frame.contentWindow;
+  var cards = await until(function () { var c = frame.contentDocument.getElementById('rb-folders'); return c && c.children.length > 0 && w.eval('currentSection') === 'dashboard'; }, 30000);
+  assert('fresh dashboard load renders folder cards (no empty "Your applications")', !!cards, 'children=' + ((frame.contentDocument.getElementById('rb-folders') || {}).children || []).length);
+});
+
+// =====================================================================
+section('58. Header Resume Health badge: no unexplained "0"');
+// =====================================================================
+serial('58', 30000, async function () {
+  // Real cover-letter page and real js/health-badge.js. Guest header (no
+  // token). Signed-in header uses the same badge code path; not driven here.
+  var frame = makeFrame(900, 200);
+  function badge() { return frame.contentDocument.getElementById('health-badge'); }
+  function leafDigits() {
+    var top = frame.contentDocument.querySelector('.app-topbar'); if (!top) return [];
+    var out = [], tw = frame.contentDocument.createTreeWalker(top, NodeFilter.SHOW_TEXT);
+    while (tw.nextNode()) { var t = tw.currentNode.nodeValue.trim(); if (/^\d+$/.test(t)) out.push(t); }
+    return out;
+  }
+  var cases = [
+    ['no stored resume', null],
+    ['empty resume object', { personal: {}, experience: [], education: [], skills: { categories: [] } }],
+    ['blank Fresh-style resume', { personal: { fullName: '', email: '' }, experience: [{ title: '', company: '', description: '' }], education: [], skills: { categories: [] }, template: 'minimal' }]
+  ];
+  for (var i = 0; i < cases.length; i++) {
+    localStorage.removeItem('hf_ai_results');
+    if (cases[i][1]) localStorage.setItem('hf_resume', JSON.stringify(cases[i][1])); else localStorage.removeItem('hf_resume');
+    await navFrame(frame, '/cover-letter?cb=' + Date.now() + i);
+    var b = await until(function () { return badge() && badge().dataset.state && badge(); }, 5000);
+    assert(cases[i][0] + ': badge shows the not-scored state', !!b && b.dataset.state === 'empty');
+    assert(cases[i][0] + ': no bare number in the header', leafDigits().length === 0, leafDigits().join(','));
+    assert(cases[i][0] + ': accessible label explains it', !!b && /not scored yet/i.test(b.getAttribute('aria-label') || ''));
+    b.click();
+    var pop = await until(function () { return frame.contentDocument.getElementById('health-popover'); }, 2000);
+    assert(cases[i][0] + ': popover still reports the real 0/100 breakdown', !!pop && /Resume Health/.test(pop.innerText) && /Completeness/.test(pop.innerText));
+  }
+  // Real content: the real score is shown, labeled, and matches the scorer.
+  localStorage.setItem('hf_resume', JSON.stringify({ personal: { fullName: 'Pat Fixture', email: 'pat@example.test' }, experience: [{ title: 'QA Analyst', company: 'Example Co', description: 'Tested product workflows and documented defects' }], education: [], skills: { categories: [] }, template: 'minimal' }));
+  await navFrame(frame, '/cover-letter?cb=' + Date.now() + 'x');
+  var bs = await until(function () { return badge() && badge().dataset.state && badge(); }, 5000);
+  var want = frame.contentWindow.calculateHealthScore().score;
+  assert('scored resume: badge state is scored', !!bs && bs.dataset.state === 'scored');
+  assert('scored resume: shown number equals calculateHealthScore()', !!bs && bs.textContent.trim() === String(want), bs && bs.textContent.trim() + ' vs ' + want);
+  assert('scored resume: labeled "Resume Health: N/100"', !!bs && bs.getAttribute('aria-label') === 'Resume Health: ' + want + '/100');
+  assert('scored resume: score is above 0', want > 0);
+});
 
 summary();
 });

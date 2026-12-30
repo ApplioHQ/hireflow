@@ -1,15 +1,14 @@
 // ===== HireFlow Cloudflare Worker =====
-// Auth + AI + Stripe billing + plan gating
+// Auth + AI. Applio is free and unlimited: there is no billing or plan gating.
 //
 // Endpoints:
 //   Auth:    POST /auth/signup, POST /auth/login
 //   User:    GET  /me                                  → { email, plan, downloadsUsed, downloadLimit }
 //   Resume:  GET  /resume,  POST /resume
-//   AI:      POST /ai/{improve,skills,tailor,ats,analyze,parse,interview}  (Premium+ only except 'improve' on summary)
-//   Billing: POST /stripe/checkout  { plan: "premium" | "lifetime" }  → { url }
-//            POST /stripe/portal                                       → { url }
-//            POST /stripe/webhook                                      (Stripe → us)
-//   Usage:   POST /downloads/increment                                  → { ok, downloadsUsed, allowed }
+//   AI:      POST /ai/{improve,skills,tailor,ats,analyze,parse,interview}  (free for everyone)
+//   Legacy:  POST /stripe/checkout, /stripe/portal -> 410 (nothing to buy)
+//            POST /stripe/webhook -> signature-checked acknowledgement, never changes accounts
+//   Usage:   POST /downloads/increment                                  -> { ok, downloadsUsed, allowed }
 
 // Smaller, faster: free-form writing tasks.
 // NOTE: the old "@cf/meta/llama-3.1-8b-instruct" was DEPRECATED by Cloudflare on
@@ -28,9 +27,6 @@ Never use em dashes; use commas, periods, or parentheses instead.`;
 // AI endpoints that require Premium/Lifetime
 // Note: "parse" (resume import) is intentionally NOT here, importing is free for everyone.
 const PRO_AI = new Set(["tailor", "ats", "analyze", "interview", "skills", "improve", "assistant", "autopilot", "letter", "modernize", "salary", "linkedin"]);
-// Career Coach (assistant) is Premium/Lifetime only, it is in PRO_AI above and the
-// frontend shows a Premium gate to free users. Cover letters give a small free taste.
-const FREE_COVER_LETTERS = 2;
 // Free users get a few real tries of each PRO AI feature before the paywall, so they
 // actually experience the AI (the biggest driver of activation + paid conversion).
 // Tracked per feature on the user record; the daily cap still applies on top.
@@ -38,12 +34,24 @@ const FREE_COVER_LETTERS = 2;
 // FEATURE_TRIAL_LIMITS in js/plan.js so the UI and backend agree.
 const FREE_AI_TRIALS = 2;
 const FREE_TRIAL_LIMITS = { assistant: 0, autopilot: 0, skills: 1 };
-// Per-account daily AI call caps, a soft backstop against runaway usage/abuse
-// driving up Workers AI cost. Deliberately far above what a genuine user does in a
-// day (free users can only reach parse / interview / summary-improve; paid do heavier
-// tailoring). Admins bypass entirely. Approximate (KV, eventually consistent) by design.
-const FREE_AI_DAILY = 50;
-const PAID_AI_DAILY = 400;
+// Per-account AI burst limit: transient abuse protection only, never a daily
+// allowance. Fixed one-minute window in HIREFLOW_KV (the namespace production
+// binds); resets within 60s. Fail-open on KV errors. Admins bypass.
+const AI_BURST_PER_MIN = 30;
+
+async function aiBurstCheck(env, email) {
+  const now = Date.now();
+  const bucket = Math.floor(now / 60000);
+  const key = `aiburst:${String(email || "").toLowerCase()}:${bucket}`;
+  const used = parseInt(await env.HIREFLOW_KV.get(key).catch(() => "0") || "0", 10) || 0;
+  if (used >= AI_BURST_PER_MIN) {
+    const retryAfter = Math.max(1, Math.ceil(((bucket + 1) * 60000 - now) / 1000));
+    const e = err(429, `You're sending AI requests faster than we can handle. Please wait ${retryAfter} seconds and try again.`);
+    e.retryAfter = retryAfter;
+    throw e;
+  }
+  await env.HIREFLOW_KV.put(key, String(used + 1), { expirationTtl: 120 }).catch(() => {});
+}
 
 // ===== IP-based rate limiting (DDoS / abuse protection) =====
 // Uses KV with TTL for sliding windows. Two tiers:
@@ -210,6 +218,7 @@ export default {
       if (path.startsWith("/ai/"))             return json(await ai(req, env, path.slice(4)), 200, cors);
       return json({ error: "Not found" }, 404, cors);
     } catch (e) {
+      if (e.retryAfter) return json({ error: e.message, retryAfter: e.retryAfter }, e.status || 429, { ...cors, "Retry-After": String(e.retryAfter) });
       return json({ error: e.message || "Error", ...(e.details || {}) }, e.status || 500, cors);
     }
   },
@@ -387,72 +396,17 @@ async function touchActivity(env, user, req) {
 function isPaidPlan(user) {
   // Applio is completely free: every feature is unlocked for every user.
   // This single gate short-circuits all downstream paywall checks (downloads,
-  // PRO_AI features, daily caps route to the generous limit). The Stripe/plan
-  // machinery is left intact but inert. Set to a real check again to re-add tiers.
+  // PRO_AI features). Billing is retired; existing plan fields on user records are
+  // kept as data only and gate nothing.
   return true;
 }
 
-// ============ Early-bird promo: first N signups get free Premium ============
-// Config lives in KV ("promo:earlybird") so the cap, deadline, and on/off can be
-// tuned from the admin panel with no redeploy. These are the defaults used until an
-// admin saves a config. endsAt/limit are the gate; `granted` is the running count.
-const EARLYBIRD_DEFAULTS = {
-  enabled: true,
-  limit: 100,
-  endsAt: 0,       // 0 = "end of current month", resolved per-request (see below)
-  grantDays: 60,   // 2 months of free Premium
-  granted: 0,
-};
-// End of the current UTC month, in unix seconds. Computed at REQUEST time, never at
-// module top level: Cloudflare Workers evaluate Date as 0 during global-scope init,
-// so a precomputed default would land in Jan 1970 and the promo would read as closed.
-function _endOfThisMonth() {
-  const d = new Date();
-  return Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) / 1000) - 1;
-}
-async function _getEarlyBird(env) {
-  let cfg = { ...EARLYBIRD_DEFAULTS };
-  try {
-    const raw = await env.HIREFLOW_KV.get("promo:earlybird");
-    if (raw) cfg = { ...cfg, ...JSON.parse(raw) };
-  } catch (_) {}
-  if (!cfg.endsAt) cfg.endsAt = _endOfThisMonth();   // resolve the "end of month" default
-  return cfg;
-}
-function _earlyBirdOpen(cfg, now) {
-  return !!cfg.enabled && (cfg.granted || 0) < cfg.limit && Math.floor(now / 1000) <= cfg.endsAt;
-}
-// Grant the comp to a freshly-created user if a spot is still open. Mutates `user`
-// (caller writes it) and bumps the KV counter. NOTE: KV has no atomic increment, so a
-// burst of simultaneous signups could over-grant by a handful; harmless for a promo,
-// and real volume never approaches it. Tagged promoEarlyBird so analytics can keep
-// these OUT of revenue (they're comped, not paying).
-async function _grantEarlyBirdIfEligible(env, user) {
-  try {
-    const cfg = await _getEarlyBird(env);
-    const now = Date.now();
-    if (!_earlyBirdOpen(cfg, now)) return false;
-    user.plan = "premium";
-    user.currentPeriodEnd = Math.floor(now / 1000) + (cfg.grantDays || 60) * 86400;
-    user.promoEarlyBird = true;
-    user.promoGrantedAt = now;
-    cfg.granted = (cfg.granted || 0) + 1;
-    await env.HIREFLOW_KV.put("promo:earlybird", JSON.stringify(cfg));
-    return true;
-  } catch (_) { return false; }   // never let a promo hiccup break signup
-}
-// Public: how many early-bird spots remain (drives the scarcity banner). No auth.
-async function getEarlyBirdStatus(req, env) {
-  const cfg = await _getEarlyBird(env);
-  const open = _earlyBirdOpen(cfg, Date.now());
-  return {
-    active: open,
-    limit: cfg.limit,
-    claimed: Math.min(cfg.granted || 0, cfg.limit),
-    remaining: Math.max(0, cfg.limit - (cfg.granted || 0)),
-    endsAt: cfg.endsAt,
-    grantDays: cfg.grantDays || 60,
-  };
+// ============ Early-bird promo (retired) ============
+// Applio is free, so there is nothing to comp. The public endpoint stays for cached
+// clients and always reports the promo as closed. Existing promoEarlyBird fields on
+// user records and the promo:earlybird KV key are left untouched.
+async function getEarlyBirdStatus() {
+  return { active: false, limit: 0, claimed: 0, remaining: 0, endsAt: 0, grantDays: 0 };
 }
 
 // ============ Signup email validation ============
@@ -553,7 +507,8 @@ async function _recordIpAccount(req, env, email) {
 }
 
 // ============ Referral program ============
-const REFERRAL_REWARD_DAYS = 7;
+// Referrals are tracked (count, referredBy) but grant nothing: Applio is free.
+const REFERRAL_REWARD_DAYS = 0;
 
 function _genRefCode() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -605,9 +560,7 @@ async function _applyReferral(env, newUser, refCode) {
   const referrer = await getUser(env, referrerEmail);
   if (!referrer) return;
   referrer.referralCount = (referrer.referralCount || 0) + 1;
-  _addPremiumDays(referrer, REFERRAL_REWARD_DAYS);
   await putUser(env, referrer);
-  _addPremiumDays(newUser, REFERRAL_REWARD_DAYS);
 }
 
 // ── Interview success tracker ───────────────────────────────────────
@@ -650,15 +603,6 @@ async function _sendWinReviewEmail(env, email) {
   await sendReviewEmail(env, email, "win");
 }
 
-function _addPremiumDays(user, days) {
-  const now = Math.floor(Date.now() / 1000);
-  const base = (user.plan === "premium" || user.plan === "lifetime")
-    ? Math.max(user.currentPeriodEnd || 0, now)
-    : now;
-  if (user.plan === "lifetime") return;
-  user.plan = "premium";
-  user.currentPeriodEnd = base + days * 86400;
-}
 
 // ============ Auth ============
 async function signup(req, env) {
@@ -686,14 +630,13 @@ async function signup(req, env) {
       t: typeof rawFt.t === "number" ? rawFt.t : Date.now()
     };
   }
-  const gotPromo = await _grantEarlyBirdIfEligible(env, user);
   try { await _applyReferral(env, user, referralCode); } catch (_) {}
   await putUser(env, user);
   await _recordIpAccount(req, env, cleanEmail);
   try { await applySignupConsent(env, cleanEmail, consent); } catch (_) {}
   sendWelcomeEmail(env, cleanEmail).catch(() => {});
   const token = await signToken({ email: cleanEmail, exp: Math.floor(Date.now()/1000)+86400*30 }, env.JWT_SECRET);
-  return { token, email: cleanEmail, promoEarlyBird: gotPromo, isNew: true };
+  return { token, email: cleanEmail, promoEarlyBird: false, isNew: true };
 }
 // Google Sign-In: the browser sends the Google ID token (JWT). We verify it with
 // Google (signature + expiry), confirm it was issued for OUR client id, then
@@ -714,7 +657,6 @@ async function googleAuth(req, env) {
   if (!email) throw err(401, "Google sign-in failed");
   let user = await getUser(env, email);
   const isNew = !user;
-  let gotPromo = false;
   if (!user) {
     await _assertIpMayCreateAccount(req, env);   // one account per IP (unless disabled)
     user = { email, oauth: "google", name: p.name || "", createdAt: Date.now(), plan: "free", downloadsUsed: 0 };
@@ -729,7 +671,6 @@ async function googleAuth(req, env) {
         t: typeof rawFt.t === "number" ? rawFt.t : Date.now()
       };
     }
-    gotPromo = await _grantEarlyBirdIfEligible(env, user);
     try { await _applyReferral(env, user, referralCode); } catch (_) {}
     await putUser(env, user);
     await _recordIpAccount(req, env, email);
@@ -737,7 +678,7 @@ async function googleAuth(req, env) {
   }
   await touchActivity(env, user, req);
   const token = await signToken({ email, exp: Math.floor(Date.now()/1000) + 86400*30 }, env.JWT_SECRET);
-  return { token, email, promoEarlyBird: gotPromo, isNew };
+  return { token, email, promoEarlyBird: false, isNew };
 }
 
 // ============ LinkedIn OAuth Callback ============
@@ -964,7 +905,7 @@ async function me(req, env) {
   if (payload.role === "admin" || payload.role === "super") {
     return {
       email: payload.email,
-      plan: "premium",
+      plan: "free",
       isPaid: true,
       role: payload.role,
       downloadsUsed: 0,
@@ -997,9 +938,9 @@ async function me(req, env) {
   };
 }
 
-// ============ Premium demo magic-link (public, secret-keyed) ============
-// A shareable link that logs a visitor into the pre-seeded demo account, which has
-// plan = "lifetime" so every Premium/AI feature works (those are gated server-side).
+// ============ Demo magic-link (public, secret-keyed) ============
+// A shareable link that logs a visitor into the pre-seeded demo account. Every
+// feature is free, so the demo account needs no special plan.
 // Gated by the exact demoKey stored on the demo user record, so only people with the
 // link can enter. No password. To revoke: change/remove demoKey on user:demo@appliohq.com.
 async function demoSession(req, env) {
@@ -1009,7 +950,6 @@ async function demoSession(req, env) {
   const user = await getUser(env, email);
   if (!user || !user.demoKey) throw err(404, "Demo isn't set up.");
   if (!k || k !== user.demoKey) throw err(401, "This demo link isn't valid.");
-  if (user.plan !== "lifetime") { user.plan = "lifetime"; await putUser(env, user); }
   const token = await signToken({ email, exp: Math.floor(Date.now() / 1000) + 86400 * 30 }, env.JWT_SECRET);
   return { token, email };
 }
@@ -1551,10 +1491,9 @@ async function adminAnalytics(req, env) {
   const now = Date.now();
   const DAY = 86400000;
 
-  const plans = { free: 0, premium: 0, lifetime: 0 };
   let total = 0, totalDownloads = 0;
   let signupsToday = 0, last7Signups = 0, last30Signups = 0, prev7Signups = 0;
-  let activeSubs = 0, stripeLinked = 0, everDownloaded = 0, exportedUsers = 0, dormant = 0, recordedAi = 0, recordedExport = 0, recordedAny = 0, recordedWithMalformed = 0, recordedBoth = 0, signalMalformed = 0, noSignalOld = 0, noSignalRecent = 0, noSignalUndated = 0;
+  let everDownloaded = 0, exportedUsers = 0, dormant = 0, recordedAi = 0, recordedExport = 0, recordedAny = 0, recordedWithMalformed = 0, recordedBoth = 0, signalMalformed = 0, noSignalOld = 0, noSignalRecent = 0, noSignalUndated = 0;
   let usedAi = 0, activated = 0;   // activation = has used AI or exported at least once
   // Self-reported outcomes (logged at export): interviews and offers.
   let interviewUsers = 0, interviewEvents = 0, offerEvents = 0, winsLast30 = 0;
@@ -1563,13 +1502,11 @@ async function adminAnalytics(req, env) {
   let aiCounted = 0, aiUsedNoCount = 0, aiCountNoFlag = 0;
   let returnEligible = 0, returnObserved = 0, returnUntracked = 0, returnLegacy = 0, returnUnknownCreated = 0, createdInvalid = 0;
   const createdClasses = { malformed: 0, future: 0, out_of_range: 0 };
-  let activePremiumSubs = 0;   // recurring subs still in their paid period -> drives MRR
-  let compedPremium = 0;       // early-bird comps: active Premium but NOT paying
+  // Read-only legacy billing evidence (billing is retired; nothing is gated or charged).
+  // Lets an admin see whether any pre-free accounts still carry Stripe or paid-plan data.
+  const legacyBilling = { stripeLinked: 0, withSubscriptionId: 0, lifetimePlan: 0, premiumPeriodActive: 0 };
   const todayStr = tzDay(now);
   const W7 = _dayWindow(now, 7), W30 = _dayWindow(now, 30), WPREV7 = _dayWindow(now, 7, 7);
-  // Monthly prices (mirror the pricing page). MRR counts recurring Premium only; Lifetime
-  // is one-time revenue, reported separately so the two aren't conflated.
-  const PREMIUM_MO = 9.99, LIFETIME_ONCE = 39.99;
 
   // Pre-seed the last 30 report-zone calendar days to 0 so the sparkline is continuous
   // (calendar arithmetic: fixed 24h steps skip or repeat a date across DST changes).
@@ -1644,8 +1581,6 @@ async function adminAnalytics(req, env) {
         if ((Number(u.aiFeatures[k]) || 0) > 0) usersByFeature[k] = (usersByFeature[k] || 0) + 1;
       }
     }
-    const plan = (u.plan === "premium" || u.plan === "lifetime") ? u.plan : "free";
-    plans[plan]++;
     const dl = Number(u.downloadsUsed) || 0;
     totalDownloads += dl;
     if (dl > 0) everDownloaded++;
@@ -1654,17 +1589,10 @@ async function adminAnalytics(req, env) {
     if (hasExported) exportedUsers++;
     if (u.aiUsed) usedAi++;
     if (u.aiUsed || hasExported) activated++;
-    if (u.stripeCustomerId) stripeLinked++;
-    // Active paid: lifetime never expires; premium counts if its period end is in the future.
-    const premiumActive = plan === "premium" && (Number(u.currentPeriodEnd) || 0) * 1000 > now;
-    if (plan === "lifetime") activeSubs++;
-    else if (premiumActive) {
-      activeSubs++;
-      // Early-bird comps are Premium but not paying, keep them OUT of MRR/paying counts
-      // so revenue isn't overstated. Tally them separately.
-      if (u.promoEarlyBird && !u.stripeCustomerId) compedPremium++;
-      else activePremiumSubs++;
-    }
+    if (u.stripeCustomerId) legacyBilling.stripeLinked++;
+    if (u.stripeSubscriptionId) legacyBilling.withSubscriptionId++;
+    if (u.plan === "lifetime") legacyBilling.lifetimePlan++;
+    if (u.plan === "premium" && (Number(u.currentPeriodEnd) || 0) * 1000 > now) legacyBilling.premiumPeriodActive++;
 
     // ---- Retention / repeat usage ----
     // `lastSeen`/`days`/`activeDayCount` come from touchActivity on /me, login, and AI use.
@@ -1741,8 +1669,6 @@ async function adminAnalytics(req, env) {
     }
   }
 
-  const paid = plans.premium + plans.lifetime;
-  const conversionRate = total ? Math.round((paid / total) * 1000) / 10 : 0;
   const avgDownloads = total ? Math.round((totalDownloads / total) * 10) / 10 : 0;
   // Retention rates. returnRate = share of all users who came back on a 2nd day.
   // No users / no monthly actives: the rate is undefined (null), not 0%.
@@ -1750,10 +1676,6 @@ async function adminAnalytics(req, env) {
   const aiRepeatRate = aiCounted ? Math.round((aiRepeat / aiCounted) * 1000) / 10 : null;
   const stickiness = mau ? Math.round((wau / mau) * 1000) / 10 : null;   // WAU/MAU
   const avgAiPerUser = aiCounted ? Math.round((totalAiUses / aiCounted) * 10) / 10 : null;
-  // Revenue. MRR is recurring Premium only; Lifetime is one-time, reported separately.
-  const mrr = Math.round(activePremiumSubs * PREMIUM_MO * 100) / 100;
-  const lifetimeRevenue = Math.round(plans.lifetime * LIFETIME_ONCE * 100) / 100;
-  const payingCustomers = Math.max(0, activeSubs - compedPremium);   // comps aren't paying
   // Activation = signed-up users who actually reached a value moment (used any AI
   // feature OR exported a resume). The number to watch to know onboarding is working.
   const activationRate = total ? Math.round((activated / total) * 1000) / 10 : null;
@@ -1803,9 +1725,6 @@ async function adminAnalytics(req, env) {
     const v = await num(`stats:ai:action:${a}`);
     if (v) aiByAction[a] = v;
   }
-
-  // Early-bird promo status for the admin panel.
-  const eb = await _getEarlyBird(env);
 
   // Non-AI feature usage counters (from /track beacon).
   const featureUsage = {};
@@ -2041,12 +1960,12 @@ async function adminAnalytics(req, env) {
   }
 
   return {
-    total, plans, conversionRate, totalDownloads, avgDownloads,
+    total, totalDownloads, avgDownloads,
     signupsToday, last7Signups, last30Signups, prev7Signups, signupTrend, signupTrendPct, signupTrendBasis,
     // Accounts whose createdAt is missing/malformed/future/out of range sit in no
     // window; unreadable = listed user keys with no parseable record.
     undatedAccounts: returnUnknownCreated, userRecordsUnreadable: records.unreadable || 0,
-    activeSubs, stripeLinked, everDownloaded, exportedUsers, activationRate, dormant,
+    everDownloaded, exportedUsers, activationRate, dormant,
     // Additive: strict recorded-signal breakdown (see _activationSignals).
     activationSignals: { recordedAi, recordedExport, recordedAny, recordedBoth, recordedWithMalformed, signalMalformed, noSignalOld, noSignalRecent, noSignalUndated },
     usedAi, activated,
@@ -2058,16 +1977,8 @@ async function adminAnalytics(req, env) {
     activityCodeDate: ANALYTICS_SINCE.activityDays, reportTimezone: ANALYTICS_TZ,
     reportDay: tzDay(now),   // additive: the report-zone day dailyBreakdown ends on
     aiRepeat, aiRepeatRate, avgAiPerUser, totalAiUses, aiCounted, aiUsedNoCount, aiCountNoFlag,
-    // Revenue
-    payingCustomers, activePremiumSubs, compedPremium, mrr, lifetimeRevenue,
-    // Early-bird promo
-    earlyBird: {
-      enabled: !!eb.enabled, limit: eb.limit,
-      claimed: Math.min(eb.granted || 0, eb.limit),
-      remaining: Math.max(0, eb.limit - (eb.granted || 0)),
-      endsAt: eb.endsAt, grantDays: eb.grantDays || 60,
-      open: _earlyBirdOpen(eb, now),
-    },
+    // Read-only legacy billing evidence; billing itself is retired.
+    legacyBilling,
     signupsByDay, dailyBreakdown, attribution, attributionLast7, attributionLast30, onboarding,
     channels, channelsLast7, channelsLast30,
     channelCoverage: { total, withChannel: usersWithChannel, withAttribution: usersWithAttribution,
@@ -2700,12 +2611,8 @@ async function incrementDownload(req, env) {
   const payload = await authenticate(req, env);
   const user = await getUser(env, payload.email);
   if (!user) throw err(404, "User not found");
-  const limit = parseInt(env.FREE_DOWNLOAD_LIMIT || "10", 10);
-  const paid = isPaidPlan(user);
+  // Downloads are unlimited; this only counts them for activation metrics.
   const used = user.downloadsUsed || 0;
-  if (!paid && used >= limit) {
-    return { ok: false, downloadsUsed: used, allowed: false, message: "Download limit reached" };
-  }
   if (!_hasExported(user) && !user.firstExportAt) user.firstExportAt = Date.now();
   user.downloadsUsed = used + 1;
   if (!user.firstDownloadAt) user.firstDownloadAt = Date.now();
@@ -2713,220 +2620,39 @@ async function incrementDownload(req, env) {
   return { ok: true, downloadsUsed: user.downloadsUsed, allowed: true };
 }
 
-// ============ Stripe ============
-async function stripeCall(env, method, path, body) {
-  const opts = {
-    method,
-    headers: {
-      "Authorization": `Bearer ${env.STRIPE_SECRET_KEY}`,
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-  };
-  if (body) opts.body = formEncode(body);
-  const r = await fetch(`https://api.stripe.com${path}`, opts);
-  const data = await r.json();
-  if (!r.ok) throw err(r.status, data.error?.message || "Stripe error");
-  return data;
-}
-function formEncode(obj, prefix) {
-  const parts = [];
-  for (const [k, v] of Object.entries(obj)) {
-    const key = prefix ? `${prefix}[${k}]` : k;
-    if (v == null) continue;
-    if (typeof v === "object") parts.push(formEncode(v, key));
-    else parts.push(`${encodeURIComponent(key)}=${encodeURIComponent(v)}`);
-  }
-  return parts.join("&");
+// ============ Billing (retired) ============
+// Applio is free and unlimited. These legacy routes stay registered so cached pages
+// and any still-configured Stripe webhook get a clear, harmless answer. None of them
+// calls Stripe or changes an account; existing billing fields on user records stay as
+// they are.
+async function createCheckout() {
+  throw err(410, "Applio is free; there is nothing to buy.");
 }
 
-async function createCheckout(req, env) {
-  // Applio is completely free: billing is permanently closed. No checkout
-  // session can be created. (Kept as a guarded stub so the route can't charge.)
-  throw err(410, "Applio is completely free — there is nothing to purchase.");
-  /* unreachable below, retained for reference */
-  const payload = await authenticate(req, env);
-  const { plan } = await req.json();
-  if (plan !== "premium" && plan !== "lifetime") throw err(400, "Invalid plan");
-  const user = await getUser(env, payload.email);
-  if (!user) throw err(404, "User not found");
-
-  const isLifetime = plan === "lifetime";
-  const priceId = isLifetime ? env.LIFETIME_PRICE_ID : env.PREMIUM_PRICE_ID;
-  const site = env.SITE_URL || "https://appliohq.com";
-
-  const params = {
-    "mode": isLifetime ? "payment" : "subscription",
-    "success_url": `${site}/success?plan=${plan}&session_id={CHECKOUT_SESSION_ID}`,
-    "cancel_url": `${site}/pricing`,
-    "client_reference_id": user.email,
-    "metadata[email]": user.email,
-    "metadata[plan]": plan,
-    "line_items[0][price]": priceId,
-    "line_items[0][quantity]": 1,
-  };
-  if (user.stripeCustomerId) params["customer"] = user.stripeCustomerId;
-  else params["customer_email"] = user.email;
-
-  const session = await stripeCall(env, "POST", "/v1/checkout/sessions", params);
-  return { url: session.url };
+async function createPortal() {
+  throw err(410, "Applio is free; there is nothing to buy.");
 }
 
-// Reconcile this user's account with Stripe (for cases where the webhook
-// didn't fire or failed signature verification). Looks up the Stripe customer
-// by email and pulls plan info from there.
+// Former "sync my payment" endpoint. Reports that everything is already unlocked.
 async function syncWithStripe(req, env) {
-  const payload = await authenticate(req, env);
-  const user = await getUser(env, payload.email);
-  if (!user) throw err(404, "User not found");
-
-  // 1) Find the Stripe customer with matching email
-  const search = await stripeCall(env, "GET",
-    `/v1/customers?email=${encodeURIComponent(user.email)}&limit=1`);
-  if (!search.data || !search.data.length) {
-    return { ok: false, message: "No Stripe customer found for " + user.email + ". If you paid, make sure the same email was used at checkout." };
-  }
-  const customer = search.data[0];
-  user.stripeCustomerId = customer.id;
-  await env.HIREFLOW_KV.put(`stripeCustomer:${customer.id}`, user.email);
-
-  // 2) Look for an active subscription (Premium)
-  const subs = await stripeCall(env, "GET",
-    `/v1/subscriptions?customer=${customer.id}&status=active&limit=1`);
-  if (subs.data && subs.data.length) {
-    const sub = subs.data[0];
-    user.plan = "premium";
-    user.stripeSubscriptionId = sub.id;
-    user.currentPeriodEnd = sub.current_period_end;
-    user.updatedAt = Date.now();
-    await putUser(env, user);
-    return {
-      ok: true,
-      linked: true,
-      plan: "premium",
-      hasStripeCustomer: true,
-      currentPeriodEnd: sub.current_period_end,
-      message: "Synced, Premium subscription active",
-    };
-  }
-
-  // 3) Look for completed one-time checkout sessions (Lifetime)
-  const sessions = await stripeCall(env, "GET",
-    `/v1/checkout/sessions?customer=${customer.id}&limit=20`);
-  const lifetimeSession = (sessions.data || []).find(
-    s => s.payment_status === "paid" && s.mode === "payment"
-  );
-  if (lifetimeSession) {
-    user.plan = "lifetime";
-    user.currentPeriodEnd = null;
-    user.updatedAt = Date.now();
-    await putUser(env, user);
-    return { ok: true, linked: true, plan: "lifetime", hasStripeCustomer: true, message: "Synced, Lifetime access active" };
-  }
-
-  // 4) Customer exists but no active subscription or paid one-time
-  user.updatedAt = Date.now();
-  await putUser(env, user);
-  return {
-    ok: true,
-    linked: true,
-    plan: user.plan || "free",
-    hasStripeCustomer: true,
-    message: "Customer linked, but no active subscription found. If you just paid, wait ~30 seconds and try again.",
-  };
+  await authenticate(req, env);
+  return { ok: true, linked: false, plan: "free", hasStripeCustomer: false, message: "Applio is free. Every feature is already unlocked." };
 }
 
-async function createPortal(req, env) {
-  // Billing is permanently closed; no portal sessions. Manage any legacy
-  // subscriptions from the Stripe dashboard instead.
-  throw err(410, "Billing is closed. Applio is completely free.");
-  /* unreachable below, retained for reference */
-  const payload = await authenticate(req, env);
-  const user = await getUser(env, payload.email);
-  if (!user || !user.stripeCustomerId) throw err(400, "No billing customer found");
-  const site = env.SITE_URL || "https://appliohq.com";
-  const session = await stripeCall(env, "POST", "/v1/billing_portal/sessions", {
-    "customer": user.stripeCustomerId,
-    "return_url": `${site}/editor`,
-  });
-  return { url: session.url };
-}
-
-// ============ Stripe Webhook ============
+// A Stripe webhook endpoint may still be configured in the Stripe dashboard, and
+// Stripe retries and alerts on non-2xx responses, so signed events are acknowledged.
+// They never change an account. Only the last event's type, time and mode are kept
+// (no customer data) so an admin can tell whether Stripe is still sending events.
 async function handleWebhook(req, env) {
   const sig = req.headers.get("Stripe-Signature");
   const body = await req.text();
   if (!sig) throw err(400, "Missing signature");
-  if (!await verifyStripeSig(body, sig, env.STRIPE_WEBHOOK_KEY)) throw err(400, "Invalid signature");
-
-  const event = JSON.parse(body);
-  const obj = event.data.object;
-
-  switch (event.type) {
-    case "checkout.session.completed": {
-      const email = obj.client_reference_id || obj.metadata?.email || obj.customer_email;
-      const plan = obj.metadata?.plan || (obj.mode === "subscription" ? "premium" : "lifetime");
-      if (!email) break;
-      const user = await getUser(env, email);
-      if (!user) break;
-      user.plan = plan;
-      user.stripeCustomerId = obj.customer;
-      if (plan === "premium" && obj.subscription) {
-        user.stripeSubscriptionId = obj.subscription;
-        // Fetch subscription to get period end
-        try {
-          const sub = await stripeCall(env, "GET", `/v1/subscriptions/${obj.subscription}`);
-          user.currentPeriodEnd = sub.current_period_end;
-        } catch {}
-      } else if (plan === "lifetime") {
-        user.currentPeriodEnd = null;
-      }
-      user.updatedAt = Date.now();
-      await putUser(env, user);
-      break;
-    }
-    case "customer.subscription.updated":
-    case "customer.subscription.created": {
-      const email = await emailFromCustomerId(env, obj.customer);
-      if (!email) break;
-      const user = await getUser(env, email);
-      if (!user) break;
-      user.currentPeriodEnd = obj.current_period_end;
-      user.stripeSubscriptionId = obj.id;
-      if (obj.status === "active" || obj.status === "trialing") user.plan = "premium";
-      await putUser(env, user);
-      break;
-    }
-    case "customer.subscription.deleted": {
-      const email = await emailFromCustomerId(env, obj.customer);
-      if (!email) break;
-      const user = await getUser(env, email);
-      if (!user) break;
-      // Only downgrade if currently premium (lifetime stays)
-      if (user.plan === "premium") {
-        user.plan = "free";
-        user.currentPeriodEnd = null;
-      }
-      await putUser(env, user);
-      break;
-    }
-  }
+  if (!env.STRIPE_WEBHOOK_KEY || !await verifyStripeSig(body, sig, env.STRIPE_WEBHOOK_KEY)) throw err(400, "Invalid signature");
+  let event = {};
+  try { event = JSON.parse(body); } catch (_) {}
+  const last = { type: String(event.type || "unknown").slice(0, 80), livemode: event.livemode === true, at: Date.now() };
+  await env.HIREFLOW_KV.put("system:stripe_webhook_last", JSON.stringify(last)).catch(() => {});
   return json({ received: true });
-}
-
-async function emailFromCustomerId(env, customerId) {
-  if (!customerId) return null;
-  // Check our reverse-index in KV (set on checkout)
-  const idx = await env.HIREFLOW_KV.get(`stripeCustomer:${customerId}`);
-  if (idx) return idx;
-  // Fallback: ask Stripe for the customer's email
-  try {
-    const cust = await stripeCall(env, "GET", `/v1/customers/${customerId}`);
-    if (cust.email) {
-      await env.HIREFLOW_KV.put(`stripeCustomer:${customerId}`, cust.email);
-      return cust.email;
-    }
-  } catch {}
-  return null;
 }
 
 async function verifyStripeSig(body, sigHeader, secret) {
@@ -2978,22 +2704,22 @@ async function ai(req, env, action) {
   const paid = isPaidPlan(user);
 
   // Applio is 100% free: every AI feature is unlocked for everyone, with no trials
-  // and no Premium gate (matches the pricing page + in-app copy). The Stripe/plan
-  // plumbing stays below, dormant, in case billing is ever re-enabled.
+  // and no paid gate (matches the pricing page + in-app copy). The trial gate below
+  // is unreachable while freeForAll is true.
   const freeForAll = true;
   // The editor's automatic first ATS score after a build/import. Only marks
   // user.autoScoreUsed; it gates nothing, since every AI action is free and unlimited.
   const isFirstScore = action === "ats" && body && body.auto === true && !user.autoScoreUsed;
   // Dormant trial gate: unreachable while freeForAll is true (no trials, no 402s).
-  // Only the abuse limits (checkRateLimit and the per-account daily AI cap below) apply.
+  // Only the per-minute abuse limits (checkRateLimit, aiBurstCheck) apply.
   let trialFeature = null, trialLimit = 0;
   if (PRO_AI.has(action) && !paid && !freeForAll && !isFirstScore) {
     trialLimit = (FREE_TRIAL_LIMITS[action] != null) ? FREE_TRIAL_LIMITS[action] : FREE_AI_TRIALS;
     const trialUsed = (user.aiTrials && user.aiTrials[action]) || 0;
     if (trialUsed >= trialLimit) {
       throw err(402, trialLimit > 0
-        ? "You've used your free tries of this feature. Upgrade to Premium for unlimited AI."
-        : "Upgrade to Premium to use this AI feature.");
+        ? "This feature is temporarily unavailable."
+        : "This feature is temporarily unavailable.");
     }
     trialFeature = action;
   }
@@ -3014,33 +2740,19 @@ async function ai(req, env, action) {
     return _trial ? { ...result, _trial } : result;
   };
 
-  // Per-account daily AI cap: soft cost/abuse guard. Count is per UTC day, expires
-  // after 2 days, and is checked/incremented per request. Failures are fail-open
-  // (a KV hiccup never blocks a legit call). Real users never approach these caps.
-  const rlDay = new Date().toISOString().slice(0, 10);
-  const rlKey = `airate:${(payload.email || "").toLowerCase()}:${rlDay}`;
-  const rlUsed = parseInt(await env.HIREFLOW_KV.get(rlKey).catch(() => "0") || "0", 10);
-  // Everyone gets the high daily cap now (pure abuse protection, not a paid tier).
-  const rlCap = PAID_AI_DAILY;
-  if (rlUsed >= rlCap) {
-    throw err(429, "You've reached today's AI usage limit. It resets at midnight UTC, sorry for the interruption.");
-  }
-  const bumpRate = () => env.HIREFLOW_KV
-    .put(rlKey, String(rlUsed + 1), { expirationTtl: 172800 }).catch(() => {});
+  await aiBurstCheck(env, payload.email);
 
   // Cover Letter Maker is free and unlimited for everyone (counted only for metrics).
   if (action === "cover-letter") {
     const used = user.coverLettersUsed || 0;
-    await bumpRate();
     const result = await aiDispatch(env, action, body);
     await _bumpAiUsage(env, action);
     user.coverLettersUsed = used + 1;
     _recordUserFeature(user, action);
     await putUser(env, user);
-    return { ...result, freeRemaining: Math.max(0, FREE_COVER_LETTERS - user.coverLettersUsed) };
+    return result;
   }
 
-  await bumpRate();
   const result = await aiDispatch(env, action, body);
   await _bumpAiUsage(env, action);
   return await finishAiCall(result);
@@ -3191,8 +2903,7 @@ const CRON_EXPECTED_MS = {
   review_nudge: 24 * 3600 * 1000,
   testimonial_followup: 24 * 3600 * 1000,
 };
-// Applio is free: Stripe is no longer on any user path, so it cannot take the
-// site "down". "unconfigured" = an optional integration whose fallback is in use;
+// "unconfigured" = an optional integration whose fallback is in use;
 // it is reported, but it is not a failure and does not degrade overall status.
 const SENTRY_CRITICAL = new Set(["kv", "resend", "google_oauth", "workers_ai", "static_site"]);
 // BLS v1 allows 25 requests/day without a key (500 with one). Probing every 5
@@ -3222,17 +2933,6 @@ function probeKV(env) {
   return sentryProbe("kv", async () => {
     await env.HIREFLOW_KV.get("system:maintenance_until");
     return { message: "KV read OK" };
-  });
-}
-
-function probeStripe(env) {
-  return sentryProbe("stripe", async () => {
-    if (!env.STRIPE_SECRET_KEY) return { status: "unconfigured", message: "Not configured; Applio is free, no payment path uses it" };
-    const r = await sentryFetch("https://api.stripe.com/v1/balance", {
-      headers: { "Authorization": `Bearer ${env.STRIPE_SECRET_KEY}` },
-    });
-    if (!r.ok) return { status: "fail", message: `HTTP ${r.status}` };
-    return { message: "Balance endpoint OK" };
   });
 }
 
@@ -3394,7 +3094,7 @@ async function runSentryChecks(env) {
   // Name and probe side by side, so a rejected probe is always attributed to
   // its own service. Names match what each probe reports.
   const PROBES = [
-    ["kv", () => probeKV(env)], ["stripe", () => probeStripe(env)], ["resend", () => probeResend(env)],
+    ["kv", () => probeKV(env)], ["resend", () => probeResend(env)],
     ["google_oauth", () => probeGoogleOAuth()], ["linkedin_oauth", () => probeLinkedIn()],
     ["adzuna", () => probeAdzuna(env)], ["bls", () => probeBLS(env)], ["jsearch", () => probeJSearch(env)],
     ["browser_rendering", () => probeBrowserRendering(env)], ["workers_ai", () => probeWorkersAI(env)],
@@ -4069,7 +3769,7 @@ async function aiStream(req, env, action, cors) {
     "Referrer-Policy": "no-referrer",
     ...cors,
   };
-  const fail = (status, msg) => new Response(`data: ${JSON.stringify({ error: msg })}\n\ndata: [DONE]\n\n`, { status, headers: sseHeaders });
+  const fail = (status, msg, retryAfter) => new Response(`data: ${JSON.stringify(retryAfter ? { error: msg, retryAfter } : { error: msg })}\n\ndata: [DONE]\n\n`, { status, headers: retryAfter ? { ...sseHeaders, "Retry-After": String(retryAfter) } : sseHeaders });
 
   let payload;
   try { payload = await authenticate(req, env); } catch (e) { return fail(401, e.message || "Unauthorized"); }
@@ -4081,21 +3781,16 @@ async function aiStream(req, env, action, cors) {
 
   let trackedUser = null;
   if (!isAdmin) {
-    const rlDay = new Date().toISOString().slice(0, 10);
-    const rlKey = `airate:${(payload.email || "").toLowerCase()}:${rlDay}`;
-    const [user, rlRaw, aiUntilRaw] = await Promise.all([
+    const [user, aiUntilRaw] = await Promise.all([
       getUser(env, payload.email).catch(() => null),
-      env.HIREFLOW_KV.get(rlKey).catch(() => "0"),
       env.HIREFLOW_KV.get("system:ai_disabled_until").catch(() => "0"),
     ]);
     const aiUntil = parseInt(aiUntilRaw || "0", 10);
     if (aiUntil > Math.floor(Date.now() / 1000)) return fail(503, "Service temporarily unavailable.");
     if (!user) return fail(404, "User not found");
     trackedUser = user;
-    const rlUsed = parseInt(rlRaw || "0", 10);
-    const rlCap = isPaidPlan(user) ? PAID_AI_DAILY : FREE_AI_DAILY;
-    if (rlUsed >= rlCap) return fail(429, "Daily AI limit reached. Try again tomorrow.");
-    env.HIREFLOW_KV.put(rlKey, String(rlUsed + 1), { expirationTtl: 172800 }).catch(() => {});
+    try { await aiBurstCheck(env, payload.email); }
+    catch (e) { return fail(429, e.message, e.retryAfter); }
   }
 
   // Build the prompt, then stream it. Only "improve" is called from the frontend.
@@ -4811,40 +4506,12 @@ async function jobSearchAdzuna(env, { query, location, page }) {
   };
 }
 
-// ===== Student program =====
-// Free Premium for verified students. Verification is by academic email domain
-// (.edu, .ac.<cc>.edu.<cc>), the standard lightweight check. Grants 180 days.
-const STUDENT_GRANT_DAYS = 180;
-
-function isAcademicEmail(email) {
-  const domain = String(email || "").toLowerCase().split("@")[1] || "";
-  if (!domain) return false;
-  if (/\.edu$/.test(domain)) return true;              // US
-  if (/\.edu\.[a-z]{2}$/.test(domain)) return true;    // .edu.au, .edu.cn, etc.
-  if (/\.ac\.[a-z]{2}$/.test(domain)) return true;     // .ac.uk, .ac.jp, etc.
-  return false;
-}
-
+// ===== Student program (retired) =====
+// Applio is free for everyone, so there is nothing to claim. The route stays for
+// cached clients; existing studentUntil fields are left as they are.
 async function claimStudent(req, env) {
-  const payload = await authenticate(req, env);
-  const email = payload.email.toLowerCase();
-  if (!isAcademicEmail(email)) {
-    throw err(400, "Sign in with your school email (ending in .edu, .ac.uk, .edu.au, etc.) to claim free Premium.");
-  }
-  const user = await getUser(env, email);
-  if (!user) throw err(404, "User not found");
-  const now = Math.floor(Date.now() / 1000);
-  if (user.studentUntil && user.studentUntil > now) {
-    return { ok: true, alreadyActive: true, studentUntil: user.studentUntil };
-  }
-  user.studentUntil = now + STUDENT_GRANT_DAYS * 86400;
-  user.studentClaimedAt = now;
-  await putUser(env, user);
-  try {
-    const cur = parseInt(await env.HIREFLOW_KV.get("stats:student_claims") || "0", 10) || 0;
-    await env.HIREFLOW_KV.put("stats:student_claims", String(cur + 1));
-  } catch (_) {}
-  return { ok: true, studentUntil: user.studentUntil, days: STUDENT_GRANT_DAYS };
+  await authenticate(req, env);
+  return { ok: true, free: true, message: "Applio is free for everyone, students included." };
 }
 
 // ===== Personal website (portfolio) from resume =====

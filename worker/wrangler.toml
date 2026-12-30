@@ -12,8 +12,9 @@
 # Required secrets (set once per environment with `npx wrangler secret put NAME`;
 # secrets are NOT overwritten by `wrangler deploy`):
 #   JWT_SECRET            random hex string
-#   STRIPE_SECRET_KEY     sk_live_... (prod) / sk_test_... (staging)
-#   STRIPE_WEBHOOK_KEY    whsec_...  (note: code reads env.STRIPE_WEBHOOK_KEY)
+#   STRIPE_WEBHOOK_KEY    legacy, optional: only verifies a still-configured Stripe
+#                         webhook so it can be acknowledged (billing is retired).
+#   STRIPE_SECRET_KEY     no longer read by the code; safe to delete.
 #   SUPERADMIN_EMAIL      superadmin login email
 #   SUPERADMIN_PASSWORD   superadmin login password
 #   ADMIN_PASSWORD        password for the built-in "ADMIN" account
@@ -41,9 +42,6 @@ crons = ["0 16 * * 5", "0 14 * * *", "0 9 * * *", "*/5 * * * *"]
 [vars]
 ALLOWED_ORIGIN = "https://appliohq.com,https://www.appliohq.com,https://codehost-commit.github.io"
 SITE_URL = "https://appliohq.com"
-PREMIUM_PRICE_ID = "price_1U9nh5F3oOWBYU0st8ZFc1pR"
-LIFETIME_PRICE_ID = "price_1Te0WuF3oOWBYU0sPN3gqifR"
-FREE_DOWNLOAD_LIMIT = "10"
 # Google OAuth Client ID (public value, safe here). Paste the SAME id you put in
 # js/config.js GOOGLE_CLIENT_ID, then redeploy, to activate Google sign-in.
 GOOGLE_CLIENT_ID = ""
@@ -61,7 +59,6 @@ AI_GATEWAY_ID = ""
 # ---------------------------------------------------------------------------
 # Staging, `wrangler deploy --env staging`  (worker: hireflow-api-staging)
 # Separate KV namespace so load/rate-limit tests NEVER touch production data.
-# Use Stripe TEST-mode keys + price IDs here.
 # ---------------------------------------------------------------------------
 [env.staging]
 
@@ -76,8 +73,4 @@ id = "d89e0b29df9e4a30be0eb7f099d0cfc1"
 [env.staging.vars]
 ALLOWED_ORIGIN = "*"
 SITE_URL = "https://hireflow-api-staging.pritamavuthu7.workers.dev"
-# Stripe TEST-mode price IDs, staging must never process real payments.
-PREMIUM_PRICE_ID = "price_TEST_premium"
-LIFETIME_PRICE_ID = "price_TEST_lifetime"
-FREE_DOWNLOAD_LIMIT = "10"
 AI_GATEWAY_ID = ""

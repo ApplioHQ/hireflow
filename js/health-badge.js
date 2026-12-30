@@ -155,7 +155,7 @@
     if (issues.length) {
       fixesHtml =
         '<div style="border-top:1px solid var(--border);margin:12px -14px 0;padding:12px 14px 2px;">' +
-          '<div style="font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:8px;">Fix to raise your score</div>' +
+          '<div style="font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:8px;">' + (d.score >= 100 ? 'Suggestions to polish' : 'Fix to raise your score') + '</div>' +
           issues.slice(0, 4).map(function (iss, i) {
             return '<button class="hp-fix" data-qf="' + i + '" style="display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:var(--bg-1);border:1px solid var(--border);border-radius:9px;padding:8px 10px;margin-bottom:6px;color:var(--text);font-size:12px;cursor:pointer;">' +
               '<span style="flex:1;">' + iss.title + '</span>' +
@@ -198,12 +198,31 @@
     const slot = document.getElementById('health-badge');
     if (!slot) return;
     const d = calculateHealthScore();
-    const c = _color(d.score);
     const r = 12, circ = 2 * Math.PI * r;
-    const off = circ * (1 - d.score / 100);
     const wasOpen = !!document.getElementById('health-popover');
     slot.style.cssText = 'position:relative;display:inline-flex;align-items:center;cursor:pointer;';
+    // Nothing to score yet (no name/email, experience, education, skills or
+    // projects): a bare "0" in the header reads as a counter. Show an explicit
+    // not-scored ring instead; the popover still explains the 0/100.
+    const empty = d.completeness === 0 && d.bulletQuality === null && d.ats === null;
+    slot.dataset.state = empty ? 'empty' : 'scored';
+    if (empty) {
+      slot.title = 'Resume Health: not scored yet. Add your details to get a score.';
+      slot.setAttribute('aria-label', slot.title);
+      slot.innerHTML =
+        `<svg width="28" height="28" viewBox="0 0 28 28" style="display:block;" aria-hidden="true">
+          <circle cx="14" cy="14" r="${r}" fill="none" stroke="var(--border)" stroke-width="2" stroke-dasharray="3 3"/>
+          <text x="14" y="14" text-anchor="middle" dominant-baseline="central"
+            font-size="10" font-weight="700" fill="var(--muted)">&ndash;</text>
+        </svg>`;
+      slot.onclick = (e) => { e.stopPropagation(); _togglePopover(); };
+      if (wasOpen) { _closePopover(); _togglePopover(); }
+      return;
+    }
+    const c = _color(d.score);
+    const off = circ * (1 - d.score / 100);
     slot.title = 'Resume Health: ' + d.score + '/100';
+    slot.setAttribute('aria-label', slot.title);
     slot.innerHTML =
       `<svg width="28" height="28" viewBox="0 0 28 28" style="display:block;">
         <circle cx="14" cy="14" r="${r}" fill="none" stroke="var(--bg-1)" stroke-width="3"/>

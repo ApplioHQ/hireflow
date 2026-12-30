@@ -233,7 +233,7 @@ function withFallback(resume, mini, marginsKey) {
 // ============ Bullet engine ============
 // Impact metrics worth emphasising: money, %, multipliers, magnitudes, and
 // counts paired with a unit (or any 2+ digit number).
-const _METRIC_RE = /(\$\s?\d[\d,]*(?:\.\d+)?\s?(?:k|m|bn|million|billion)?\+?|\b\d[\d,]*(?:\.\d+)?\s?(?:%|x\b|k\b|m\b|bn\b|million|billion|hours?|hrs?|days?|weeks?|months?|years?|users?|customers?|clients?|people|engineers?|products?|teams?|markets?|tickets?|accounts?)|\b\d{2,}\b)/gi;
+const _METRIC_RE = /(\$\s?\d[\d,]*(?:\.\d+)?(?:\s?(?:k|m|bn|million|billion)\b)?\+?|\b\d[\d,]*(?:\.\d+)?\s?(?:%|(?:x|k|m|bn|million|billion|hours?|hrs?|days?|weeks?|months?|years?|users?|customers?|clients?|people|engineers?|products?|teams?|markets?|tickets?|accounts?)\b)\+?|\b\d[\d,]*\d\b\+?)/gi;
 // Bold metrics without breaking HTML entities: mark on raw text, escape, then
 // swap the sentinels for real <strong> tags.
 function metricBold(rawText) {

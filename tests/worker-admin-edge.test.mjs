@@ -427,7 +427,8 @@ const blsIncidentKeys = (kv) => [...kv.m.keys()].filter(k => k.startsWith('sentr
 
 test('every probe failure is attributed to its own service', async (t) => {
   setClock(t, at('2027-01-20T20:00:00Z'));
-  const hosts = { stripe: 'api.stripe.com', resend: 'api.resend.com', google_oauth: 'accounts.google.com', linkedin_oauth: 'linkedin.com',
+  // Billing is retired, so there is no Stripe probe (asserted below).
+  const hosts = { resend: 'api.resend.com', google_oauth: 'accounts.google.com', linkedin_oauth: 'linkedin.com',
     adzuna: 'api.adzuna.com', bls: 'api.bls.gov', jsearch: 'jsearch.p.rapidapi.com', browser_rendering: 'api.cloudflare.com', static_site: 'appliohq.com' };
   for (const [svc, host] of Object.entries(hosts)) {
     const f = stubFetch(u => u.includes(host) ? 'throw' : 200);
@@ -446,7 +447,12 @@ test('every probe failure is attributed to its own service', async (t) => {
   assert.deepEqual(failing, ['cron_health', 'system_flags']);
   const failAi = await run(envOf(kvMock(freshCrons(Date.now())), { ...OK_ENV, AI: { run: async () => { throw new Error('AI down'); } } }));
   assert.deepEqual(failAi.body.report.checks.filter(c => c.status === 'fail').map(c => c.name), ['workers_ai']);
-  assert.equal(new Set(body.report.checks.map(c => c.name)).size, 13, 'thirteen distinct names');
+  assert.equal(new Set(body.report.checks.map(c => c.name)).size, 12, 'twelve distinct names');
+  // Even with a Stripe key still set, the sentry never probes or names Stripe.
+  const fs2 = stubFetch(() => 200); t.after(fs2.restore);
+  const withKey = await run(envOf(kvMock(freshCrons(Date.now())), { ...OK_ENV, STRIPE_SECRET_KEY: 'sk_test_x' }));
+  assert.ok(!withKey.body.report.checks.some(c => c.name === 'stripe'), 'no stripe check');
+  assert.ok(!fs2.calls.some(u => u.includes('api.stripe.com')), 'no call to api.stripe.com');
 });
 
 test('incidents: same-timestamp reruns do not double count; overlapping runs and an invisible open pointer reuse one incident', async (t) => {

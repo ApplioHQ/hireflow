@@ -34,6 +34,8 @@
   function initTickers() {
     var els = document.querySelectorAll("[data-magic-ticker]");
     if (!els.length) return;
+    // Markup holds the real value; only reset it to 0 when it will animate.
+    if (REDUCE) return;
     if (!("IntersectionObserver" in window)) { els.forEach(animateTicker); return; }
     var io = new IntersectionObserver(function (entries) {
       entries.forEach(function (e) {

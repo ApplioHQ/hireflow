@@ -3,6 +3,8 @@
    (specific, not thin). Shell mirrors the guides (styles/topbar/footer/JSON-LD). */
 const fs = require('fs');
 const path = require('path');
+const { siteHeader, activeFor, headAssets, bodyAssets } = require('./lib/site-header.js');
+const hdr = rel => siteHeader({ active: activeFor(rel), rel });
 const ROOT = path.join(__dirname, '..');
 const TODAY = '2026-07-10';
 
@@ -73,7 +75,7 @@ function page(p) {
 <meta name="theme-color" content="#4f46e5">
 <meta property="og:title" content="${esc(p.ogTitle || p.h1)}">
 <meta property="og:description" content="${esc(p.metaDescription)}">
-<meta property="og:type" content="article">
+<meta property="og:type" content="${p.ogType || 'article'}">
 <meta property="og:url" content="${url}">
 <meta property="og:image" content="https://appliohq.com/logo.jpeg">
 <meta name="twitter:card" content="summary_large_image">
@@ -92,18 +94,13 @@ function page(p) {
 ${crumbLd(crumbs)}
 ${faqLd(p.faq)}
 <link rel="stylesheet" href="/css/styles.css">
+${headAssets()}
 <script src="/js/theme.js"></script>
 <style>${STYLE}</style>
 </head>
 <body class="app-body-scroll">
-<header class="app-topbar">
-<a href="/" class="brand"><img src="/logo.jpeg" class="brand-logo" alt="Applio"><span>Applio</span></a>
-<div class="topbar-right">
-<a class="btn btn-ghost btn-sm" href="/login">Sign in</a>
-<a class="btn btn-primary btn-sm" href="/login?mode=signup">Build resume free</a>
-</div>
-</header>
-<main class="gd-wrap">
+${hdr(`${p.slug}.html`)}
+<main id="main-content" class="gd-wrap">
 <nav class="gd-crumb">${crumbNav}</nav>
 <article>
 <h1>${esc(p.h1)}</h1>
@@ -118,10 +115,11 @@ ${p.faq.map(f => `<details><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></det
 <div class="gd-final">
 <h2>${esc(p.finalTitle || 'Build a resume that gets interviews')}</h2>
 <p>${esc(p.finalSub || 'Free to start, no credit card. Pick a template, import or type your details, and export a clean PDF.')}</p>
-<a class="btn btn-primary" href="${(p.finalCta && p.finalCta.href) || '/login?mode=signup'}">${esc((p.finalCta && p.finalCta.label) || 'Start free →')}</a>
+<a class="btn btn-primary" href="${(p.finalCta && p.finalCta.href) || '/editor'}">${esc((p.finalCta && p.finalCta.label) || 'Start free →')}</a>
 </div>
 </main>
 <script src="/js/footer.js"></script>
+${bodyAssets()}
 </body>
 </html>
 `;

@@ -52,6 +52,7 @@
   .cl-head p { color: var(--muted); font-size: 14px; margin-top: 6px; }
   .cl-grid { display: grid; grid-template-columns: 400px 1fr; gap: 20px; margin-top: 22px; align-items: start; }
   @media (max-width: 860px) { .cl-grid { grid-template-columns: 1fr; } }
+  .cl-grid > * { min-width: 0; }
   .cl-form label, .cl-form .field-caption { display:block; font-size: 12.5px; font-weight: 600; margin: 14px 0 6px; }
   .cl-form label:first-of-type { margin-top: 0; }
   .cl-form input, .cl-form textarea { width:100%; box-sizing:border-box; padding: 10px 12px; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--text); font-size: 14px; font-family: inherit; transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
@@ -62,6 +63,24 @@
   .cl-tone:hover { border-color: var(--accent); }
   .cl-tone.active { border-color: transparent; color: #fff; background: var(--gradient); box-shadow: var(--sh-1); }
   .cl-gen { width:100%; margin-top: 18px; }
+  .cl-using { margin-top:10px; font-size:12.5px; color:var(--muted); }
+  .cl-using strong { color: var(--text); }
+  .cl-using-warn {
+    padding:10px 12px; border-radius:8px;
+    background:rgba(234,179,8,.08); border:1px solid rgba(234,179,8,.25);
+    color:var(--text); font-size:12.5px; max-width:360px; margin:12px auto 0;
+    line-height:1.5;
+  }
+  .cl-using-warn a { color: var(--accent-text); font-weight: 600; }
+  /* Narrow phones: previously tried position:sticky for the Generate
+     button, but it overlapped the Tone/Length controls at scroll-top.
+     The simpler fix is natural flow with scroll-padding so the Generate
+     button clears the bottom dock when it is in view, plus extra bottom
+     margin so the form and button are comfortably above the fold-break. */
+  @media (max-width: 760px) {
+    .cl-form { padding-bottom: 24px; scroll-padding-bottom: 80px; }
+    .cl-form .cl-gen { margin-bottom: 72px; }
+  }
   /* Output "letter paper" */
   .cl-out-card { min-height: 520px; display:flex; flex-direction: column; }
   .cl-out-head { display:flex; align-items:center; justify-content: space-between; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
@@ -70,9 +89,10 @@
   .cl-paper {
     flex: 1; background: #fbfbfd; color: #1a1a24; border-radius: var(--r-md);
     padding: 40px 44px; font-family: Georgia, 'Times New Roman', serif; font-size: 15px; line-height: 1.75;
-    white-space: pre-wrap; box-shadow: inset 0 0 0 1px rgba(0,0,0,.06); overflow:auto;
+    white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: inset 0 0 0 1px rgba(0,0,0,.06); overflow:auto;
     outline: none;
   }
+  @media (max-width: 560px) { .cl-paper { padding: 26px 22px; } }
   .cl-paper:focus { box-shadow: inset 0 0 0 2px var(--accent); }
   .cl-empty { flex:1; display:flex; flex-direction: column; align-items:center; justify-content: center; text-align:center; color: var(--muted); padding: 40px; }
   .cl-empty svg { width: 46px; height: 46px; color: var(--accent); margin-bottom: 14px; opacity:.9; }
@@ -99,11 +119,6 @@
   @keyframes clShimmer { to { background-position:-200% 0; } }
   @keyframes clReveal { from { opacity:0; transform:translateY(4px);} to { opacity:1; transform:none;} }
   @media (prefers-reduced-motion: reduce) { .cl-line { opacity:1; animation:none; } .cl-writing-spark { animation:none; } }
-  /* Premium gate */
-  .cl-gate { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding: 44px 30px; }
-  .cl-gate .badge { font-size: 11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color: var(--accent-text); background: rgba(109,77,252,.14); border:1px solid rgba(109,77,252,.3); border-radius: var(--r-full); padding: 5px 12px; margin-bottom: 16px; }
-  .cl-gate h3 { font-size: 19px; font-weight: 800; margin-bottom: 8px; }
-  .cl-gate p { color: var(--muted); font-size: 14px; max-width: 380px; line-height:1.6; margin-bottom: 18px; }
 </style>
 <link rel="manifest" href="/manifest.json">
 <meta name="theme-color" content="#111113">
@@ -131,21 +146,21 @@
 <main class="cl-wrap">
   <div class="cl-head">
     <h1 id="cl-title"></h1>
-    <p>Generate a tailored, ready-to-send cover letter from your resume and the job you're applying to.</p>
-    <p class="cl-free" id="cl-free" style="display:none; font-size:12.5px; color:var(--muted); margin-top:8px;"></p>
+    <p>Generate a tailored first draft from your resume and the job you're applying to. Always review and edit before sending.</p>
   </div>
+  <div id="active-resume-strip"></div>
 
   <div class="cl-grid">
     <!-- Form -->
     <div class="section-card cl-form">
       <label for="cl-company">Company</label>
-      <input id="cl-company" placeholder="e.g. Stripe">
+      <input id="cl-company" autocomplete="off" placeholder="e.g. Stripe">
       <label for="cl-role">Role / Title</label>
-      <input id="cl-role" placeholder="e.g. Product Manager">
+      <input id="cl-role" autocomplete="off" placeholder="e.g. Product Manager">
       <label for="cl-jd">Job description <span style="color:var(--muted);font-weight:400;">(optional, improves tailoring)</span></label>
-      <textarea id="cl-jd" rows="6" placeholder="Paste the job posting here…"></textarea>
+      <textarea id="cl-jd" autocomplete="off" rows="6" placeholder="Paste the job posting here…"></textarea>
       <label for="cl-highlights">Anything to emphasize? <span style="color:var(--muted);font-weight:400;">(optional)</span></label>
-      <input id="cl-highlights" placeholder="e.g. my fintech experience and team leadership">
+      <input id="cl-highlights" autocomplete="off" placeholder="e.g. my fintech experience and team leadership">
       <div class="field-caption" id="tone-caption">Tone</div>
       <div role="group" aria-labelledby="tone-caption" class="cl-tones" id="cl-tones">
         <button type="button" class="cl-tone active" data-tone="professional">Professional</button>
@@ -183,7 +198,9 @@
 <script src="js/config.js"></script>
 <script src="js/icons.js"></script>
 <script src="js/notify.js"></script>
+<link rel="stylesheet" href="css/polish-non-ai.css">
 <script src="js/plan.js"></script>
+<script src="js/active-resume.js" defer></script>
 <script src="js/health-badge.js"></script>
 <script>
 const API = window.HIREFLOW_CONFIG.API_URL;
@@ -198,43 +215,56 @@ function _resume(){ try { return JSON.parse(localStorage.getItem('hf_resume') ||
 
 function _emptyState(){
   document.getElementById('cl-actions').style.display = 'none';
-  var steps = [
-    ['Grounded in your resume', 'Pulls real achievements and skills, never invents them.'],
+  // Detect whether we have a real active resume with substantive content.
+  // When we don't, we're in a "fields-only" draft path and must NOT promise
+  // the letter is "grounded in your resume" or claim it "never invents" --
+  // those are absolute claims the AI can't guarantee, and misleading when
+  // there's no resume behind the generation at all.
+  var apsName = '';
+  var hasResumeContent = false;
+  try {
+    apsName = (window.ApplioActiveResume && window.ApplioActiveResume.name && window.ApplioActiveResume.name()) || '';
+    var r = _resume();
+    // Any of: a name, at least one experience, education, or a summary
+    // counts as "we have something to ground in". Earlier check only on
+    // fullName flagged renamed resumes as "no resume" even when the strip
+    // happily showed them.
+    hasResumeContent = !!(
+      (r && r.personal && (r.personal.fullName || r.personal.summary)) ||
+      (r && Array.isArray(r.experience) && r.experience.length) ||
+      (r && Array.isArray(r.education) && r.education.length) ||
+      (apsName && apsName !== 'Untitled resume')
+    );
+  } catch (e) {}
+  var steps = hasResumeContent ? [
+    ['Uses your resume', 'Starts from your saved experience and skills. Read the draft before sending.'],
     ['Matched to the job', 'Mirrors the role and job description in your chosen tone.'],
-    ['Ready to send', 'Edit inline, then copy or download, done in seconds.'],
+    ['You stay in control', 'Edit inline, then copy or download, review every claim before sending.'],
+  ] : [
+    ['Draft from what you type', 'This path uses only the fields on the left, no saved resume. Add real achievements for a stronger letter.'],
+    ['Matched to the job', 'Mirrors the role and job description in your chosen tone.'],
+    ['Review carefully', 'AI drafts can over-generalize or invent specifics. Read, trim, and verify before sending.'],
   ];
+  var usingLine = '';
+  if (hasResumeContent && apsName && apsName !== 'Untitled resume') {
+    usingLine = '<p class="cl-using">Using: <strong>' + esc(apsName) + '</strong></p>';
+  } else {
+    usingLine = '<p class="cl-using cl-using-warn">No resume on this device, this draft will be based on the fields on the left. <a href="editor">Build a resume</a> first for a stronger result.</p>';
+  }
   document.getElementById('cl-body').innerHTML =
     '<div class="cl-empty">'
     + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4z"/><path d="M22 6l-10 7L2 6"/></svg>'
     + '<h3>Ready when you are</h3>'
-    + '<p>Add the company and role on the left, pick a tone, and generate a cover letter tailored to your resume.</p>'
+    + '<p>Add the company and role on the left, pick a tone, and generate a draft.</p>'
+    + usingLine
     + '<div class="cl-steps">'
     +   steps.map(function(s, i){ return '<div class="cl-step"><span class="cl-step-n">' + (i+1) + '</span><div><div class="cl-step-t">' + s[0] + '</div><div class="cl-step-d">' + s[1] + '</div></div></div>'; }).join('')
     + '</div>'
     + '</div>';
-}
-
-function _gate(){
-  document.getElementById('cl-actions').style.display = 'none';
-  document.getElementById('cl-body').innerHTML =
-    '<div class="cl-gate">'
-    + '<span class="badge">Free letters used</span>'
-    + '<h3>Unlock unlimited cover letters</h3>'
-    + '<p>Every tailored cover letter is free and unlimited, grounded in your resume.</p>'
-    + '<a class="btn btn-primary" href="pricing">' + ICON('sparkle','ico ico-sm') + ' See plans</a>'
-    + '</div>';
-  _showFreeRemaining(0);
-}
-
-// Free-tier taste: show how many free cover letters remain (paid = hidden).
-function _showFreeRemaining(n){
-  const el = document.getElementById('cl-free');
-  if (!el) return;
-  if (typeof n !== 'number' || (typeof isPaid === 'function' && isPaid())) { el.style.display = 'none'; return; }
-  el.style.display = '';
-  el.innerHTML = n > 0
-    ? `${n} free cover letter${n === 1 ? '' : 's'} left. <a href="pricing" style="color:var(--accent);font-weight:600;">Go unlimited →</a>`
-    : `That was your last free cover letter. <a href="pricing" style="color:var(--accent);font-weight:600;">Upgrade to keep going →</a>`;
+  // Hide the "Grounded in your resume" chip too when there's no resume --
+  // it was shown statically at the top and contradicted the fields-only path.
+  var grounded = document.getElementById('cl-grounded');
+  if (grounded) grounded.style.display = hasResumeContent ? '' : 'none';
 }
 
 function _loadingState() {
@@ -292,8 +322,21 @@ function _renderLetter(text){
     '<div class="cl-paper" id="cl-paper" contenteditable="true" spellcheck="true">' + esc(text) + '</div>';
 }
 
-async function generate(){
+function generate(){
+  // Generation needs an account (the worker's abuse limits are per account),
+  // but it is never capped or paywalled.
   if (IS_ANON) { promptSignup('generate your tailored cover letter'); return; }
+  return _requestLetter();
+}
+
+function _errorState(title, msg, hint){
+  document.getElementById('cl-body').innerHTML =
+    '<div class="cl-empty" role="alert"><h3 style="color:var(--danger);">' + esc(title) + '</h3><p>' + esc(msg) + '</p>'
+    + (hint ? '<p style="color:var(--muted);font-size:13px;margin-top:8px;">' + esc(hint) + '</p>' : '')
+    + '</div>';
+}
+
+async function _requestLetter(){
   const company = document.getElementById('cl-company').value.trim();
   const role = document.getElementById('cl-role').value.trim();
   const jd = document.getElementById('cl-jd').value.trim();
@@ -310,12 +353,27 @@ async function generate(){
       headers:{'Content-Type':'application/json','Authorization':'Bearer '+TOKEN},
       body: JSON.stringify({ role, company, jobDescription: jd, tone, length, highlights, resume: _resume() })
     });
-    if (r.status === 402) { _gate(); return; }
     if (!r.ok) {
       // Pull the worker's error message so the user gets a real reason
       // ("The cover letter came back too-short. Thin resumes...") instead
       // of the opaque "Something went wrong" bucket that hid everything.
       try { const ej = await r.json(); serverMsg = (ej && (ej.error || ej.message)) || ''; } catch(_) {}
+      // 429 = short burst protection (resets within a minute), 503 = AI paused.
+      // Neither is a quota or a paywall, and resume detail won't fix them.
+      if (r.status === 429) {
+        _errorState('Please wait a moment', serverMsg || 'Too many requests right now.', 'This is a short automatic safety pause, not a usage limit. Your draft is kept; try again shortly.');
+        return;
+      }
+      if (r.status === 503) {
+        _errorState('Temporarily unavailable', serverMsg || 'Please try again in a few minutes.', '');
+        return;
+      }
+      // The worker no longer sends 402 here; an old or cached worker might.
+      // Never relay its plan wording: Applio has no plans.
+      if (r.status === 402) {
+        _errorState('Something went wrong', 'The letter could not be generated. Please try again.', '');
+        return;
+      }
       if (!serverMsg) serverMsg = 'HTTP ' + r.status;
       throw new Error(serverMsg);
     }
@@ -323,29 +381,41 @@ async function generate(){
     const text = (data.text || '').trim();
     if (!text) throw new Error('empty');
     _renderLetter(text);
+    if (window.ApplioActiveResume && ApplioActiveResume.markFresh) ApplioActiveResume.markFresh();
     if (data.warning === 'short-draft') {
       toast('Shorter draft than usual -- add a couple more experience lines for a stronger letter.', { type:'warn', duration: 6000 });
     }
-    if (typeof data.freeRemaining === 'number') _showFreeRemaining(data.freeRemaining);
   } catch(e){
     console.error('cover-letter failed:', e && e.message, e);
-    const safeMsg = (serverMsg || (e && e.message) || 'network error').replace(/[<>]/g, '');
-    document.getElementById('cl-body').innerHTML =
-      '<div class="cl-empty" style="color:var(--danger);"><h3 style="color:var(--danger);">Something went wrong</h3><p>' + safeMsg + '</p><p style="color:var(--muted);font-size:13px;margin-top:8px;">If this keeps happening, add more detail to your Experience section and try again.</p></div>';
+    _errorState('Something went wrong', serverMsg || (e && e.message) || 'network error', 'If this keeps happening, add more detail to your Experience section and try again.');
   }
 }
 
+var _toneListeners = [];
+var _lenListeners = [];
+function _setTone(v) {
+  if (!v) return;
+  tone = v;
+  document.querySelectorAll('#cl-tones .cl-tone').forEach(function (x) {
+    x.classList.toggle('active', x.getAttribute('data-tone') === v);
+  });
+  _toneListeners.forEach(function (cb) { try { cb(); } catch (_) {} });
+}
+function _setLength(v) {
+  if (!v) return;
+  length = v;
+  document.querySelectorAll('#cl-lengths .cl-tone').forEach(function (x) {
+    x.classList.toggle('active', x.getAttribute('data-length') === v);
+  });
+  _lenListeners.forEach(function (cb) { try { cb(); } catch (_) {} });
+}
 document.getElementById('cl-tones').addEventListener('click', function(e){
   const b = e.target.closest('.cl-tone'); if (!b) return;
-  tone = b.getAttribute('data-tone');
-  document.querySelectorAll('#cl-tones .cl-tone').forEach(x=>x.classList.remove('active'));
-  b.classList.add('active');
+  _setTone(b.getAttribute('data-tone'));
 });
 document.getElementById('cl-lengths').addEventListener('click', function(e){
   const b = e.target.closest('.cl-tone'); if (!b) return;
-  length = b.getAttribute('data-length');
-  document.querySelectorAll('#cl-lengths .cl-tone').forEach(x=>x.classList.remove('active'));
-  b.classList.add('active');
+  _setLength(b.getAttribute('data-length'));
 });
 
 document.addEventListener('click', function(e){
@@ -374,15 +444,46 @@ document.addEventListener('click', function(e){
   document.getElementById('cl-copy').innerHTML = ICON('check','ico ico-sm') + ' <span>Copy</span>';
   document.getElementById('cl-download').innerHTML = ICON('download','ico ico-sm') + ' <span>Download</span>';
   document.getElementById('cl-regen').innerHTML = ICON('bolt','ico ico-sm') + ' <span>Regenerate</span>';
-  const planPill = document.getElementById('plan-pill');
-  if (isPaid()) planPill.innerHTML = `<button class="pill success" onclick="openBillingPortal()" style="cursor:pointer;">${ICON('crown','ico ico-sm')} ${planLabel()}</button>`;
-  else planPill.innerHTML = `<a class="btn btn-primary btn-xs" href="pricing">${ICON('sparkle','ico ico-sm')} <span>Upgrade</span></a>`;
-  // Free users: show how many free cover letters remain (2 total).
-  if (!isPaid()) {
-    const used = (typeof CURRENT_USER !== 'undefined' && CURRENT_USER && CURRENT_USER.coverLettersUsed) || 0;
-    _showFreeRemaining(Math.max(0, 2 - used));
-  }
   _loadingState();
+  // Previously the skeleton was the terminal state -- nothing ever
+  // transitioned, so the right-hand pane sat blank with no instruction
+  // after the page finished loading. Swap to the empty state once we
+  // know there's no pending letter to restore. (If future work restores
+  // a letter from storage, call _render(letter) from here instead.)
+  var _stripMounted = false;
+  function _mountStrip() {
+    if (_stripMounted) return true;
+    if (!(window.ApplioActiveResume && typeof window.ApplioActiveResume.mount === 'function')) return false;
+    _stripMounted = true;
+    try {
+      window.ApplioActiveResume.mount('active-resume-strip');
+      // Register this page's drafts so a resume switch (or an Open-resume
+      // click) preserves the user's typed inputs. Output-key 'cl-body'
+      // triggers the stale banner when there's a generated letter.
+      window.ApplioActiveResume.registerDraft({
+        scope: 'cover-letter',
+        inputs: ['#cl-company', '#cl-role', '#cl-jd', '#cl-highlights'],
+        outputKey: 'cl-body',
+        custom: {
+          tone:   { get: function () { return tone; },   set: _setTone,   onChange: function (cb) { _toneListeners.push(cb); } },
+          length: { get: function () { return length; }, set: _setLength, onChange: function (cb) { _lenListeners.push(cb); } }
+        },
+        // The letter (including inline edits) is kept with its resume and,
+        // on a switch, shown with a "written from <resume>" notice.
+        output: {
+          get: function () { if (!lastLetter) return ''; var p = document.getElementById('cl-paper'); return p ? p.innerText : lastLetter; },
+          set: function (v) { _renderLetter(v); },
+          carryStale: true
+        }
+      });
+      return true;
+    } catch (e) { return false; }
+  }
+  if (!_mountStrip()) {
+    window.addEventListener('DOMContentLoaded', _mountStrip);
+    setTimeout(_mountStrip, 300);
+  }
+  setTimeout(function () { if (!lastLetter) _emptyState(); }, 450);
 })();
 </script>
   <script src="js/acctcenter.js"></script>

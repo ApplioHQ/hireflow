@@ -407,7 +407,7 @@ function _gate(){
     '<div class="sw-gate"><span class="badge">Free look used</span>'
     + '<h4>Unlimited salary insights</h4>'
     + '<p>Pay-range insights on any role are free and unlimited.</p>'
-    + '<button class="btn btn-primary" type="button" onclick="lookup()">'+ICON('refresh','ico ico-sm')+' Try again</button></div>';
+    + '<button class="btn btn-primary" type="button" onclick="lookup()">Try again</button></div>';
 }
 
 function _loadingState(){
@@ -578,7 +578,7 @@ function _render(d){
         diffStr = (diffPct > 0 ? '+' : '') + diffPct + '% from current';
       }
       html += '<div class="sw-role-card'+(isCurrent?' current':'')+'">'
-        + '<div><div class="sw-role-name"'+(isCurrent?' style="color:var(--accent);"':'')+'>'+esc(lvl)+'</div>'
+        + '<div><div class="sw-role-name"'+(isCurrent?' style="color:var(--accent-text);"':'')+'>'+esc(lvl)+'</div>'
         + '<div class="sw-role-sub">'+(isCurrent ? 'You are here' : (_moneyK(ld.low||0,cur)+' - '+_moneyK(ld.high||0,cur)))+'</div></div>'
         + '<div style="text-align:right;"><div class="sw-role-pay">'+_money(lMed,cur)+'</div>'
         + (diffStr ? '<div class="sw-role-diff '+diffCls+'">'+diffStr+'</div>' : (isCurrent ? '<div class="sw-role-diff" style="color:var(--muted);">Median</div>' : ''))
@@ -600,7 +600,7 @@ function _render(d){
       var isFirst = (i === 0);
       html += '<div class="sw-loc-card'+(isFirst?' selected':'')+'" data-loc="'+esc(loc.name)+'" data-med="'+lMed+'">'
         + '<div class="sw-loc-name">'+esc(loc.name)+'</div>'
-        + '<div class="sw-loc-median"'+(isFirst?' style="color:var(--accent);"':'')+'>'+_moneyK(lMed,cur)+'</div>'
+        + '<div class="sw-loc-median"'+(isFirst?' style="color:var(--accent-text);"':'')+'>'+_moneyK(lMed,cur)+'</div>'
         + '<div class="sw-loc-diff '+diffCls+'">'+diffStr+'</div></div>';
     });
     html += '</div></div>';
@@ -615,7 +615,7 @@ function _render(d){
       var rDiff = d.remotePct > 0 ? '+' : '';
       html += '<div style="display:flex; align-items:center; gap:10px; font-size:13px; color:var(--muted); line-height:1.5;">'
         + '<span class="ico ico-sm" style="display:inline-flex; color:var(--accent);">'+_svgArrowUp+'</span> '
-        + 'Remote roles pay <strong style="color:var(--accent);">'+rDiff+d.remotePct+'%</strong> '+(d.remotePct>0?'more':'less')+' than on-site</div>';
+        + 'Remote roles pay <strong style="color:var(--accent-text);">'+rDiff+d.remotePct+'%</strong> '+(d.remotePct>0?'more':'less')+' than on-site</div>';
     }
     if (showTrend) {
       var tc = d.trend === 'up' ? 'var(--success-text)' : (d.trend === 'down' ? 'var(--danger-text)' : 'var(--warning-text)');

@@ -90,7 +90,7 @@
   .ip-sample-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   @media (max-width: 640px) { .ip-sample-row { grid-template-columns: 1fr; } }
   .ip-sample-q-card { background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-md); padding: 16px; }
-  .ip-sample-tag { font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: rgba(109,77,252,.12); border: 1px solid rgba(109,77,252,.22); border-radius: var(--r-full); padding: 3px 10px; }
+  .ip-sample-tag { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent-text); background: rgba(109,77,252,.12); border: 1px solid rgba(109,77,252,.22); border-radius: var(--r-full); padding: 3px 10px; }
   .ip-sample-qtext { font-size: 14px; font-weight: 600; line-height: 1.5; margin-top: 10px; }
   .ip-sample-fb-card { background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-md); padding: 16px; }
   .ip-sample-fb-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
@@ -99,14 +99,14 @@
   .ip-sample-ring::before { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: var(--bg-2); }
   .ip-sample-ring b { position: relative; font-size: 15px; font-weight: 800; }
   .ip-sample-fb-title { font-size: 13px; font-weight: 700; }
-  .ip-sample-fb-sub { font-size: 11px; color: #34d399; font-weight: 600; margin-top: 2px; }
+  .ip-sample-fb-sub { font-size: 11px; color: var(--success-text); font-weight: 600; margin-top: 2px; }
   .ip-sample-bars { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
   .ip-sample-bl { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
   .ip-sample-bl span:last-child { font-weight: 700; color: var(--text); }
   .ip-fb-bar { height: 5px; border-radius: 99px; background: var(--bg-3); overflow: hidden; margin-top: 4px; }
   .ip-fb-bar > i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #6d4dfc, #818cf8); transition: width .7s cubic-bezier(.2,.8,.2,1); }
   .ip-types-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-  .ip-types-row span { font-size: 11px; font-weight: 600; color: var(--muted); background: rgba(109,77,252,.10); border: 1px solid rgba(109,77,252,.22); border-radius: var(--r-full); padding: 3px 10px; }
+  .ip-types-row span { font-size: 11px; font-weight: 600; color: var(--accent-text); background: rgba(109,77,252,.10); border: 1px solid rgba(109,77,252,.22); border-radius: var(--r-full); padding: 3px 10px; }
 
   /* ---- Resume banner ---- */
   .ip-resume-banner { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 16px 20px; margin-bottom: 20px; background: linear-gradient(135deg, rgba(109,77,252,.12), rgba(139,92,246,.08)); border: 1px solid rgba(109,77,252,.4); border-radius: var(--r-md); animation: ipFadeUp .3s var(--ease-out) both; }
@@ -287,7 +287,6 @@
       </div>
     </div>
 
-    <p id="ip-free-note" style="display:none; font-size:12px; color:var(--muted); text-align:center; margin-top:14px;"></p>
   </div>
 
   <div id="results"></div>
@@ -336,17 +335,16 @@ async function generate() {
       body: JSON.stringify({ role: role, jobDescription: jd, resume: resume })
     });
     hideAILoading();
-    if (!r.ok) throw new Error('AI failed');
+    if (!r.ok) throw new Error(r.status === 429 ? 'Too many requests at once. This is a short pause, not a usage limit. Wait a few seconds and try again.' : 'The AI is busy right now. Give it a few seconds and try again.');
     var data = await r.json();
-    if (data._trial) _noteTrial(data._trial);
     var questions = _parseQuestions((data.text || '').trim());
     if (!questions.length) throw new Error('No questions returned, try again.');
     _startPracticeMode(questions);
     _track('interview_prep_open');
   } catch(e) {
     hideAILoading();
-    document.getElementById('results').innerHTML = '<div class="ip-practice-card" style="color:var(--danger);text-align:center;padding:40px 20px;">'
-      + '<h4 style="margin-bottom:6px;">Could not generate questions</h4><p style="font-size:13px;">'+esc(e.message||'Please try again.')+'</p></div>';
+    document.getElementById('results').innerHTML = '<div class="ip-practice-card" role="alert" style="color:var(--danger);text-align:center;padding:40px 20px;">'
+      + '<h4 style="margin-bottom:6px;">Could not generate questions</h4><p style="font-size:13px;color:var(--muted);">'+esc(e instanceof TypeError ? 'Could not reach Applio. Check your connection and try again.' : (e.message||'Please try again.'))+'</p></div>';
   }
 }
 
@@ -367,13 +365,6 @@ function _parseQuestions(raw) {
   if (out.length) return out;
   return raw.split('\n').filter(function(l){ return l.trim().length > 10; })
     .map(function(q){ return { question: q.replace(/^[\d]+[.):]\s*/, '').trim(), category: 'General', tip: '' }; });
-}
-
-function _noteTrial(t) {
-  if (typeof CURRENT_USER !== 'undefined' && CURRENT_USER && t && t.feature) {
-    CURRENT_USER.aiTrials = CURRENT_USER.aiTrials || {};
-    CURRENT_USER.aiTrials[t.feature] = t.used;
-  }
 }
 
 // ── Practice Mode ──
@@ -473,7 +464,7 @@ function _renderPracticeQuestion() {
   // Top bar: exit, category, counter, timer
   html += '<div class="ip-practice-top">'
     + '<div class="ip-practice-left">'
-    + '<button class="btn btn-ghost btn-xs" id="_pexit" title="Exit practice (answers are saved)">'+ICON('arrow-left','ico ico-sm')+' Exit</button>'
+    + '<button class="btn btn-ghost btn-xs" id="_pexit" title="Exit practice (answers are saved)">'+ICON('arrowLeft','ico ico-sm')+' Exit</button>'
     + '<span class="ip-cat-pill" style="color:'+catColor+'; background:'+catColor+'22; border:1px solid '+catColor+'44;">'+esc(q.category || 'Question')+'</span>'
     + '<span class="ip-q-counter">'+(_practiceIdx+1)+' of '+total+'</span>'
     + '</div>'
@@ -492,9 +483,9 @@ function _renderPracticeQuestion() {
   html += '<div class="ip-practice-left-col">';
   html += '<div class="ip-question-text">'+esc(q.question)+'</div>';
   if (q.tip) {
-    html += '<details class="ip-tip" open><summary>'+ICON('bulb','ico ico-sm')+' Coaching tip</summary><p>'+esc(q.tip)+'</p></details>';
+    html += '<details class="ip-tip" open><summary>'+ICON('sparkle','ico ico-sm')+' Coaching tip</summary><p>'+esc(q.tip)+'</p></details>';
   }
-  html += '<button class="btn btn-ghost btn-sm" id="_pall" style="margin-top:14px;">'+ICON('grid','ico ico-sm')+' All Questions</button>';
+  html += '<button class="btn btn-ghost btn-sm" id="_pall" style="margin-top:14px;">'+ICON('clipboard','ico ico-sm')+' All Questions</button>';
   html += '</div>';
 
   // Right column: answer area + feedback
@@ -516,8 +507,8 @@ function _renderPracticeQuestion() {
   // Actions
   html += '<div class="ip-actions">'
     + '<button class="btn btn-primary btn-sm" id="_psubmit">'+ICON('sparkle','ico ico-sm')+' Get AI Feedback</button>';
-  if (_practiceIdx > 0) html += '<button class="btn btn-ghost btn-sm" id="_pprev">'+ICON('arrow-left','ico ico-sm')+' Previous</button>';
-  if (_practiceIdx < total - 1) html += '<button class="btn btn-secondary btn-sm" id="_pnext">Next '+ICON('arrow-right','ico ico-sm')+'</button>';
+  if (_practiceIdx > 0) html += '<button class="btn btn-ghost btn-sm" id="_pprev">'+ICON('arrowLeft','ico ico-sm')+' Previous</button>';
+  if (_practiceIdx < total - 1) html += '<button class="btn btn-secondary btn-sm" id="_pnext">Next '+ICON('arrowRight','ico ico-sm')+'</button>';
   html += '</div>';
 
   // Feedback slot
@@ -578,7 +569,6 @@ function _renderPracticeQuestion() {
       });
       if (!r.ok) throw new Error('AI failed');
       var data = await r.json();
-      if (data._trial) _noteTrial(data._trial);
       var score = data.score || 0;
       var scoreCls = score >= 75 ? 'good' : score >= 50 ? 'fair' : 'low';
       var bd = data.breakdown || null;
@@ -627,7 +617,7 @@ function _renderAllQuestions() {
   var html = '<div class="ip-practice-card">'
     + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">'
     + '<h3 style="font-size:16px;font-weight:700;">All Questions ('+_practiceQs.length+')</h3>'
-    + '<button class="btn btn-ghost btn-xs" onclick="_renderPracticeQuestion()">'+ICON('arrow-left','ico ico-sm')+' Back to practice</button>'
+    + '<button class="btn btn-ghost btn-xs" onclick="_renderPracticeQuestion()">'+ICON('arrowLeft','ico ico-sm')+' Back to practice</button>'
     + '</div>';
 
   html += _practiceQs.map(function(q2, i) {
@@ -722,16 +712,6 @@ document.getElementById('role').addEventListener('keydown', function(e) { if (e.
     await loadCurrentUser();
     document.getElementById('ip-title').innerHTML = ICON('mic') + ' <span>AI Interview Prep</span>';
     document.getElementById('gen-btn').innerHTML = ICON('sparkle') + ' <span>Generate Questions</span>';
-    var planPill = document.getElementById('plan-pill');
-    if (isPaid()) planPill.innerHTML = '<button class="pill success" onclick="openBillingPortal()" style="cursor:pointer;">'+ICON('crown','ico ico-sm')+' '+planLabel()+'</button>';
-    else planPill.innerHTML = '<a class="btn btn-primary btn-xs" href="pricing">'+ICON('sparkle','ico ico-sm')+' <span>Upgrade</span></a>';
-    if (isFree()) {
-      var note = document.getElementById('ip-free-note');
-      if (note) {
-        note.style.display = '';
-        note.innerHTML = ICON('sparkle','ico ico-xs') + ' Interview Prep is <strong style="color:var(--accent);">free</strong> for everyone.';
-      }
-    }
     // Pre-fill role from resume
     try {
       var rz = JSON.parse(localStorage.getItem('hf_resume') || '{}');

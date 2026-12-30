@@ -416,26 +416,7 @@ function _showPrintTip() {
 }
 
 async function tryExport(fmt) {
-  // Free users have a download limit. Premium/Lifetime: unlimited.
-  // Only enforce it when we actually know who they are: downloadsLeft() returns 0 for
-  // an unknown user, which reads as "exhausted" and would tell someone who has
-  // downloaded nothing to upgrade. If the server never answered, fail open (the same
-  // choice the increment call below already makes) and let the server enforce the
-  // real entitlement.
-  if (CURRENT_USER && isFree()) {
-    if (downloadsLeft() <= 0) { showUpgradeModal('downloads'); return; }
-    // Increment server-side
-    try {
-      const r = await fetch(window.HIREFLOW_CONFIG.API_URL + '/downloads/increment', {
-        method: 'POST',
-        headers: { Authorization: 'Bearer ' + TOKEN }
-      });
-      const data = await r.json();
-      if (!data.allowed) { showUpgradeModal('downloads'); return; }
-      CURRENT_USER.downloadsUsed = data.downloadsUsed;
-      updatePills();
-    } catch(e) { console.warn('download tracking failed', e); }
-  }
+  // Downloads are unlimited for everyone, so there is nothing to count or gate here.
   if (fmt === 'pdf') {
     try {
       const rendered = await downloadAuthoritativePdf();
@@ -908,25 +889,17 @@ function updatePills() {
   ['acct-avatar', 'acct-avatar-lg'].forEach(function (id) { const el = document.getElementById(id); if (el) el.textContent = initials; });
   const emEl = document.getElementById('acct-email'); if (emEl) emEl.textContent = acctEmail || 'Account';
   const _admin = (typeof isAdmin === 'function' && isAdmin());
-  const plEl = document.getElementById('acct-plan-label'); if (plEl) plEl.textContent = _admin ? 'Admin · full access' : (isPaid() ? (planLabel() + ' plan') : 'Free plan');
-  const mgRow = document.getElementById('acct-manage-sub'); if (mgRow) mgRow.style.display = (isPaid() && !_admin) ? '' : 'none';
+  const plEl = document.getElementById('acct-plan-label'); if (plEl) plEl.textContent = _admin ? 'Admin · full access' : 'Everything free';
   const adRow = document.getElementById('acct-admin-console'); if (adRow) adRow.style.display = _admin ? '' : 'none';
   if (_admin) {
     planPill.innerHTML = `<span class="pill success" title="Admin, full access">${ICON('crown','ico ico-sm')} Admin</span>`;
     dlPill.style.display = 'none';
     info.textContent = 'Admin, unlimited downloads';
-  } else if (isPaid()) {
-    planPill.innerHTML = `<button class="pill success" onclick="openBillingPortal()" style="cursor:pointer;">${ICON('crown','ico ico-sm')} ${planLabel()}</button>`;
-    dlPill.style.display = 'none';
-    info.textContent = 'Unlimited downloads on your plan';
   } else {
-    planPill.innerHTML = `<a class="btn btn-primary btn-xs" href="pricing">${ICON('sparkle','ico ico-sm')} <span>Upgrade</span></a>`;
-    const left = downloadsLeft();
-    const used = CURRENT_USER?.downloadsUsed || 0;
-    const lim = CURRENT_USER?.downloadLimit || 10;
-    dlPill.style.display = '';
-    dlPill.innerHTML = `<span class="pill" style="background:var(--bg-2);color:var(--muted);border:1px solid var(--border);">${ICON('download','ico ico-sm')} ${used} of ${lim} free downloads used</span>`;
-    info.innerHTML = `${left} of ${lim} downloads left this month on Free plan. <a href="pricing" style="color:var(--accent);">Go unlimited →</a>`;
+    // Applio is free and unlimited: no quota pill, no upgrade prompt.
+    if (planPill) planPill.innerHTML = '';
+    dlPill.style.display = 'none';
+    info.textContent = 'Unlimited downloads, no watermark. Always free.';
   }
 }
 
@@ -944,10 +917,8 @@ function updatePills() {
   await loadCurrentUser();
   // The guard at the top of this file only catches a MISSING token. An expired or
   // revoked one (they last 30 days) sails past it; loadCurrentUser then clears the
-  // dead token and leaves CURRENT_USER null, and the page carries on as an unknown
-  // user, where downloadsLeft() reads 0 and Export tells someone who has downloaded
-  // nothing that they've "used all 10 free downloads" and should upgrade. Send them
-  // to sign in and bring them straight back here instead.
+  // dead token and leaves CURRENT_USER null, and the page would carry on as an unknown
+  // user. Send them to sign in and bring them straight back here instead.
   // Detect it by the token disappearing, NOT by a null user: loadCurrentUser clears
   // hf_token only on a real 401/403. A network blip with no cached identity also
   // leaves CURRENT_USER null, and bouncing those users to sign in would log them out

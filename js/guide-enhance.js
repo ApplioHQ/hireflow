@@ -29,7 +29,7 @@
       + '.gx-cta-s{font-size:12px;color:var(--muted);margin-bottom:11px;}'
       + '.gx-cta .btn{width:100%;}'
       + '.gx-links{display:flex;flex-direction:column;gap:9px;}'
-      + '.gx-links a{font-size:13px;color:var(--accent);text-decoration:none;}'
+      + '.gx-links a{font-size:13px;color:var(--accent-text);text-decoration:none;}'
       + '.gx-links a:hover{text-decoration:underline;}'
       + '@media(max-width:980px){.gd-wrap.gx-wide{max-width:760px;}.gx-layout{grid-template-columns:1fr;gap:0;}.gx-side{position:static;margin-top:16px;}.gx-side .gx-toc-card{display:none;}}';
     document.head.appendChild(st);
@@ -42,7 +42,7 @@
     if (!sec) return null;
     if (!sec.id) sec.id = 'gx-' + slug(h.textContent).slice(0, 40);
     var label = h.textContent.trim();
-    return { id: sec.id, label: label.length > 30 ? label.slice(0, 28) + '…' : label };
+    return { id: sec.id, label: label.length > 60 ? label.slice(0, 58) + '…' : label };
   }).filter(Boolean);
 
   var rel = [];
@@ -54,8 +54,8 @@
   side.className = 'gx-side';
   side.innerHTML =
     (toc.length >= 3 ? '<div class="gx-card gx-toc-card"><div class="gx-label">On this page</div><nav class="gx-toc" aria-label="On this page">' + toc.map(function (t) { return '<a href="#' + t.id + '">' + t.label + '</a>'; }).join('') + '</nav></div>' : '')
-    + '<div class="gx-card gx-cta"><div class="gx-cta-h">Build an ATS-ready resume free</div><div class="gx-cta-s">Score it against any job in seconds.</div><a class="btn btn-primary" href="/login?mode=signup">Build resume free</a></div>'
-    + '<div class="gx-card"><div class="gx-label">Free tools</div><div class="gx-links"><a href="/ats-checker">Free ATS checker &rarr;</a><a href="/resume-templates">Resume templates &rarr;</a><a href="/resume-examples">Resume examples &rarr;</a></div></div>'
+    + '<div class="gx-card gx-cta"><div class="gx-cta-h">Build an ATS-ready resume free</div><div class="gx-cta-s">Score it against any job in seconds.</div><a class="btn btn-primary" href="/editor">Build resume free</a></div>'
+    + '<div class="gx-card"><div class="gx-label">Free tools</div><div class="gx-links"><a href="/ats-checker">Free ATS checker &rarr;</a><a href="/resume-templates/">Resume templates &rarr;</a><a href="/resume-examples/">Resume examples &rarr;</a></div></div>'
     + (rel.length ? '<div class="gx-card"><div class="gx-label">Keep reading</div><div class="gx-links">' + rel.map(function (r) { return '<a href="' + r.href + '">' + r.text + '</a>'; }).join('') + '</div></div>' : '');
 
   var layout = document.createElement('div'); layout.className = 'gx-layout';

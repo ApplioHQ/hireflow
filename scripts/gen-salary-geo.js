@@ -5,6 +5,8 @@
    Existing files are NOT overwritten (idempotent). */
 const fs = require('fs');
 const path = require('path');
+const { siteHeader, activeFor, headAssets, bodyAssets } = require('./lib/site-header.js');
+const hdr = rel => siteHeader({ active: activeFor(rel), rel });
 
 const ROOT = process.cwd();
 const BASE = 'https://appliohq.com';
@@ -107,6 +109,7 @@ function makePage(role, city) {
 }
 </script>
 <link rel="stylesheet" href="/css/styles.css">
+${headAssets()}
 <link rel="stylesheet" href="/css/skeleton.css">
 <script src="/js/theme.js"></script>
 <style>
@@ -120,7 +123,7 @@ function makePage(role, city) {
   .sw-result { display: none; }
   .sw-result.show { display: block; }
   .sw-numbers { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin: 20px 0; }
-  .sw-num { text-align: center; padding: 16px 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-0); }
+  .sw-num { min-width: 0; text-align: center; padding: 16px 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-0); }
   .sw-num-label { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
   .sw-num-val { font-size: 28px; font-weight: 800; letter-spacing: -.5px; }
   .sw-num-val.median { color: var(--accent-text); }
@@ -143,14 +146,8 @@ function makePage(role, city) {
 </style>
 </head>
 <body class="app-body-scroll">
-<header class="app-topbar">
-  <a href="/" class="brand"><img src="/logo.jpeg" class="brand-logo" alt="Applio"><span>Applio</span></a>
-  <div class="topbar-right">
-    <a class="btn btn-ghost btn-sm" href="/login">Sign in</a>
-    <a class="btn btn-primary btn-sm" href="/login?mode=signup">Build resume free</a>
-  </div>
-</header>
-<main class="sw-wrap">
+${hdr(`salary/${role.slug}/${city.slug}.html`)}
+<main id="main-content" class="sw-wrap">
   <nav class="sw-crumb">
     <a href="/">Home</a> ›
     <a href="/salary">Salary Insights</a> ›
@@ -233,7 +230,7 @@ ${CITIES.filter(c => c.slug !== city.slug).slice(0,8).map(c =>
   <div class="sw-cta">
     <h2>Land a higher-paying ${esc(role.title)} role</h2>
     <p>Build a resume that passes ATS filters and shows your measurable impact. Free to start, no credit card.</p>
-    <a class="btn btn-primary" href="/login?mode=signup">Build your resume free</a>
+    <a class="btn btn-primary" href="/editor">Build your resume free</a>
     <div style="margin-top:10px;"><a href="${canonicalRole}" style="font-size:13px;color:var(--muted);">${esc(role.title)} resume examples →</a></div>
   </div>
 </main>
@@ -282,6 +279,7 @@ ${CITIES.filter(c => c.slug !== city.slug).slice(0,8).map(c =>
   });
 })();
 </script>
+${bodyAssets()}
 </body>
 </html>`;
 }
@@ -298,6 +296,7 @@ function makeHubPage() {
 <link rel="canonical" href="${BASE}/salary">
 <link rel="icon" href="/logo.ico">
 <link rel="stylesheet" href="/css/styles.css">
+${headAssets()}
 <script src="/js/theme.js"></script>
 <style>
   .sh-wrap { max-width: 800px; margin: 0 auto; padding: 32px 20px 80px; }
@@ -314,14 +313,8 @@ function makeHubPage() {
 </style>
 </head>
 <body class="app-body-scroll">
-<header class="app-topbar">
-  <a href="/" class="brand"><img src="/logo.jpeg" class="brand-logo" alt="Applio"><span>Applio</span></a>
-  <div class="topbar-right">
-    <a class="btn btn-ghost btn-sm" href="/login">Sign in</a>
-    <a class="btn btn-primary btn-sm" href="/login?mode=signup">Build resume free</a>
-  </div>
-</header>
-<main class="sh-wrap">
+${hdr('salary/index.html')}
+<main id="main-content" class="sh-wrap">
   <h1>Salary Insights</h1>
   <p class="sh-sub">Live market data for 20 roles across 15 major US cities, powered by real job listings. Click any role + city to see median pay, 25th and 75th percentile.</p>
   <div class="sh-grid">
@@ -334,9 +327,10 @@ ${CITIES.slice(0,6).map(c => `      <a href="/salary/${role.slug}/${c.slug}">${e
   <div class="sh-cta">
     <h2>Negotiate with data</h2>
     <p>Know your market rate, then build a resume that earns it. Applio is free to start.</p>
-    <a class="btn btn-primary" href="/login?mode=signup">Build resume free</a>
+    <a class="btn btn-primary" href="/editor">Build resume free</a>
   </div>
 </main>
+${bodyAssets()}
 </body>
 </html>`;
 }
@@ -354,6 +348,7 @@ function makeRoleHubPage(role) {
 <link rel="canonical" href="${BASE}/salary/${role.slug}">
 <link rel="icon" href="/logo.ico">
 <link rel="stylesheet" href="/css/styles.css">
+${headAssets()}
 <script src="/js/theme.js"></script>
 <style>
   .sr-wrap { max-width: 680px; margin: 0 auto; padding: 32px 20px 80px; }
@@ -365,14 +360,8 @@ function makeRoleHubPage(role) {
 </style>
 </head>
 <body class="app-body-scroll">
-<header class="app-topbar">
-  <a href="/" class="brand"><img src="/logo.jpeg" class="brand-logo" alt="Applio"><span>Applio</span></a>
-  <div class="topbar-right">
-    <a class="btn btn-ghost btn-sm" href="/login">Sign in</a>
-    <a class="btn btn-primary btn-sm" href="/login?mode=signup">Build resume free</a>
-  </div>
-</header>
-<main class="sr-wrap">
+${hdr(`salary/${role.slug}/index.html`)}
+<main id="main-content" class="sr-wrap">
   <nav style="font-size:12.5px;color:var(--muted);margin-bottom:16px;">
     <a href="/" style="color:var(--muted)">Home</a> › <a href="/salary" style="color:var(--muted)">Salary Insights</a> › ${esc(role.title)}
   </nav>
@@ -382,6 +371,7 @@ function makeRoleHubPage(role) {
 ${CITIES.map(c => `    <a href="/salary/${role.slug}/${c.slug}">${esc(c.display)}</a>`).join('\n')}
   </div>
 </main>
+${bodyAssets()}
 </body>
 </html>`;
 }

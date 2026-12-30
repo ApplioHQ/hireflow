@@ -51,6 +51,7 @@
   /* ---- Centered empty state ---- */
   .ap-input-area { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: calc(100vh - 180px); transition: min-height .4s var(--ease-out); }
   .ap-input-area.ap-has-results { min-height: 0; justify-content: flex-start; }
+  @media (max-width: 640px) { .ap-input-area { min-height: 0; justify-content: flex-start; padding-top: 16px; } }
   .ap-hero { text-align: center; margin-bottom: 24px; }
   .ap-hero h1 { font-size: 22px; font-weight: 800; color: var(--text); margin: 0 0 6px; }
   .ap-hero p { font-size: 14px; color: var(--muted); max-width: 420px; margin: 0 auto; line-height: 1.5; }
@@ -67,19 +68,19 @@
   .ap-run-btn { flex-shrink: 0; padding: 8px 22px; }
 
   /* ---- Options row ---- */
-  .ap-opts-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; width: 100%; max-width: 660px; }
-  .ap-opt-field { display: inline-flex; align-items: center; gap: 0; }
-  .ap-opt-field label { font-size: 11px; font-weight: 600; color: var(--muted); padding-right: 5px; white-space: nowrap; }
-  .ap-input, .ap-select { box-sizing: border-box; padding: 5px 8px; font: inherit; font-size: 12px; background: var(--bg-1); border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--text); width: 90px; }
-  .ap-select { width: 105px; }
+  .ap-opts-row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin-top: 10px; width: 100%; max-width: 820px; }
+  .ap-opt-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 160px; }
+  .ap-opt-field label { font-size: 11.5px; font-weight: 600; color: var(--muted); letter-spacing: .02em; text-transform: uppercase; }
+  .ap-input, .ap-select { box-sizing: border-box; padding: 9px 12px; font: inherit; font-size: 13.5px; background: var(--bg-1); border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--text); width: 100%; min-width: 0; }
+  .ap-select { padding-right: 32px; appearance: none; background-image: linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%); background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; }
   .ap-input:focus, .ap-select:focus { outline: none; border-color: var(--accent); }
   .ap-opts-sep { width: 1px; height: 16px; background: var(--border); margin: 0 2px; }
   .ap-resume-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--muted); margin-left: auto; }
-  .ap-resume-pill a { color: var(--accent); font-weight: 600; }
-  .ap-resume-pill .ap-rp-ok { color: #22c55e; }
+  .ap-resume-pill a { color: var(--accent-text); font-weight: 600; }
+  .ap-resume-pill .ap-rp-ok { color: var(--success-text); }
 
   /* ---- Shortcut hint (features removed - redundant with description) ---- */
-  .ap-shortcut { text-align: center; margin-top: 18px; font-size: 11px; color: var(--muted); opacity: .5; }
+  .ap-shortcut { text-align: center; margin-top: 18px; font-size: 11px; color: var(--muted); }
   .ap-shortcut kbd { display: inline-block; padding: 1px 5px; border: 1px solid var(--border); border-radius: 4px; font-size: 10px; font-family: var(--font-mono, monospace); background: var(--bg-1); margin: 0 1px; }
 
   /* ---- Loading ---- */
@@ -91,7 +92,10 @@
   /* ---- Two-column results ---- */
   .ap-results { margin-top: 16px; display: none; }
   .ap-results.show { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 14px; }
-  @media (max-width: 800px) { .ap-results.show { grid-template-columns: 1fr; } }
+  @media (max-width: 800px) { .ap-results.show { grid-template-columns: minmax(0, 1fr); } }
+  .ap-results > * { min-width: 0; } .ap-results { overflow-wrap: break-word; }
+  .ap-results > .ap-verify { grid-column: 1 / -1; }
+  .ap-results :is(.ap-cover, .ap-chip, .ap-diff, .ap-bullet-side, .ap-list, .ap-verdict-why) { overflow-wrap: anywhere; }
 
   /* Shared card */
   .ap-card { background: var(--bg-1); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 18px; animation: apFadeUp .4s var(--ease-out) both; }
@@ -144,6 +148,7 @@
   .ap-apply-bar { display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: color-mix(in srgb, var(--accent) 8%, var(--bg-1)); border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); border-radius: var(--r-lg); }
   .ap-apply-bar .ap-ab-text { flex: 1; font-size: 13px; color: var(--text); font-weight: 600; }
   .ap-apply-bar .ap-ab-sub { font-weight: 400; color: var(--muted); font-size: 12px; }
+  .ap-apply-bar > .btn { flex-shrink: 0; white-space: nowrap; }
 
   /* Section headers inside content cards */
   .ap-sec-hd { font-size: 14px; font-weight: 800; margin-bottom: 4px; display: flex; align-items: center; gap: 8px; color: var(--text); }
@@ -181,9 +186,6 @@
   .ap-next-sub { font-size: 11.5px; color: var(--muted); margin-top: 1px; }
 
   .ap-fail { font-size: 12.5px; color: #f59e0b; margin-top: 10px; }
-  .ap-upgrade { text-align: center; padding: 26px; }
-  .ap-upgrade h3 { font-size: 17px; font-weight: 800; margin-bottom: 6px; }
-  .ap-upgrade p { color: var(--muted); font-size: 14px; margin-bottom: 14px; }
 </style>
 <link rel="manifest" href="/manifest.json">
 <meta name="theme-color" content="#111113">
@@ -204,13 +206,14 @@
 </header>
 
 <main class="ap-wrap">
+  <div id="active-resume-strip"></div>
   <div class="ap-input-area" id="ap-input-area">
     <div class="ap-hero" id="ap-hero-block">
       <h1>Application Autopilot</h1>
       <p>Paste a job description. Get a fit verdict, tailored resume, cover letter, and missing keywords.</p>
     </div>
     <div class="ap-ta-card">
-      <textarea id="ap-jd" class="ap-ta" placeholder="Paste the full job description here..."></textarea>
+      <textarea id="ap-jd" autocomplete="off" class="ap-ta" placeholder="Paste the full job description here..."></textarea>
       <div class="ap-ta-toolbar">
         <div class="ap-ta-left">
           <button class="ap-paste-btn" id="ap-paste-clip" type="button"></button>
@@ -221,15 +224,15 @@
     <div class="ap-opts-row">
       <div class="ap-opt-field">
         <label for="ap-role">Role</label>
-        <input id="ap-role" class="ap-input" type="text" placeholder="e.g. Senior PM" maxlength="120">
+        <input id="ap-role" autocomplete="off" class="ap-input" type="text" placeholder="e.g. Senior PM" maxlength="120">
       </div>
       <div class="ap-opt-field">
         <label for="ap-company">Company</label>
-        <input id="ap-company" class="ap-input" type="text" placeholder="e.g. Acme" maxlength="120">
+        <input id="ap-company" autocomplete="off" class="ap-input" type="text" placeholder="e.g. Acme" maxlength="120">
       </div>
       <div class="ap-opt-field">
         <label for="ap-tone">Tone</label>
-        <select id="ap-tone" class="ap-select">
+        <select id="ap-tone" autocomplete="off" class="ap-select">
           <option value="professional">Professional</option>
           <option value="enthusiastic">Enthusiastic</option>
           <option value="confident">Confident</option>
@@ -249,7 +252,9 @@
 <script src="js/config.js"></script>
 <script src="js/icons.js"></script>
 <script src="js/notify.js"></script>
+<link rel="stylesheet" href="css/polish-non-ai.css">
 <script src="js/plan.js"></script>
+<script src="js/active-resume.js" defer></script>
 <script src="js/ats-engine.js"></script>
 <script src="js/health-badge.js"></script>
 <script src="js/jobsync.js"></script>
@@ -259,9 +264,6 @@
   try {
     await loadCurrentUser();
     document.getElementById('ap-run').innerHTML = ICON('sparkle') + ' <span>Run Autopilot</span>';
-    var planPill = document.getElementById('plan-pill');
-    if (isPaid()) planPill.innerHTML = '<button class="pill success" onclick="openBillingPortal()" style="cursor:pointer;">'+ICON('crown','ico ico-sm')+' '+planLabel()+'</button>';
-    else planPill.innerHTML = '';
   } catch(e) {
     document.getElementById('ap-run').innerHTML = ICON('sparkle') + ' <span>Run Autopilot</span>';
   }

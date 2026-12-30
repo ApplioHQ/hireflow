@@ -969,6 +969,8 @@ dialog::backdrop{background:rgba(0,0,0,.6);overflow:hidden;overscroll-behavior:c
 <script src="js/plan.js"></script>
 <script>
 var API = window.HIREFLOW_CONFIG.API_URL;
+// A section hash is re-applied by setupNav once data loads; the browser's saved offset is from a shorter page.
+if(location.hash.length>1&&[].some.call(document.querySelectorAll('#admin-nav a'),function(a){return a.hash===location.hash;}))history.scrollRestoration='manual';
 var TOKEN = localStorage.getItem('hf_token');
 if (!TOKEN) location.href = 'login';
 var ALL_USERS = [];
@@ -2672,11 +2674,14 @@ function setupNav(){
   var nav=document.getElementById('admin-nav');if(!nav)return;
   var links=Array.prototype.slice.call(nav.querySelectorAll('a'));
   var bands=links.map(function(link){return document.querySelector(link.hash);});
-  var current=-1;
+  var current=-1,pinned=null,settleTimer=0,capTimer=0;
   function update(){
     var index=0;
-    bands.forEach(function(band,i){if(band.getBoundingClientRect().top<=90)index=i;});
-    if(window.scrollY+innerHeight>=document.documentElement.scrollHeight-2)index=bands.length-1;
+    if(pinned)index=bands.indexOf(pinned);
+    else{
+      bands.forEach(function(band,i){if(band.getBoundingClientRect().top<=90)index=i;});
+      if(window.scrollY+innerHeight>=document.documentElement.scrollHeight-2)index=bands.length-1;
+    }
     if(index===current)return;
     current=index;
     links.forEach(function(link,i){
@@ -2688,9 +2693,37 @@ function setupNav(){
     var left=active.getBoundingClientRect().left-nav.getBoundingClientRect().left;
     if(left<0||left+active.offsetWidth>nav.clientWidth)nav.scrollLeft+=left-20;
   }
-  bands.forEach(function(band){band.tabIndex=-1;});
+  // Sections fill in after the browser's single fragment jump (and a reload restores the old, shorter
+  // page's offset), so keep a targeted section at the top until loading settles or the user scrolls.
+  function hold(){if(pinned)pinned.scrollIntoView({block:'start',behavior:'instant'});}
+  function release(){
+    if(!pinned)return;
+    pinned=null;clearTimeout(settleTimer);clearTimeout(capTimer);update();
+  }
+  function settle(){clearTimeout(settleTimer);settleTimer=setTimeout(function(){if(_refreshing)settle();else release();},1200);}
+  function pin(band){
+    if(!band)return;
+    pinned=band;hold();update();settle();
+    clearTimeout(capTimer);capTimer=setTimeout(release,30000);
+  }
+  function bandForHash(){
+    for(var i=0;i<links.length;i++)if(location.hash.length>1&&links[i].hash===location.hash)return bands[i];
+    return null;
+  }
+  ['wheel','touchstart','keydown','pointerdown'].forEach(function(type){window.addEventListener(type,release,{capture:true,passive:true});});
+  // A new hash is pinned by hashchange, after the browser's own jump (history, :target and focus stay
+  // native, and the previous entry keeps its own scroll offset). Re-clicking the current hash fires no hashchange.
+  links.forEach(function(link,i){link.addEventListener('click',function(){
+    if(location.hash===link.hash)setTimeout(function(){pin(bands[i]);},0);
+  });});
+  // Back/Forward or an edited hash replaces any earlier hold; a hash with no section restores natively.
+  window.addEventListener('hashchange',function(){release();pin(bandForHash());});
   window.addEventListener('scroll',update,{passive:true});
   window.addEventListener('resize',update);
+  // The sections' container, not body: body is viewport-height here and the content overflows it.
+  if(window.ResizeObserver)new ResizeObserver(function(){if(pinned){hold();settle();}update();}).observe(nav.closest('main')||document.body);
+  bands.forEach(function(band){band.tabIndex=-1;});
+  pin(bandForHash());
   update();
 }
 

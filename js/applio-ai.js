@@ -107,7 +107,7 @@
         ctx.fillStyle = COLORS[c]; ctx.beginPath(); ctx.arc(SX[nn], SY[nn], SR[nn], 0, TAU); ctx.fill(); } }
     };
     var tweens = [];
-    var runTweens = function (now) { for (var i = tweens.length - 1; i >= 0; i--) { var tw = tweens[i];
+    var runTweens = function (now) { for (var i = tweens.length - 1; i >= 0; i--) { var tw = tweens[i]; if (!tw) continue; // a done() callback may destroy() and empty the list
       var p = Math.min(1, (now - tw.t0) / tw.dur), e = (tw.ease || EIO)(p); P[tw.key] = tw.from + (tw.to - tw.from) * e;
       if (p >= 1) { tweens.splice(i, 1); if (tw.done) tw.done(); } } };
     var frame = function (now) { raf = 0; if (dead) return;

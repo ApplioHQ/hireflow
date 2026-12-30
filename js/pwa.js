@@ -2,8 +2,9 @@
    - Android/Chrome: a bottom banner shown after `beforeinstallprompt`.
    - iOS Safari: a one-time hint pointing at the Share button (iOS never fires
      an install event, so we nudge instead).
-   Dismissals are remembered so neither one nags. The banner is suppressed on the
-   editor so it never sits over someone's work. */
+   Only signed-in users on app pages (editor, dashboard, ...) see it, once, a few
+   seconds after load. Dismissals are remembered so neither one nags; anyone who
+   dismissed it can still install from the profile page's "Install app" button. */
 (function () {
   'use strict';
 
@@ -25,11 +26,14 @@
       window.navigator.standalone === true;
   }
 
-  // Keep the prompt off the editor (and the live preview iframe) so it is never in the way.
   var path = location.pathname.toLowerCase();
-  var SUPPRESS = /(^|\/)editor(\.html)?(\/|$)/.test(path) || window.top !== window.self;
+  var APP_PAGE = /^\/(editor|dashboard|jobs|cover-letter|letters|interview|match|autopilot|assistant|profile|export)(\.html)?\/?$/.test(path);
+  var SIGNED_IN = !!lsGet('hf_token');
+  var AUTO_DELAY = 4000;
 
-  if (isStandalone() || SUPPRESS) return;
+  // Never inside the live preview iframe, never once installed.
+  if (isStandalone() || window.top !== window.self) return;
+  var AUTO = APP_PAGE && SIGNED_IN;
 
   // ---- Shared card styling, matched to the Applio dark brand. ----
   function cardShell() {
@@ -58,14 +62,39 @@
   window.addEventListener('beforeinstallprompt', function (e) {
     e.preventDefault();
     deferredPrompt = e;
-    if (lsGet(LS_INSTALL)) return;
-    showInstallBanner();
+    revealInstallButtons();
+    if (!AUTO || lsGet(LS_INSTALL)) return;
+    setTimeout(function () { if (deferredPrompt && !document.querySelector('[data-applio-install]')) showInstallBanner(); }, AUTO_DELAY);
   });
 
   window.addEventListener('appinstalled', function () {
     lsSet(LS_INSTALL, '1');
     deferredPrompt = null;
+    revealInstallButtons();
   });
+
+  // Opt-in entry point: any [data-install-app] button (profile page) installs on demand.
+  function canInstall() { return !!deferredPrompt || (isIos() && !isStandalone()); }
+  function revealInstallButtons() {
+    var btns = document.querySelectorAll('[data-install-app]');
+    for (var i = 0; i < btns.length; i++) btns[i].hidden = !canInstall();
+  }
+  function installNow() {
+    if (deferredPrompt) {
+      var p = deferredPrompt;
+      deferredPrompt = null;
+      p.prompt();
+      p.userChoice.finally(function () { lsSet(LS_INSTALL, '1'); revealInstallButtons(); });
+    } else if (isIos()) {
+      showIosHint();
+    }
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-install-app]');
+    if (b) { e.preventDefault(); installNow(); }
+  });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', revealInstallButtons);
+  else revealInstallButtons();
 
   function showInstallBanner() {
     var el = cardShell();
@@ -78,18 +107,19 @@
         '</div>' +
         '<button data-x aria-label="Dismiss" style="background:none;border:none;color:rgba(255,255,255,.5);font-size:20px;line-height:1;cursor:pointer;padding:4px">&times;</button>' +
       '</div>' +
-      '<button data-go style="width:100%;margin-top:12px;background:#6d4dfc;color:#fff;border:none;border-radius:11px;padding:11px;font-size:14px;font-weight:500;cursor:pointer">Add to home screen</button>';
+      '<div style="display:flex;gap:8px;margin-top:12px">' +
+        '<button data-later style="flex:0 0 auto;background:none;border:1px solid rgba(255,255,255,.16);color:rgba(255,255,255,.8);border-radius:11px;padding:11px 14px;font-size:14px;cursor:pointer">Not now</button>' +
+        '<button data-go style="flex:1;background:#6d4dfc;color:#fff;border:none;border-radius:11px;padding:11px;font-size:14px;font-weight:500;cursor:pointer">Add to home screen</button>' +
+      '</div>';
+    el.setAttribute('data-applio-install', '');
 
     document.body.appendChild(el);
     reveal(el);
 
-    el.querySelector('[data-x]').addEventListener('click', function () { lsSet(LS_INSTALL, '1'); hide(el); });
-    el.querySelector('[data-go]').addEventListener('click', function () {
-      hide(el);
-      if (!deferredPrompt) return;
-      deferredPrompt.prompt();
-      deferredPrompt.userChoice.finally(function () { lsSet(LS_INSTALL, '1'); deferredPrompt = null; });
-    });
+    function dismiss() { lsSet(LS_INSTALL, '1'); hide(el); }
+    el.querySelector('[data-x]').addEventListener('click', dismiss);
+    el.querySelector('[data-later]').addEventListener('click', dismiss);
+    el.querySelector('[data-go]').addEventListener('click', function () { hide(el); installNow(); });
   }
 
   // ---- iOS Safari hint ----
@@ -102,15 +132,16 @@
 
   // Show on ANY iOS browser: every one adds to the home screen via its Share
   // menu, so don't exclude Chrome/Firefox/etc. Keeps showing until dismissed.
-  if (isIos() && !lsGet(LS_IOS)) {
+  if (AUTO && isIos() && !lsGet(LS_IOS)) {
     window.addEventListener('load', function () {
-      setTimeout(showIosHint, 2600);
+      setTimeout(showIosHint, AUTO_DELAY);
     });
   }
 
   function showIosHint() {
-    if (isStandalone()) return;
+    if (isStandalone() || document.querySelector('[data-applio-install]')) return;
     var el = cardShell();
+    el.setAttribute('data-applio-install', '');
     el.innerHTML =
       '<div style="display:flex;gap:11px;align-items:flex-start">' +
         '<div style="width:32px;height:32px;border-radius:9px;background:#6d4dfc;display:flex;align-items:center;justify-content:center;flex:0 0 auto">' +

@@ -4,6 +4,8 @@
    Existing pages are NEVER overwritten (skip if file exists). */
 const fs = require('fs');
 const path = require('path');
+const { siteHeader, activeFor, headAssets, bodyAssets } = require('./lib/site-header.js');
+const hdr = rel => siteHeader({ active: activeFor(rel), rel });
 
 const ROOT = process.cwd();
 const DIR = path.join(ROOT, 'resume-examples');
@@ -381,6 +383,7 @@ function pageHTML(r) {
 <meta name="twitter:description" content="${esc(r.meta)}">
 ${ld.map(o => `<script type="application/ld+json">\n${JSON.stringify(o, null, 2)}\n</script>`).join('\n')}
 <link rel="stylesheet" href="/css/styles.css">
+${headAssets()}
 <script src="/js/theme.js"></script>
 <style>
   .gd-wrap { max-width: 760px; margin: 0 auto; padding: 28px 20px 80px; }
@@ -413,15 +416,9 @@ ${ld.map(o => `<script type="application/ld+json">\n${JSON.stringify(o, null, 2)
 </style>
 </head>
 <body class="app-body-scroll">
-<header class="app-topbar">
-  <a href="/" class="brand"><img src="/logo.jpeg" class="brand-logo" alt="Applio"><span>Applio</span></a>
-  <div class="topbar-right">
-    <a class="btn btn-ghost btn-sm" href="/login">Sign in</a>
-    <a class="btn btn-primary btn-sm" href="/login?mode=signup">Build resume free</a>
-  </div>
-</header>
-<main class="gd-wrap">
-  <nav class="gd-crumb"><a href="/">Home</a> &rsaquo; <a href="/resume-examples">Resume Examples</a> &rsaquo; ${esc(r.title)}</nav>
+${hdr(`resume-examples/${r.slug}.html`)}
+<main id="main-content" class="gd-wrap">
+  <nav class="gd-crumb"><a href="/">Home</a> &rsaquo; <a href="/resume-examples/">Resume Examples</a> &rsaquo; ${esc(r.title)}</nav>
   <article>
     <h1>${esc(r.title)} Resume Examples &amp; Template</h1>
     <div class="gd-meta">Updated ${TODAY} &middot; Applio</div>
@@ -446,7 +443,7 @@ ${ld.map(o => `<script type="application/ld+json">\n${JSON.stringify(o, null, 2)
 
     <section class="gd-section">
       <h2>Best resume template for a ${esc(r.title.toLowerCase())}</h2>
-      <p>We recommend the <a href="/resume-templates">${esc(r.template)}</a> template. ${esc(r.templateDesc)} You can start with it free and switch anytime.</p>
+      <p>We recommend the <a href="/resume-templates/">${esc(r.template)}</a> template. ${esc(r.templateDesc)} You can start with it free and switch anytime.</p>
     </section>
 
     <section class="gd-faq">
@@ -457,14 +454,15 @@ ${ld.map(o => `<script type="application/ld+json">\n${JSON.stringify(o, null, 2)
   <div class="gd-rel">
     <h2>More resume examples</h2>
     ${related}
-    <a href="/resume-examples">All resume examples</a>
+    <a href="/resume-examples/">All resume examples</a>
   </div>
   <div class="gd-final">
     <h2>Build your ${esc(r.title.toLowerCase())} resume free</h2>
     <p>Use Applio's ATS-optimized builder and let AI tailor your resume to any job, grounded in your real experience.</p>
-    <a class="btn btn-primary" href="/login?mode=signup">Start free, no credit card</a>
+    <a class="btn btn-primary" href="/editor">Start free, no credit card</a>
   </div>
 </main>
+${bodyAssets()}
 </body>
 </html>`;
 }

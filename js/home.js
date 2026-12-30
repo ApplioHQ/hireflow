@@ -29,6 +29,14 @@ const ROTATOR_WORDS = ['interviews', 'callbacks', 'offers'];
     return;
   }
 
+  // The H1 ships with the full sentence as real text. While the word animates,
+  // screen readers get a stable copy and the typing span is hidden from them.
+  const srWord = document.createElement('span');
+  srWord.className = 'sr-only';
+  srWord.textContent = ROTATOR_WORDS[0];
+  el.parentNode.insertBefore(srWord, el);
+  el.setAttribute('aria-hidden', 'true');
+
   const TYPE_MS = 85;       // ms per character while typing in
   const DELETE_MS = 45;     // ms per character while deleting out (feels natural faster)
   const HOLD_MS = 1600;     // pause with the full word visible
@@ -112,10 +120,35 @@ function renderAllSections() { document.documentElement.classList.add('cv-render
 document.addEventListener('click', e => {
   if (e.target.closest && e.target.closest('a[href*="#"]')) renderAllSections();
 }, true);
+// Smooth scrolling is for anchor clicks only: Back/Forward restore the position instantly.
+// The Navigation API's navigate event fires before the traversal scrolls (Firefox restores
+// the position before popstate); popstate covers browsers without it.
+function instantTraversal() {
+  const st = document.documentElement.style;
+  st.scrollBehavior = 'auto';
+  getComputedStyle(document.documentElement).scrollBehavior; // apply before the traversal scrolls
+  setTimeout(() => { st.scrollBehavior = ''; }, 300);
+}
+if (window.navigation) navigation.addEventListener('navigate', e => { if (e.navigationType === 'traverse') instantTraversal(); });
+else addEventListener('popstate', instantTraversal);
 if (location.hash.length > 1) {
   let hashTarget = null;
   try { hashTarget = document.getElementById(decodeURIComponent(location.hash.slice(1))); } catch (_) { /* malformed hash: leave it to the browser */ }
-  if (hashTarget) { renderAllSections(); hashTarget.scrollIntoView({ behavior: 'instant', block: 'start' }); }
+  if (hashTarget) { renderAllSections(); hashTarget.scrollIntoView({ behavior: 'instant', block: 'start' }); pinHashTarget(hashTarget); }
+}
+// On reload WebKit restores the old scroll offset just after load, which no longer matches the
+// rendered layout. Keep the fragment target in place until the visitor scrolls or a second
+// after load, whichever is first.
+function pinHashTarget(el) {
+  let pinned = true;
+  const unpin = () => { pinned = false; };
+  ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(t => addEventListener(t, unpin, { once: true, passive: true, capture: true }));
+  addEventListener('load', () => setTimeout(unpin, 1000));
+  addEventListener('scroll', () => {
+    if (!pinned) return;
+    const off = el.getBoundingClientRect().top - (parseFloat(getComputedStyle(el).scrollMarginTop) || 0);
+    if (Math.abs(off) > 2) el.scrollIntoView({ behavior: 'instant', block: 'start' });
+  }, { passive: true });
 }
 
 // ----- Nav: solidify background on scroll + auto-hide on scroll down -----
@@ -169,10 +202,28 @@ window.addEventListener('scroll', rafThrottle(() => {
       hideFromY = document.documentElement.scrollHeight - 1000 - window.innerHeight;
     }
     const nearEnd = y > hideFromY;
-    stickyEl.classList.toggle('visible', y > _heroH && !nearEnd);
+    _stickyWanted = y > _heroH && !nearEnd;
+    _syncSticky();
   }
   if (scrollProgress) scrollProgress.style.width = (y / _maxScroll) * 100 + '%';
 }), { passive: true });
+
+// Hide the sticky CTA while any inline "build" CTA is on screen, so the two never
+// stack on top of each other (or of the content around the inline button).
+let _stickyWanted = false;
+const _inlineCtasInView = new Set();
+function _syncSticky() {
+  if (stickyEl) stickyEl.classList.toggle('visible', _stickyWanted && _inlineCtasInView.size === 0);
+}
+if (stickyEl && 'IntersectionObserver' in window) {
+  const ctaObserver = new IntersectionObserver((entries) => {
+    entries.forEach(e => { if (e.isIntersecting) _inlineCtasInView.add(e.target); else _inlineCtasInView.delete(e.target); });
+    _syncSticky();
+  });
+  document.querySelectorAll('a.liquid-btn, a.btn-primary').forEach(a => {
+    if (a !== stickyEl && !a.closest('.home-nav')) ctaObserver.observe(a);
+  });
+}
 
 // ----- Scroll-triggered fade-in animations -----
 const fadeObserver = new IntersectionObserver((entries) => {
@@ -217,8 +268,13 @@ document.querySelectorAll('.stat-num[data-count]').forEach(el => {
 });
 
 // ----- ATS ring animation -----
+// The markup holds the final score; only animate it when motion is allowed.
 const atsSection = document.querySelector('.float-ats');
-if (atsSection) {
+if (atsSection && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+  const atsNumEl = document.getElementById('ats-num');
+  const atsRingEl = document.getElementById('ats-ring-fill');
+  if (atsNumEl) atsNumEl.textContent = '0';
+  if (atsRingEl) atsRingEl.style.strokeDashoffset = 213.6;
   const atsObserver = new IntersectionObserver((entries) => {
     entries.forEach(entry => {
       if (!entry.isIntersecting) return;
@@ -658,6 +714,11 @@ document.querySelectorAll('.feat-card').forEach(function (card) {
   // Exposed so the spotlights carousel can re-trigger a slide's mock animation
   // when it becomes the active slide (hidden slides never intersect the viewport).
   window._animateSpot = animateSpot;
+  // Markup ships the final scores and bar widths; start from empty only when animating.
+  if (!reduce) spots.forEach(function (s) {
+    s.classList.add('sm-prime');
+    s.querySelectorAll('.sm-count').forEach(function (c) { c.textContent = '0'; });
+  });
   if ('IntersectionObserver' in window) {
     var io = new IntersectionObserver(function (entries) {
       entries.forEach(function (e) { if (e.isIntersecting) { animateSpot(e.target); io.unobserve(e.target); } });

@@ -81,8 +81,9 @@
       var h = window._resumeHealth();
       var issues = h.issues || [];
       score = h.score;
+      // A 100 can still carry polish suggestions; "to raise it" would be impossible there.
       sub = issues.length
-        ? issues.length + ' fix' + (issues.length > 1 ? 'es' : '') + ' to raise it'
+        ? issues.length + (score >= 100 ? ' suggestion' + (issues.length > 1 ? 's' : '') + ' to polish it' : ' fix' + (issues.length > 1 ? 'es' : '') + ' to raise it')
         : 'All ' + (h.total || '') + ' checks passing. Ready to export';
       chips = issues.slice(0, 3).map(function (iss, i) {
         var lvl = iss.level === 'warn' ? 'warn' : 'info';

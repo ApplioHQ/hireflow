@@ -64,7 +64,7 @@
     } catch (e) {}
 
     var style = document.createElement('style');
-    style.textContent = '.applio-return{display:inline-flex;align-items:center;margin:0 0 12px;color:rgba(255,255,255,.72);font-size:12.5px;font-weight:650;text-decoration:none;transition:color .15s,transform .15s}.applio-return:hover{color:#fff;transform:translateX(-2px)}.light-mode .applio-return{color:rgba(255,255,255,.82)}';
+    style.textContent = '.applio-return{display:inline-flex;align-items:center;min-height:24px;margin:0 0 9px;color:rgba(255,255,255,.72);font-size:12.5px;font-weight:650;text-decoration:none;transition:color .15s,transform .15s}.applio-return:hover{color:#fff;transform:translateX(-2px)}.light-mode .applio-return{color:#4b5563}.light-mode .applio-return:hover{color:#111827}.applio-return:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:4px}';
     document.head.appendChild(style);
     crumb.parentNode.insertBefore(back, crumb);
   });

@@ -144,7 +144,7 @@
     var p = sec.querySelector('p');
     if (!p || sec.querySelector('.rx-tpl-card')) return;
     var a = sec.querySelector('a[href*="editor"], a[href*="login"], a[href*="mode=signup"]');
-    var href = (a && a.getAttribute('href')) || '/login?mode=signup';
+    var href = (a && a.getAttribute('href')) || '/editor';
     var card = document.createElement('div');
     card.className = 'rx-tpl-card';
     p.parentNode.insertBefore(card, p);
@@ -174,7 +174,7 @@
       if (!sec) return null;
       if (!sec.id) sec.id = 'rx-' + slug(h.textContent).slice(0, 40);
       var label = h.textContent.replace(/\s*resume\s*/i, ' ').replace(/\bexamples?\b/i, '').trim() || h.textContent.trim();
-      return { id: sec.id, label: label.length > 26 ? label.slice(0, 24) + '…' : label };
+      return { id: sec.id, label: label.length > 60 ? label.slice(0, 58) + '…' : label };
     }).filter(Boolean);
 
     var rel = [];
@@ -200,7 +200,7 @@
     side.innerHTML =
       (toc.length >= 3 ? '<div class="rx-side-card rx-toc-card"><div class="rx-side-label">On this page</div><nav class="rx-toc" aria-label="On this page">' + toc.map(function (t) { return '<a href="#' + t.id + '">' + t.label + '</a>'; }).join('') + '</nav></div>' : '')
       + statsHtml
-      + '<div class="rx-side-card rx-side-cta"><div class="rx-side-cta-h">Build your ' + roleLc + ' resume free</div><a class="btn btn-primary" href="/login?mode=signup">Use this template free</a></div>'
+      + '<div class="rx-side-card rx-side-cta"><div class="rx-side-cta-h">Build your ' + roleLc + ' resume free</div><a class="btn btn-primary" href="/editor">Use this template free</a></div>'
       + '<div class="rx-side-card"><div class="rx-side-label">Salary</div><a class="rx-side-link" href="/salary">See ' + roleLc + ' salaries &rarr;</a></div>'
       + (rel.length ? '<div class="rx-side-card"><div class="rx-side-label">Related roles</div><div class="rx-rel-links">' + rel.map(function (r) { return '<a href="' + r.href + '">' + r.text + ' &rarr;</a>'; }).join('') + '</div></div>' : '');
 

@@ -105,8 +105,14 @@
       els.resumeNote.classList.remove('ap-rp-ok');
       return false;
     }
-    var nm = resumeName(r);
-    els.resumeNote.innerHTML = '<span class="ap-rp-ok">' + ICON('check','ico ico-sm') + '</span> Resume loaded' + (nm ? ' (' + esc(nm) + ')' : '') + ' <a href="editor">Edit</a>';
+    // Prefer the shared active-resume name chain (entry.customName →
+    // entry.name → personal.fullName → customize.name → "Untitled resume")
+    // so this panel ALWAYS identifies which resume is loaded. The old
+    // fallback hid the name when personal.fullName was empty (e.g. a
+    // freshly imported resume where the name parse hadn't landed), which
+    // a reviewer flagged as "Resume loaded" with nothing after it.
+    var nm = (window.ApplioActiveResume && window.ApplioActiveResume.name && window.ApplioActiveResume.name()) || resumeName(r) || 'Untitled resume';
+    els.resumeNote.innerHTML = '<span class="ap-rp-ok">' + ICON('check','ico ico-sm') + '</span> Resume loaded <strong>' + esc(nm) + '</strong> <a href="editor">Edit</a>';
     return true;
   }
 
@@ -182,12 +188,12 @@
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN },
       body: JSON.stringify({ jobDescription: jd.slice(0, 8000), resume: resume, tone: els.tone.value, role: (els.role.value || '').trim(), company: (els.company.value || '').trim() })
     }).then(function (r) {
-      if (r.status === 402) { renderUpgrade(); return null; }
-      if (r.status === 429) { return r.json().catch(function () { return {}; }).then(function (d) { throw new Error(d.error || "You've hit today's AI limit. Try again tomorrow."); }); }
+      if (r.status === 402) { renderRunError(); return null; }
+      if (r.status === 429) { return r.json().catch(function () { return {}; }).then(function (d) { throw new Error(d.error || 'Too many AI requests at once. Wait a few seconds and try again.'); }); }
       if (!r.ok) { return r.json().catch(function () { return {}; }).then(function (d) { throw new Error(d.error || 'Autopilot failed (' + r.status + ')'); }); }
       return r.json();
     }).then(function (data) {
-      if (data) { render(data); els.results.scrollIntoView({ behavior: 'smooth', block: 'start' }); if (window.HFEngagement) { HFEngagement.trackAI(); HFEngagement.microSurvey(); } }
+      if (data) { _lastPacket = data; render(data); if (window.ApplioActiveResume && ApplioActiveResume.markFresh) ApplioActiveResume.markFresh(); els.results.scrollIntoView({ behavior: 'smooth', block: 'start' }); if (window.HFEngagement) { HFEngagement.trackAI(); HFEngagement.microSurvey(); } }
     }).catch(function (e) {
       if (window.toast) toast(e.message || 'Something went wrong. Please try again.', { type: 'error', duration: 4500 });
     }).finally(function () { _runInFlight = false; setLoading(false); });
@@ -205,7 +211,7 @@
     return out.join('\n');
   }
   function runFree(jd, resume) {
-    if (!window.AtsEngine || typeof window.AtsEngine.score !== 'function') { renderUpgrade(); return; }
+    if (!window.AtsEngine || typeof window.AtsEngine.score !== 'function') { renderRunError(); return; }
     var s = window.AtsEngine.score(resumeToText(resume), jd) || {};
     var score = typeof s.score === 'number' ? s.score : null;
     var verdict = score == null ? 'stretch' : score >= 75 ? 'apply' : score >= 55 ? 'stretch' : 'skip';
@@ -316,6 +322,7 @@
       }
     });
   }
+  var _lastPacket = null;
   function render(d) {
     _flagFabricatedBullets(readResume(), d.tailor);
     var _imp = _atsImprove(readResume(), d, (els.jd.value || '').trim());
@@ -457,14 +464,14 @@
       var sumWarn = t._summaryUnverified
         ? '<div style="margin:0 0 8px;padding:8px 10px;border-radius:8px;background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.35);color:#f59e0b;font-size:11.5px;font-weight:600;line-height:1.4;"><span style="margin-right:4px;">!</span> Introduces claims not in your resume -- edit before applying. Excluded from Apply all.</div>'
         : '';
-      body += '<div class="ap-sec-hd">' + (typeof ICON === 'function' ? ICON('file-text','ico ico-sm') : '') + ' Tailored summary</div>'
+      body += '<div class="ap-sec-hd">' + (typeof ICON === 'function' ? ICON('doc','ico ico-sm') : '') + ' Tailored summary</div>'
         + '<div class="ap-sec-sub">Rewritten to match the job\'s language</div>'
         + sumWarn
         + '<div class="ap-diff"><div class="ap-diff-label ap-diff-label-new">Tailored</div><div class="ap-diff-after' + (t._summaryUnverified ? ' ap-unverified' : '') + '" id="ap-new-summary" data-unverified="' + (t._summaryUnverified ? '1' : '0') + '">' + esc(t.summary) + '</div></div>';
     }
     var bullets = (t.bulletSuggestions || []).filter(function (b) { return b && b.after; });
     if (bullets.length) {
-      body += '<div class="ap-sec-hd" style="margin-top:16px;">' + (typeof ICON === 'function' ? ICON('list','ico ico-sm') : '') + ' Bullet rewrites</div>'
+      body += '<div class="ap-sec-hd" style="margin-top:16px;">' + (typeof ICON === 'function' ? ICON('clipboard','ico ico-sm') : '') + ' Bullet rewrites</div>'
         + '<div class="ap-sec-sub">Your original on the left, tailored on the right</div>';
       body += bullets.map(function (b) {
         var warn = b._unverified
@@ -485,10 +492,10 @@
 
   function coverCard(text) {
     return '<div class="ap-card">'
-      + '<div class="ap-sec-hd">' + (typeof ICON === 'function' ? ICON('mail','ico ico-sm') : '') + ' Cover letter draft</div>'
+      + '<div class="ap-sec-hd">' + (typeof ICON === 'function' ? ICON('inbox','ico ico-sm') : '') + ' Cover letter draft</div>'
       + '<div class="ap-sec-sub" style="color:#f59e0b;">AI draft -- verify every specific claim against your actual experience before sending. The model can infer skills or collaborations from the job posting that are not in your resume.</div>'
       + '<div class="ap-cover" id="ap-cover-text">' + esc(text) + '</div>'
-      + '<div class="ap-actions"><button class="btn btn-secondary btn-sm" id="ap-copy-cover">' + (typeof ICON === 'function' ? ICON('copy','ico ico-sm') : '') + ' Copy</button>'
+      + '<div class="ap-actions"><button class="btn btn-secondary btn-sm" id="ap-copy-cover">' + (typeof ICON === 'function' ? ICON('clipboard','ico ico-sm') : '') + ' Copy</button>'
       + '<a class="btn btn-ghost btn-sm" href="cover-letter">Refine in Cover Letter Maker</a></div></div>';
   }
 
@@ -500,7 +507,7 @@
       + '</div></div>';
   }
 
-  function renderUpgrade() {
+  function renderRunError() {
     els.results.innerHTML = '<div class="ap-card"><h3>Couldn\'t run Autopilot</h3>'
       + '<p>Something went wrong running the full packet. Please try again in a moment.</p></div>';
     els.results.classList.add('show');
@@ -664,7 +671,7 @@
     if (copyBtn) copyBtn.addEventListener('click', function () {
       var el = document.getElementById('ap-cover-text'); if (!el) return;
       navigator.clipboard.writeText(el.textContent).then(function () {
-        copyBtn.textContent = 'Copied'; setTimeout(function () { copyBtn.innerHTML = (typeof ICON === 'function' ? ICON('copy','ico ico-sm') : '') + ' Copy'; }, 2000);
+        copyBtn.textContent = 'Copied'; setTimeout(function () { copyBtn.innerHTML = (typeof ICON === 'function' ? ICON('clipboard','ico ico-sm') : '') + ' Copy'; }, 2000);
       }).catch(function () { if (window.toast) toast('Copy failed', { type: 'error' }); });
     });
 
@@ -696,13 +703,47 @@
     var emEl = document.getElementById('acct-email'); if (emEl) emEl.textContent = email || 'Account';
     var admin = (typeof isAdmin === 'function' && isAdmin());
     var plEl = document.getElementById('acct-plan-label'); if (plEl) plEl.textContent = admin ? 'Admin - full access' : 'Everything free';
-    var mg = document.getElementById('acct-manage-sub'); if (mg) mg.style.display = 'none';
     var pill = document.getElementById('plan-pill');
     if (pill) pill.innerHTML = admin ? '<span class="pill success">Admin</span>' : '';
   }
 
   // ---------- boot ----------
   refreshResumeNote();
+  // Mount shared active-resume strip once the component JS is on page.
+  // active-resume.js is loaded with `defer`, so it may arrive after this
+  // IIFE. After it loads, re-run refreshResumeNote so the inline "Resume
+  // loaded <name>" falls back to the shared name chain instead of the
+  // generic "Untitled resume" fallback.
+  var _stripMounted = false;
+  function _stripUp() {
+    if (_stripMounted) return true;
+    if (!(window.ApplioActiveResume && typeof window.ApplioActiveResume.mount === 'function')) return false;
+    _stripMounted = true;
+    try { window.ApplioActiveResume.mount('active-resume-strip'); } catch (e) {}
+    try { refreshResumeNote(); } catch (e) {}
+    // Preserve job description + Role/Company/Tone across resume switch.
+    // outputKey is 'ap-results' -- generated output triggers a stale
+    // banner (guarded in active-resume.js against empty/skeleton states).
+    try {
+      window.ApplioActiveResume.registerDraft({
+        scope: 'autopilot',
+        inputs: ['#ap-jd', '#ap-role', '#ap-company', '#ap-tone'],
+        outputKey: 'ap-results',
+        // The packet is scored against the resume it was made from, so it is
+        // only re-shown for that resume (carryStale: false).
+        output: {
+          get: function () { return _lastPacket; },
+          set: function (d) { _lastPacket = d; render(d); },
+          carryStale: false
+        }
+      });
+    } catch (_) {}
+    return true;
+  }
+  if (!_stripUp()) {
+    window.addEventListener('DOMContentLoaded', _stripUp);
+    setTimeout(_stripUp, 300);
+  }
   hydrateAccount();
   if (typeof loadCurrentUser === 'function') { Promise.resolve(loadCurrentUser()).then(hydrateAccount).catch(function () {}); }
 })();

@@ -32,6 +32,7 @@
 <link rel="dns-prefetch" href="https://hireflow-api.pritamavuthu7.workers.dev">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="/css/styles.css">
+<link rel="stylesheet" href="/css/site-nav.css?v=20261229">
 <script src="/js/theme.js"></script>
 <style>
   .js-wrap { max-width: 1060px; margin: 0 auto; padding: 32px 20px 80px; }
@@ -106,22 +107,42 @@
 </style>
 </head>
 <body class="app-body-scroll">
-<header class="app-topbar">
-  <a href="/" class="brand"><img src="/logo-mark.png" width="32" height="32" class="brand-logo" alt="Applio logo"><span>Applio</span></a>
-  <nav class="topbar-nav">
-    <a href="/resume-templates">Templates</a>
-    <a href="/resume-examples">Examples</a>
+<!-- site-header:start -->
+<a href="#main-content" class="skip-link">Skip to content</a>
+<header class="home-nav site-nav" id="home-nav">
+  <div class="home-nav-in">
+  <a href="/" class="home-brand"><img src="/logo-mark-64.png" width="32" height="32" alt=""><span>Applio</span></a>
+  <nav class="home-nav-links" id="nav-links" aria-label="Primary">
+    <a href="/resume-templates/">Templates</a>
     <a href="/ats-checker">ATS Checker</a>
-    <a href="/salary">Salary</a>
+    <a href="/job-search" aria-current="page">Jobs</a>
     <a href="/pricing">Pricing</a>
+    <div class="nav-dd">
+      <button class="nav-dd-trigger" type="button" aria-expanded="false" aria-controls="nav-dd-menu">Resources
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+      <div class="nav-dd-menu" id="nav-dd-menu">
+        <a href="/resume-examples/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z"/><path d="M9 17h6"/><path d="M9 13h6"/></svg>Resume Examples</a>
+        <a href="/tools/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10h3v-3l-3.5 -3.5a6 6 0 0 1 8 8l6 6a2 2 0 0 1 -3 3l-6 -6a6 6 0 0 1 -8 -8l3.5 3.5"/></svg>Free Tools</a>
+        <a href="/guides/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19a9 9 0 0 1 9 0a9 9 0 0 1 9 0"/><path d="M3 6a9 9 0 0 1 9 0a9 9 0 0 1 9 0"/><path d="M3 6l0 13"/><path d="M12 6l0 13"/><path d="M21 6l0 13"/></svg>Guides</a>
+        <a href="/salary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -6"/><path d="M15 9a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -10"/><path d="M9 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -14"/><path d="M4 20h14"/></svg>Salary Data</a>
+        <a href="/#faq"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 8a3.5 3 0 0 1 3.5 -3h1a3.5 3 0 0 1 3.5 3a3 3 0 0 1 -2 3a3 4 0 0 0 -2 4"/><path d="M12 19l0 .01"/></svg>FAQ</a>
+      </div>
+    </div>
+    <a href="/login" class="nav-signin-m">Sign in</a>
   </nav>
-  <div class="topbar-right">
-    <a class="btn btn-ghost btn-sm" href="/login">Sign in</a>
-    <a class="btn btn-primary btn-sm" href="/login?mode=signup">Build resume free</a>
+  <div class="nav-actions">
+    <a href="/login" class="btn btn-ghost btn-sm">Sign in</a>
+    <a href="/editor" class="btn btn-primary btn-sm">Try It Free</a>
+    <button class="nav-hamburger" id="nav-hamburger" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="nav-links">
+      <span></span><span></span><span></span>
+    </button>
+  </div>
   </div>
 </header>
+<!-- site-header:end -->
 
-<main class="js-wrap">
+<main id="main-content" class="js-wrap">
   <div class="js-hero">
     <h1>Find jobs. Build a tailored resume.</h1>
     <p>Search thousands of open positions, then use Applio's AI to build and tailor your resume to match any listing, in minutes, not hours.</p>
@@ -275,5 +296,6 @@
 })();
 </script>
 <script src="/js/pwa.js" defer></script>
+<script src="/js/site-nav.js?v=20261229" defer></script>
 </body>
 </html>

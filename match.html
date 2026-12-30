@@ -66,6 +66,8 @@
   .bm-form { background:var(--bg-1); border:1px solid var(--border); border-radius:var(--r-lg); padding:24px; }
   .bm-form-grid { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
   @media (max-width:860px) { .bm-form-grid { grid-template-columns:1fr; } }
+  .bm-form-grid > *, #bm-results, #bm-results > *, .bm-detail-body { min-width:0; }
+  #bm-results { overflow-wrap:anywhere; }
   .bm-field { margin-bottom:14px; }
   .bm-field label { display:block; font-size:12px; font-weight:600; margin-bottom:5px; color:var(--muted); }
   .bm-ta { width:100%; box-sizing:border-box; min-height:120px; padding:12px 14px; background:var(--bg-2); border:1px solid var(--border); border-radius:var(--r-md); color:var(--text); font-size:13.5px; line-height:1.55; resize:vertical; font-family:inherit; transition:border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
@@ -75,7 +77,7 @@
   /* ---- Candidates ---- */
   .bm-cand { border:1px solid var(--border); border-radius:var(--r-md); background:var(--bg-2); padding:12px; margin-bottom:12px; }
   .bm-cand-head { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
-  .bm-cand-head input { flex:1; font-weight:600; font-size:13px; background:transparent; border:0; border-bottom:1px solid transparent; color:var(--text); padding:4px 2px; }
+  .bm-cand-head input { flex:1; min-width:0; font-weight:600; font-size:13px; background:transparent; border:0; border-bottom:1px solid transparent; color:var(--text); padding:4px 2px; }
   .bm-cand-head input:focus { outline:none; border-bottom-color:var(--accent); box-shadow:none; }
   .bm-cand textarea { width:100%; box-sizing:border-box; padding:10px 12px; background:var(--bg); border:1px solid var(--border); border-radius:var(--r-sm); color:var(--text); font-size:13px; line-height:1.55; resize:vertical; font-family:inherit; transition:border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
   .bm-cand textarea:focus { outline:none; border-color:var(--accent); box-shadow:var(--ring); }
@@ -86,13 +88,13 @@
 
   /* ---- Sample preview ---- */
   .bm-preview { margin-top:24px; }
-  .bm-preview-label { font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--accent); margin-bottom:10px; text-align:center; }
+  .bm-preview-label { font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--accent-text); margin-bottom:10px; text-align:center; }
   .bm-sample { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
   @media (max-width:640px){ .bm-sample { grid-template-columns:1fr; } }
   .bm-sample-card { background:var(--bg-1); border:1px solid var(--border); border-radius:var(--r-md); padding:14px; text-align:center; transition:transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
   .bm-sample-card:hover { transform:translateY(-2px); box-shadow:var(--sh-1); }
   .bm-sample-card.best { border-color:rgba(109,77,252,.4); background:linear-gradient(135deg, rgba(109,77,252,.08), rgba(139,92,246,.04)); }
-  .bm-sample-badge { display:inline-block; font-size:9px; font-weight:800; letter-spacing:.05em; text-transform:uppercase; color:#6ee7b7; background:rgba(16,185,129,.16); border:1px solid rgba(16,185,129,.3); border-radius:var(--r-full); padding:2px 8px; margin-bottom:6px; }
+  .bm-sample-badge { display:inline-block; font-size:10px; font-weight:800; letter-spacing:.05em; text-transform:uppercase; color:var(--success-text); background:rgba(16,185,129,.16); border:1px solid rgba(16,185,129,.3); border-radius:var(--r-full); padding:2px 8px; margin-bottom:6px; }
   .bm-sample-name { font-size:13px; font-weight:600; margin-bottom:8px; }
   .bm-sample-score { font-size:28px; font-weight:800; font-variant-numeric:tabular-nums; margin-bottom:6px; }
   .bm-sample-track { height:6px; border-radius:999px; background:var(--bg-2); overflow:hidden; }
@@ -214,17 +216,17 @@
       <div class="bm-sample-card best">
         <div class="bm-sample-badge">Best match</div>
         <div class="bm-sample-name">Resume v2, Product focus</div>
-        <div class="bm-sample-score" style="color:#6ee7b7;">92</div>
+        <div class="bm-sample-score" style="color:var(--success-text);">92</div>
         <div class="bm-sample-track"><i style="width:92%"></i></div>
       </div>
       <div class="bm-sample-card">
         <div class="bm-sample-name" style="margin-top:8px;">Resume v1, General</div>
-        <div class="bm-sample-score" style="color:#fcd34d;">78</div>
+        <div class="bm-sample-score" style="color:var(--warning-text);">78</div>
         <div class="bm-sample-track"><i style="width:78%"></i></div>
       </div>
       <div class="bm-sample-card">
         <div class="bm-sample-name" style="margin-top:8px;">Resume v3, Design lead</div>
-        <div class="bm-sample-score" style="color:#fca5a5;">64</div>
+        <div class="bm-sample-score" style="color:var(--danger-text);">64</div>
         <div class="bm-sample-track"><i style="width:64%"></i></div>
       </div>
     </div>
@@ -288,13 +290,6 @@ function _useSavedResume(){
   toast('Added your saved resume', {type:'success'});
 }
 
-function _noteTrial(t){
-  if (typeof CURRENT_USER !== 'undefined' && CURRENT_USER) {
-    CURRENT_USER.aiTrials = CURRENT_USER.aiTrials || {};
-    CURRENT_USER.aiTrials[t.feature] = t.used;
-  }
-}
-
 // -- Run the match --
 async function runMatch(){
   if (IS_ANON) { promptSignup('run the best-match analysis'); return; }
@@ -309,7 +304,7 @@ async function runMatch(){
     document.getElementById('bm-results').replaceChildren();
   }
   const scored = [];
-  let paywalled = false;
+  let stopped = false;
   aiLoading('Scoring resume 1 of ' + cands.length + '...');
   for (let i = 0; i < cands.length; i++) {
     aiLoading('Scoring resume ' + (i+1) + ' of ' + cands.length + '...');
@@ -319,23 +314,21 @@ async function runMatch(){
         headers:{'Content-Type':'application/json','Authorization':'Bearer '+TOKEN},
         body: JSON.stringify({ jobDescription: jd, resume: cands[i].content })
       });
-      if (r.status === 402) { paywalled = true; break; }
+      if (r.status === 402) { stopped = true; break; }
       if (!r.ok) throw new Error('Scoring failed (' + r.status + ')');
       const data = await r.json();
-      if (data._trial) _noteTrial(data._trial);
       scored.push(Object.assign({ label: cands[i].label }, data));
     } catch(e) {
       scored.push({ label: cands[i].label, error: "Couldn't score this resume, please try again." });
     }
   }
   aiLoadingDone();
-  if (isFree() && scored.some(s => typeof s.score === 'number')) consumeFreeAiUse('ats');
-  _renderResults(scored, paywalled, cands.length);
+  _renderResults(scored, stopped, cands.length);
 }
 
-function _scoreColor(s){ return s == null ? 'var(--muted)' : s >= 75 ? '#22c55e' : s >= 50 ? '#f59e0b' : '#ef4444'; }
+function _scoreColor(s){ return s == null ? 'var(--muted)' : s >= 75 ? 'var(--success-text)' : s >= 50 ? 'var(--warning-text)' : 'var(--danger-text)'; }
 
-function _renderResults(scored, paywalled, attempted){
+function _renderResults(scored, stopped, attempted){
   const ok = scored.filter(s => typeof s.score === 'number');
   ok.sort((a,b) => (b.score||0) - (a.score||0));
   const errored = scored.filter(s => typeof s.score !== 'number');
@@ -368,11 +361,11 @@ function _renderResults(scored, paywalled, attempted){
   html += ok.map((s, idx) => _rowHTML(s, idx, idx === 0)).join('');
   html += errored.map(s => `<div class="bm-row"><div class="bm-row-head"><div class="bm-rank">-</div><div style="flex:1;"><strong>${esc(s.label)}</strong><div style="font-size:12px;color:var(--danger);">${esc(s.error||"Couldn't score this resume, please try again.")}</div></div></div></div>`).join('');
 
-  if (paywalled) {
+  if (stopped) {
     html += `<div style="text-align:center; margin-top:16px; padding:20px; background:var(--bg-1); border:1px solid var(--border); border-radius:var(--r-lg);">
       <p style="font-size:14px; margin-bottom:6px;"><strong>Scored ${ok.length} of ${attempted} resumes.</strong></p>
       <p style="color:var(--muted); font-size:13px; margin-bottom:14px;">Some resume scores could not be completed right now. Please try again in a moment.</p>
-      <button type="button" class="btn btn-primary" onclick="runMatch()">${ICON('refresh')} <span>Try again</span></button>
+      <button type="button" class="btn btn-primary" onclick="runMatch()"><span>Try again</span></button>
     </div>`;
   }
   res.innerHTML = html;

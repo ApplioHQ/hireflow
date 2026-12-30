@@ -1,0 +1,104 @@
+/* Polish: non-AI look. Scoped overrides, not a redesign.
+   Applied by opt-in <link> on the pages this phase touches so you can
+   compare before expanding sitewide. Keeps the brand accent, body type,
+   dark theme and layout; swaps the most generic "SaaS template" chrome
+   for restrained flat surfaces, tighter hierarchy, and subtle accents. */
+
+/* --- Buttons: drop the violet gradient for a solid brand color. Preserves
+   hover affordance via tone, not glow. --- */
+.btn-primary,
+button.btn-primary,
+a.btn-primary {
+  background: var(--accent, #6d4dfc) !important;
+  box-shadow: none !important;
+}
+.btn-primary:hover,
+button.btn-primary:hover,
+a.btn-primary:hover {
+  background: var(--accent-deep, #5a3ce8) !important;
+  box-shadow: none !important;
+}
+.btn-primary:focus-visible { box-shadow: var(--ring) !important; }
+
+/* --- Cards: drop multi-layer "floating" shadows for a hairline border and
+   a single hover lift. Content-first, no decorative glow. --- */
+.section-card {
+  box-shadow: none !important;
+  border: 1px solid var(--border) !important;
+  background: var(--bg-1, #15172b) !important;
+}
+
+/* --- "Pill" chips used across the chrome: remove blurry glass backgrounds,
+   replace with a flat tinted chip with a hairline border. --- */
+.pill, .ap-rp-ok, #cl-grounded,
+.anon-bar {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+/* --- Hero-ish titles: keep the display font but drop the gradient text
+   treatment where it existed. Single color, tighter leading. Each heading
+   keeps the color its own section sets, so dark text stays on light sections
+   (home, legal pages) and light text on dark ones; forcing the theme --text
+   color here put near-white headings on white sections. --- */
+h1, h2 {
+  background-image: none !important;
+  -webkit-background-clip: initial !important;
+          background-clip: initial !important;
+  -webkit-text-fill-color: currentColor !important;
+  letter-spacing: -.01em;
+}
+/* App titles on theme surfaces take the theme text color, which follows the
+   light/dark theme. */
+.cl-head h1, .ap-hero h1, .ca-title-brand { color: var(--text) !important; }
+
+/* --- Dock: keep the floating pill, but reduce the drop-shadow / blur.
+   Users reported hover-only labels overlapping content; we don't move
+   those here (own phase), but we take the heavy vignette off. The shadow sits
+   on the rounded panel, not the square wrapper, so it follows the pill shape;
+   the panel is opaque, so no backdrop blur is needed. --- */
+.app-dock {
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.app-dock .dock-panel { box-shadow: 0 6px 20px rgba(0,0,0,.28); }
+html.light-mode .app-dock .dock-panel { box-shadow: 0 6px 18px rgba(17,24,39,.12); }
+
+/* --- Cover letter-specific touches. --- */
+.cl-empty svg { color: var(--muted) !important; opacity: 1 !important; }
+.cl-empty h3 { font-weight: 700; letter-spacing: -.005em; }
+.cl-step-n {
+  background: transparent !important;
+  color: var(--accent, #6d4dfc) !important;
+  border: 1px solid var(--accent-line, rgba(109,77,252,.35)) !important;
+}
+#cl-grounded {
+  background: rgba(255,255,255,.04) !important;
+  border-color: rgba(255,255,255,.08) !important;
+  color: var(--muted) !important;
+}
+
+/* --- Autopilot touches. --- */
+.ap-rp-ok {
+  background: rgba(255,255,255,.04) !important;
+  border: 1px solid rgba(255,255,255,.08) !important;
+  color: var(--muted) !important;
+}
+.ap-rp-ok + strong, .ap-resume-pill strong { color: var(--text) !important; }
+
+/* --- Active-resume strip (already uses flat styling, override any
+   inherited gradient from the base theme). --- */
+.aps-strip { box-shadow: none !important; }
+.aps-dot {
+  background: var(--accent, #6d4dfc) !important;
+}
+
+/* --- Focus rings: ensure keyboard focus is always visible with the ring
+   token, even where a global *:focus { outline: none } sneaked in. --- */
+button:focus-visible, a:focus-visible, input:focus-visible,
+textarea:focus-visible, select:focus-visible, [tabindex]:focus-visible {
+  outline: none;
+  box-shadow: var(--ring, 0 0 0 3px rgba(109,77,252,.35)) !important;
+}

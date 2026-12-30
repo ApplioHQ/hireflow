@@ -3,6 +3,8 @@
    Run from repo root: node scratchpad/gen-template-pages.js  */
 const fs = require('fs');
 const path = require('path');
+const { siteHeader, activeFor, headAssets, bodyAssets } = require('./lib/site-header.js');
+const hdr = rel => siteHeader({ active: activeFor(rel), rel });
 
 const ROOT = process.cwd();
 const OUT = path.join(ROOT, 'resume-templates');
@@ -147,6 +149,7 @@ function pageHTML(t){
 <meta name="twitter:image" content="${BASE}/logo.jpeg">
 ${ld.map(o=>`<script type="application/ld+json">\n${JSON.stringify(o,null,2)}\n</script>`).join('\n')}
 <link rel="stylesheet" href="/css/styles.css">
+${headAssets()}
 <script src="/js/theme.js"></script>
 <style>
   .tp-wrap { max-width: 1000px; margin: 0 auto; padding: 28px 20px 80px; }
@@ -182,16 +185,10 @@ ${ld.map(o=>`<script type="application/ld+json">\n${JSON.stringify(o,null,2)}\n<
 </style>
 </head>
 <body class="app-body-scroll">
-<header class="app-topbar">
-  <a href="/" class="brand"><img src="/logo.jpeg" class="brand-logo" alt="Applio"><span>Applio</span></a>
-  <div class="topbar-right">
-    <a class="btn btn-ghost btn-sm" href="/login">Sign in</a>
-    <a class="btn btn-primary btn-sm" href="/login?mode=signup&tpl=${t.id}">Use this template free</a>
-  </div>
-</header>
+${hdr(`resume-templates/${t.id}.html`)}
 
-<main class="tp-wrap">
-  <nav class="tp-crumb"><a href="/">Home</a> › <a href="/resume-templates">Resume Templates</a> › ${esc(t.name)}</nav>
+<main id="main-content" class="tp-wrap">
+  <nav class="tp-crumb"><a href="/">Home</a> › <a href="/resume-templates/">Resume Templates</a> › ${esc(t.name)}</nav>
 
   <section class="tp-hero">
     <div>
@@ -250,6 +247,7 @@ ${ld.map(o=>`<script type="application/ld+json">\n${JSON.stringify(o,null,2)}\n<
   })();
 </script>
 <script src="/js/footer.js"></script>
+${bodyAssets()}
 </body>
 </html>`;
 }
@@ -272,7 +270,7 @@ function hubHTML(){
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>${T.length} Free ATS-Friendly Resume Templates | Applio</title>
-<meta name="description" content="Browse ${T.length} free, ATS-friendly resume templates, Harvard, Stanford, Jake's Resume, FAANG, Consulting and more. Customize colors and fonts and export to PDF, no sign-up to start.">
+<meta name="description" content="Browse ${T.length} free, ATS-friendly resume templates, Harvard, Stanford, Jake's Resume, FAANG, Consulting and more. Start without an account; sign up free to save and download.">
 <link rel="canonical" href="${url}">
 <link rel="icon" href="/logo.ico">
 <link rel="manifest" href="/manifest.json">
@@ -285,6 +283,7 @@ function hubHTML(){
 <meta name="twitter:card" content="summary_large_image">
 ${ld.map(o=>`<script type="application/ld+json">\n${JSON.stringify(o,null,2)}\n</script>`).join('\n')}
 <link rel="stylesheet" href="/css/styles.css">
+${headAssets()}
 <script src="/js/theme.js"></script>
 <style>
   .th-wrap { max-width: 1080px; margin: 0 auto; padding: 40px 20px 80px; }
@@ -306,17 +305,11 @@ ${ld.map(o=>`<script type="application/ld+json">\n${JSON.stringify(o,null,2)}\n<
 </style>
 </head>
 <body class="app-body-scroll">
-<header class="app-topbar">
-  <a href="/" class="brand"><img src="/logo.jpeg" class="brand-logo" alt="Applio"><span>Applio</span></a>
-  <div class="topbar-right">
-    <a class="btn btn-ghost btn-sm" href="/login">Sign in</a>
-    <a class="btn btn-primary btn-sm" href="/login?mode=signup">Build resume free</a>
-  </div>
-</header>
-<main class="th-wrap">
+${hdr('resume-templates/index.html')}
+<main id="main-content" class="th-wrap">
   <div class="th-head">
     <h1>Free Resume Templates</h1>
-    <p>${T.length} professional, ATS-friendly resume templates. Pick one, customize the colors and fonts, and export to PDF, free, no sign-up to start.</p>
+    <p>${T.length} professional, ATS-friendly resume templates. Pick one and customize the colors and fonts. Start without an account; sign up free to save and download.</p>
   </div>
   ${cats.map(c=>`
   <div class="th-cat">${c}</div>
@@ -344,6 +337,7 @@ ${ld.map(o=>`<script type="application/ld+json">\n${JSON.stringify(o,null,2)}\n<
   })();
 </script>
 <script src="/js/footer.js"></script>
+${bodyAssets()}
 </body>
 </html>`;
 }

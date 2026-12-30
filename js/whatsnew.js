@@ -66,12 +66,16 @@
       + '.wn-cta{width:100%;margin-top:20px;padding:11px;border-radius:var(--r-md);border:none;background:var(--accent);color:#fff;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;transition:background .16s ease,transform .1s;}'
       + '.wn-cta:hover{background:var(--accent-hover);}'
       + '.wn-cta:active{transform:scale(.98);}'
+      + '.wn-x:focus-visible,.wn-cta:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}'
+      // The tints above are tuned for the dark card; on the white light-mode card they fall to about 2:1.
+      + 'html.light-mode .wn-badge{color:#4f46e5;}html.light-mode .wn-badge svg{stroke:#4f46e5;}'
+      + 'html.light-mode .wn-ico[data-tint="accent"] svg{stroke:#4f46e5;}html.light-mode .wn-ico[data-tint="success"] svg{stroke:#15803d;}html.light-mode .wn-ico[data-tint="warn"] svg{stroke:#b45309;}'
       + '@media (prefers-reduced-motion: reduce){#wn-overlay,.wn-card{transition:none;}}';
     document.head.appendChild(style);
 
     var items = ITEMS.map(function (it) {
       var t = TINTS[it.tint] || TINTS.accent;
-      return '<div class="wn-item"><div class="wn-ico" style="background:' + t.bg + ';">' + ico(it.svg, t.fg) + '</div>'
+      return '<div class="wn-item"><div class="wn-ico" data-tint="' + (TINTS[it.tint] ? it.tint : 'accent') + '" style="background:' + t.bg + ';">' + ico(it.svg, t.fg) + '</div>'
         + '<div><div class="wn-it-title">' + it.title + '</div>'
         + '<div class="wn-it-desc">' + it.desc + '</div></div></div>';
     }).join('');
@@ -94,21 +98,32 @@
       + '</div>';
     document.body.appendChild(ov);
 
+    // A modal dialog takes focus on open, keeps Tab inside, and hands focus back on close.
+    var returnFocus = document.activeElement;
+    var cta = ov.querySelector('[data-wn-close]');
     function markSeen() { ls(false, 'hf_whatsnew_seen', VERSION); }
     function close() {
       markSeen();
       ov.classList.remove('in');
       document.removeEventListener('keydown', onKey);
       setTimeout(function () { ov.remove(); }, 230);
+      if (returnFocus && returnFocus.focus && document.contains(returnFocus) && returnFocus !== document.body) returnFocus.focus();
     }
-    function onKey(e) { if (e.key === 'Escape') close(); }
+    function onKey(e) {
+      if (e.key === 'Escape') { close(); return; }
+      if (e.key !== 'Tab') return;
+      var f = [ov.querySelector('.wn-x'), cta];
+      if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[1].focus(); }
+      else if (!e.shiftKey && document.activeElement === f[1]) { e.preventDefault(); f[0].focus(); }
+      else if (!ov.contains(document.activeElement)) { e.preventDefault(); f[0].focus(); }
+    }
 
     ov.querySelector('.wn-x').onclick = close;
     ov.querySelector('[data-wn-close]').onclick = close;
     ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
     document.addEventListener('keydown', onKey);
 
-    requestAnimationFrame(function () { ov.classList.add('in'); });
+    requestAnimationFrame(function () { ov.classList.add('in'); cta.focus({ preventScroll: true }); });
   }
 
   // Let the page settle (and any onboarding/first-run overlay take priority) first.

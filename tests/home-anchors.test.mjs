@@ -22,8 +22,10 @@ function findChromium() {
     }
   return null;
 }
-const exe = findChromium();
-const skip = !exe || !existsSync(join(ROOT, 'node_modules/playwright')) ? 'no local Chromium/playwright' : false;
+// HOME_ANCHORS_ENGINE=webkit|firefox runs the same cases on Playwright's own build of that engine.
+const ENGINE = process.env.HOME_ANCHORS_ENGINE || 'chromium';
+const exe = ENGINE === 'chromium' ? findChromium() : null;
+const skip = (ENGINE === 'chromium' && !exe) || !existsSync(join(ROOT, 'node_modules/playwright')) ? 'no local Chromium/playwright' : false;
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 let server, BASE, browser;
@@ -45,8 +47,8 @@ before(async () => {
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   BASE = 'http://127.0.0.1:' + server.address().port;
-  const { chromium } = await import(pathToFileURL(join(ROOT, 'node_modules/playwright/index.mjs')).href);
-  browser = await chromium.launch({ executablePath: exe });
+  const pw = await import(pathToFileURL(join(ROOT, 'node_modules/playwright/index.mjs')).href);
+  browser = await pw[ENGINE].launch(exe ? { executablePath: exe } : {});
 });
 after(async () => {
   await browser?.close();
@@ -55,6 +57,10 @@ after(async () => {
 });
 
 const DESKTOP = { width: 1440, height: 900 }, MOBILE = { width: 390, height: 844 };
+// WebKit on macOS leaves links out of the Tab order unless the user turns on full keyboard
+// access; Option-Tab is the platform's key for walking every focusable element, so it stands in
+// for Tab there. Launch-level only: every assertion is unchanged.
+const TAB = ENGINE === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
 // asset 'min' = what index.html ships (js/home.min.js); 'src' swaps in js/home.js for an equivalence run.
 async function open(t, { viewport = DESKTOP, reducedMotion = 'no-preference', path = '/', asset = 'min' } = {}) {
   const ctx = await browser.newContext({ viewport, reducedMotion, serviceWorkers: 'block' });
@@ -120,6 +126,15 @@ for (const [label, viewport, mobile] of [['desktop', DESKTOP, false], ['mobile',
       const { page } = await open(t, { viewport, reducedMotion, path: '/#pricing' });
       assertPricingVisible(await pricingView(page), label + ' direct');
     });
+    test(`reload of /#pricing keeps the heading and $0 visible (${label}, motion ${reducedMotion})`, { skip }, async (t) => {
+      const { page } = await open(t, { viewport, reducedMotion, path: '/#pricing' });
+      await page.reload({ waitUntil: 'load' });
+      await page.waitForTimeout(400); // past WebKit's post-load scroll restoration
+      await settle(page);
+      assertPricingVisible(await pricingView(page), label + ' reload');
+      const y = (await pricingView(page)).y; await page.waitForTimeout(1300);
+      assert.equal((await pricingView(page)).y, y, 'no drift after the pin releases');
+    });
   }
 }
 
@@ -139,19 +154,19 @@ test('keyboard: Enter on Pricing lands correctly and the next Tab continues insi
   await page.keyboard.press('Enter');
   await settle(page);
   assertPricingVisible(await pricingView(page), 'keyboard');
-  await page.keyboard.press('Tab');
+  await page.keyboard.press(TAB);
   assert.equal(await page.evaluate(() => !!document.activeElement.closest('#pricing')), true, 'Tab moves into Pricing, not back to the nav');
   assert.equal(await page.evaluate(() => document.getElementById('pricing').hasAttribute('tabindex')), false, 'no tabindex added to the section');
 });
 
 test('skip link: activating it moves the focus start point into main content', { skip }, async (t) => {
   const { page } = await open(t);
-  await page.keyboard.press('Tab');
+  await page.keyboard.press(TAB);
   assert.equal(await page.evaluate(() => document.activeElement.getAttribute('href')), '#main-content', 'skip link is first');
   await page.keyboard.press('Enter');
   await settle(page);
   assert.equal(await page.evaluate(() => location.hash), '#main-content');
-  await page.keyboard.press('Tab');
+  await page.keyboard.press(TAB);
   assert.equal(await page.evaluate(() => !!document.activeElement.closest('#main-content')), true, 'next Tab is inside main');
 });
 
@@ -275,8 +290,8 @@ for (const [label, viewport, mobile] of [['desktop', DESKTOP, false], ['mobile',
 
 test('index.html loads the shipped js/home.min.js with the bumped cache key, and css/home.css likewise', { skip }, async (t) => {
   const { scripts, page } = await open(t);
-  assert.deepEqual(scripts, ['/js/home.min.js?v=20261228']);
-  assert.equal(await page.evaluate(() => [...document.styleSheets].some(s => /\/css\/home\.css\?v=20261228$/.test(s.href || ''))), true);
+  assert.deepEqual(scripts, ['/js/home.min.js?v=20261229f']);
+  assert.equal(await page.evaluate(() => [...document.styleSheets].some(s => /\/css\/home\.css\?v=20261229$/.test(s.href || ''))), true);
 });
 
 // Same anchor behavior from the unminified source, served in place of the minified file.
@@ -394,7 +409,7 @@ test('desktop: Pricing heading readable after nav click (computed and rendered c
 });
 
 const activeDesc = page => page.evaluate(() => { const a = document.activeElement; return (a.id ? '#' + a.id : '') + (a.getAttribute('href') || ''); });
-async function tabTo(page, re, key = 'Tab', max = 15) {
+async function tabTo(page, re, key = TAB, max = 15) {
   const seen = [];
   for (let i = 0; i < max; i++) { await page.keyboard.press(key); const d = await activeDesc(page); seen.push(d); if (re.test(d)) return seen; }
   assert.fail(`never reached ${re} with ${key}: ${seen.join(' | ')}`);
@@ -409,13 +424,13 @@ for (const asset of ['min', 'src']) {
     await page.keyboard.press('Enter');
     assert.deepEqual(await menuState(page), OPEN);
     assert.equal(await page.evaluate(() => document.activeElement === document.querySelector('.home-nav-links a')), true, 'focus moves to the first menu link');
-    const walk = await tabTo(page, /^#pricing$/, 'Tab', 6);
+    const walk = await tabTo(page, /^#pricing$/, TAB, 6);
     assert.ok(walk.length <= 4, 'Pricing reached in menu order: ' + walk.join(' | '));
     await page.keyboard.press('Enter');
     await settle(page);
     assert.deepEqual(await menuState(page), CLOSED);
     assertPricingVisible(await pricingView(page), asset + ' mobile keyboard');
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(TAB);
     assert.equal(await page.evaluate(() => !!document.activeElement.closest('#pricing')), true, 'next Tab continues inside Pricing');
   });
 
@@ -423,7 +438,7 @@ for (const asset of ['min', 'src']) {
     const { page } = await open(t, { viewport: MOBILE, asset });
     await tabTo(page, /^#nav-hamburger$/);
     await page.keyboard.press('Enter');
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(TAB);
     assert.deepEqual(await menuState(page), OPEN);
     await page.keyboard.press('Escape');
     assert.deepEqual(await menuState(page), CLOSED);

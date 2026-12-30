@@ -30,3 +30,9 @@ hireflow-main.zip
 glass-folder-demo.html
 modernization-prompt.md
 brag-output/
+
+# Per-developer Claude Code settings (permission allowlists); never publish.
+.claude/settings.local.json
+
+# Local output of scripts/build-pages-site.mjs (CI builds it fresh).
+_site/

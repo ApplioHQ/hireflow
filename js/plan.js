@@ -185,94 +185,22 @@ function redirectIfAdmin() {
   return false;
 }
 
-// Applio is 100% free: every feature is unlocked and unlimited for everyone.
-// isPaid() is kept (false for all) only so the now-dormant billing UI stays hidden;
-// isFree() returns false so nothing is gated behind a "free vs paid" split.
-function isPaid() { return CURRENT_USER && CURRENT_USER.isPaid; }
-function isFree() { return false; }
-
-// ---- Free AI trials (free users get N free uses per premium feature) ----
-const FREE_AI_TRIALS = 2;
-// Per-feature free-trial overrides (must mirror the worker's FREE_TRIAL_LIMITS).
-// 0 = fully Premium (no free try). tailor/ats/analyze/improve use the default (2).
-const FEATURE_TRIAL_LIMITS = { parse: 1, assistant: 0, autopilot: 0, skills: 1 };
-function _trialLimit() { return (CURRENT_USER && CURRENT_USER.freeAiTrials) || FREE_AI_TRIALS; }
-function _featureLimit(feature) { return FEATURE_TRIAL_LIMITS[feature] != null ? FEATURE_TRIAL_LIMITS[feature] : _trialLimit(); }
-function trialsUsed(feature) { return (CURRENT_USER && CURRENT_USER.aiTrials && CURRENT_USER.aiTrials[feature]) || 0; }
-function trialsLeft(feature) { return Infinity; }        // every feature is free + unlimited
-// Can the user still use this AI feature? Always yes — everything is free.
-function canUseAi(feature) { return true; }
-
-// ---- Free AI uses (client-side soft limit in localStorage) ----
-// Each premium AI feature gets 1 free try before the paywall. This is a soft,
-// per-browser limit, it resets if the user clears storage. That's acceptable;
-// it's an on-ramp, not a billing constraint, so it's never synced to KV.
-const FREE_AI_USE_KEY = 'hf_free_ai_uses';
-const FREE_AI_DEFAULTS = { tailor: 0, ats: 0, analysis: 0, interview: 0, improve: 0 };
-function getFreeAiUses() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(FREE_AI_USE_KEY) || '{}') || {};
-    return Object.assign({}, FREE_AI_DEFAULTS, raw);
-  } catch (e) { return Object.assign({}, FREE_AI_DEFAULTS); }
-}
-function freeAiUsesLeft(feature) { return Infinity; }     // unlimited for everyone
-function hasFreeAiUse(feature) { return true; }
-function consumeFreeAiUse(feature) {
-  const uses = getFreeAiUses();
-  uses[feature] = (uses[feature] || 0) + 1;
-  try { localStorage.setItem(FREE_AI_USE_KEY, JSON.stringify(uses)); } catch (e) {}
-  return uses[feature];
-}
 function planLabel() {
   // Applio is completely free: the only distinction is admin vs everyone else.
   if (CURRENT_USER && (CURRENT_USER.role === 'admin' || CURRENT_USER.role === 'super')) return 'Admin';
   return 'Free';
 }
-function downloadsLeft() { return Infinity; }   // unlimited downloads, no watermark, for everyone
 
-async function startCheckout(plan) {
-  // Applio is completely free — there is nothing to purchase. This is a no-op
-  // so no checkout can ever be initiated from the client.
-  if (window.toast) toast("Applio is completely free. Every feature is already unlocked.", { type: 'info' });
-}
-
-// Open Stripe Customer Portal directly (for the Manage Billing button)
-async function _openStripePortal() {
-  const token = localStorage.getItem('hf_token');
-  try {
-    const r = await fetch(API_BASE + '/stripe/portal', {
-      method: 'POST',
-      headers: { Authorization: 'Bearer ' + token }
-    });
-    const data = await r.json();
-    if (!r.ok) throw new Error(data.error || 'Failed to open portal');
-    location.href = data.url;
-  } catch (e) {
-    if (window.toast) toast("We couldn't open the billing page. Please try again in a moment.", { type: 'error' });
-  }
-}
-
-// Sync this account with Stripe (recover from missed webhooks)
-async function syncWithStripe(closeModalFirst = true) {
-  const token = localStorage.getItem('hf_token');
-  if (!token) return;
-  if (closeModalFirst) closeAccountModal();
-  if (window.toast) toast('Syncing with Stripe…', { type: 'info', duration: 2500 });
-  try {
-    const r = await fetch(API_BASE + '/me/sync', {
-      method: 'POST',
-      headers: { Authorization: 'Bearer ' + token }
-    });
-    const data = await r.json();
-    if (!r.ok) throw new Error(data.error || 'Sync failed');
-    if (!data.ok) { if (window.toast) toast(data.message || 'Sync failed', { type: 'warn', duration: 4500 }); return; }
-    await loadCurrentUser();
-    if (window.toast) toast(data.message || 'Account synced', { type: 'success' });
-    setTimeout(() => location.reload(), 1200);
-  } catch (e) {
-    if (window.toast) toast("We couldn't sync your account just now. Please try again in a few seconds.", { type: 'error' });
-  }
-}
+// Legacy shims. Applio is free and unlimited, so nothing is gated. Pages and their inline
+// scripts can be served from the browser or PWA cache while this file is newer, so the
+// names they may still call stay defined: they never gate, prompt, upgrade or bill.
+// isPaid() stays true so a stale page keeps its no-upgrade branch.
+function isPaid() { return true; }
+function isFree() { return false; }
+function canUseAi() { return true; }
+function downloadsLeft() { return Infinity; }
+function consumeFreeAiUse() { return 0; }
+function showUpgradeModal() {}
 
 function closeAccountModal() {
   const m = document.getElementById('account-menu-bd');
@@ -282,8 +210,8 @@ function closeAccountModal() {
   }
 }
 
-// Account menu, clicking the crown opens this
-async function openBillingPortal() {
+// Account menu
+async function openAccountMenu() {
   if (document.getElementById('account-menu-bd')) return;
 
   // Make sure user data is current
@@ -345,6 +273,9 @@ async function openBillingPortal() {
 
   bd.addEventListener('click', e => { if (e.target === bd) closeAccountModal(); });
 }
+
+// Old name, kept for cached pages whose onclick still calls it.
+const openBillingPortal = openAccountMenu;
 
 function signOutFromMenu() {
   ['hf_token','hf_email','hf_resume','hf_jobs','hf_jobs_ts','hf_profile','hf_ai_results','hf_welcome','hf_onboarded','hf_onboarding_answers','hf_first_action_done','hf_walkthrough_done'].forEach(k => localStorage.removeItem(k));
@@ -502,7 +433,7 @@ async function _applioPageBoot() {
   if (!isLogin) await checkSiteStatus();
 
   // Any stale founding-member promo flag is cleared without showing anything:
-  // Applio is completely free, so there is no Premium grant to celebrate.
+  // Applio is completely free, so there is no plan change to celebrate.
   try { localStorage.removeItem('hf_promo_earlybird'); } catch (e) {}
 }
 
@@ -511,16 +442,6 @@ if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', _applioPageBoot);
 } else {
   _applioPageBoot();
-}
-
-// ============ Upgrade modal (disabled: Applio is completely free) ============
-function showUpgradeModal(reason, context) {
-  // Applio is completely free — there is no upgrade, so this never shows anything.
-  return;
-}
-function closeUpgradeModal() {
-  const m = document.getElementById('upgrade-modal-bd');
-  if (m) m.remove();
 }
 
 // ---- Anonymous conversion prompt (shared across feature pages) ----

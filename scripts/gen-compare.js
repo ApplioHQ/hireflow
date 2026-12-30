@@ -7,6 +7,8 @@
    and verifiable. Run from repo root:  node scripts/gen-compare.js */
 const fs = require('fs');
 const path = require('path');
+const { siteHeader, activeFor, headAssets, bodyAssets } = require('./lib/site-header.js');
+const hdr = rel => siteHeader({ active: activeFor(rel), rel });
 
 const ROOT = process.cwd();
 const BASE = 'https://appliohq.com';
@@ -18,13 +20,13 @@ function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','
 // non-defamatory). Applio cells are concrete and true.
 const ROWS = [
   { label: 'Free ATS score against a job posting', applio: 'Yes, free, no sign-up' },
-  { label: 'Build and export a real resume for free', applio: 'Yes, 10 free PDF downloads, no card' },
+  { label: 'Build and export a real resume for free', applio: 'Yes, unlimited PDF downloads, no card' },
   { label: 'AI tailoring to a specific job', applio: 'Yes' },
   { label: 'Cover letter generator', applio: 'Yes' },
   { label: 'AI interview prep (practice + feedback)', applio: 'Yes, free' },
   { label: 'Career tools beyond the resume', applio: 'Skill Gap, Brag Doc, First 90 Days, Salary Insights' },
   { label: 'Watermark-free export on every plan', applio: 'Yes' },
-  { label: 'Price to unlock all AI writing', applio: '$4.99/mo, or $39.99 once (lifetime)' },
+  { label: 'Price to unlock all AI writing', applio: 'Free, everything included' },
 ];
 
 const C = [
@@ -46,7 +48,7 @@ const C = [
     goodAt: 'Rezi is a solid, focused tool if you want an ATS-first editor with real-time keyword feedback and do not mind a paid plan for full AI. Its ATS score and keyword targeting are its strengths.',
     faq: [
       { q: 'Is Applio a good free Rezi alternative?', a: 'Yes. Applio lets you build and export a resume for free and check your ATS score against any job posting without signing up, then unlock all AI writing for a low monthly or one-time price. It also adds interview prep and career tools Rezi does not focus on.' },
-      { q: 'Is Applio free and Rezi paid?', a: 'Applio is free to build and export a resume (10 downloads, no credit card) and free to check your ATS score. Both tools charge to unlock unlimited AI writing; Applio offers a $39.99 one-time lifetime option in addition to a monthly plan.' },
+      { q: 'Is Applio free and Rezi paid?', a: 'Applio is free to build and export a resume (unlimited downloads, no credit card) and free to check your ATS score. Applio\'s AI writing is completely free.' },
       { q: 'Does Applio have an ATS score like Rezi?', a: 'Yes. Applio scores your resume against a specific job description and lists the exact missing keywords and fixes, and the checker is free with no sign-up.' }
     ]
   },
@@ -69,7 +71,7 @@ const C = [
     faq: [
       { q: 'Is Applio a good free Teal alternative?', a: 'Yes, especially if you want AI resume tailoring and a free ATS check without a subscription. Applio includes a job tracker too, plus interview prep and career tools, and its core building and ATS scoring are free.' },
       { q: 'Does Applio have a job tracker like Teal?', a: 'Yes. Applio has a built-in job tracker to save postings and track application status. Teal leans more on its Chrome extension for capturing listings; Applio focuses on turning a posting into a tailored resume and cover letter.' },
-      { q: 'Is Applio cheaper than Teal?', a: 'Applio is free to build and export a resume and to check your ATS score. To unlock all AI writing, Applio offers a $4.99/month plan or a $39.99 one-time lifetime option; check Teal\'s site for its current pricing.' }
+      { q: 'Is Applio cheaper than Teal?', a: 'Applio is free to build and export a resume and to check your ATS score. All AI writing is free too; check Teal\'s site for its current pricing.' }
     ]
   },
   {
@@ -89,7 +91,7 @@ const C = [
     },
     goodAt: 'Zety has a large, well-designed template and examples library and a friendly step-by-step editor, which many people find easy to start with.',
     faq: [
-      { q: 'Is Applio really free, unlike Zety?', a: 'Yes. Applio lets you build and export a resume for free (10 downloads, no credit card) and check your ATS score with no sign-up. Zety generally requires a paid plan to download your finished resume.' },
+      { q: 'Is Applio really free, unlike Zety?', a: 'Yes. Applio lets you build and export a resume for free (unlimited downloads, no credit card) and check your ATS score with no sign-up. Zety generally requires a paid plan to download your finished resume.' },
       { q: 'Does Applio have resume examples and templates like Zety?', a: 'Yes. Applio has 31 ATS-friendly templates and a growing library of resume examples by job title, all usable for free.' },
       { q: 'Is Applio a good Zety alternative for ATS?', a: 'Yes. Applio adds a free ATS checker that scores your resume against a specific job and lists the missing keywords, which is a stronger ATS focus than Zety\'s template-first approach.' }
     ]
@@ -111,9 +113,9 @@ const C = [
     },
     goodAt: 'Resume.io has a clean, modern template library and a simple editor that makes it easy to put together a polished-looking resume quickly. If you want a no-fuss, template-driven experience and are comfortable with a paid plan for PDF export, it is a solid choice.',
     faq: [
-      { q: 'Is Applio a good free Resume.io alternative?', a: 'Yes. Applio lets you build and export a real PDF resume for free (10 downloads, no credit card), while Resume.io\'s free plan only exports plain text. Applio also adds a free ATS checker, AI tailoring, and career tools.' },
+      { q: 'Is Applio a good free Resume.io alternative?', a: 'Yes. Applio lets you build and export a real PDF resume for free, with no credit card. It also includes an ATS checker, AI tailoring, and career tools.' },
       { q: 'Does Resume.io have AI features like Applio?', a: 'No. Resume.io is a template-based builder without AI writing or tailoring. Applio uses AI to tailor your resume to a specific job, generate cover letters, and help with interview prep.' },
-      { q: 'How does pricing compare between Applio and Resume.io?', a: 'Applio is free to build and export a resume. To unlock all AI features, it costs $4.99/month or $39.99 once (lifetime). Resume.io charges $2.95 for an initial trial that auto-renews at $29.95 per four-week billing cycle for formatted PDF downloads.' }
+      { q: 'How does pricing compare between Applio and Resume.io?', a: 'Applio is free to build and export a resume, including AI tools. Resume.io\'s plan options and prices can change, so check its pricing page before choosing a plan.' }
     ]
   },
   {
@@ -135,7 +137,7 @@ const C = [
     faq: [
       { q: 'Is Applio a good free Novoresume alternative?', a: 'Yes. Applio lets you build and export a watermark-free resume for free, and adds a free ATS checker and AI tailoring that Novoresume does not offer on its free plan.' },
       { q: 'Does Novoresume have AI like Applio?', a: 'Novoresume offers content suggestions to help you fill in sections, but it does not have full AI tailoring to a specific job posting, AI cover letter generation, or AI interview prep like Applio.' },
-      { q: 'Does Applio export without a watermark?', a: 'Yes. Applio exports are watermark-free on every plan, including the free tier. Novoresume\'s free plan adds a watermark to your resume, and removing it requires a paid subscription.' }
+      { q: 'Does Applio export without a watermark?', a: 'Yes. Applio exports are always watermark-free, for everyone. Novoresume\'s free plan adds a watermark to your resume, and removing it requires a paid subscription.' }
     ]
   },
   {
@@ -155,9 +157,9 @@ const C = [
     },
     goodAt: 'Resume Genius has a large library of templates and pre-written bullet points organized by job title, and its step-by-step wizard makes it approachable for first-time resume writers who want guided help filling in each section.',
     faq: [
-      { q: 'Is Applio a good free Resume Genius alternative?', a: 'Yes. Applio lets you build and export a resume for free (10 downloads, no credit card) and check your ATS score with no sign-up. Resume Genius generally requires a paid plan to download your finished resume.' },
+      { q: 'Is Applio a good free Resume Genius alternative?', a: 'Yes. Applio lets you build and export a resume for free (unlimited downloads, no credit card) and check your ATS score with no sign-up. Resume Genius generally requires a paid plan to download your finished resume.' },
       { q: 'Does Applio have pre-written content like Resume Genius?', a: 'Applio goes further: instead of static pre-written suggestions, Applio uses AI to generate tailored content based on your real experience and the specific job you are applying to.' },
-      { q: 'Is Applio pricing more transparent than Resume Genius?', a: 'Applio is free to build and export. To unlock all AI features, it is $4.99/month or $39.99 once (lifetime), with no surprise charges. Check Resume Genius\'s site for its current pricing and trial terms.' }
+      { q: 'Is Applio pricing more transparent than Resume Genius?', a: 'Applio is free to build and export. Every feature, including all AI, is completely free, with no surprise charges. Check Resume Genius\'s site for its current pricing and trial terms.' }
     ]
   },
   {
@@ -241,6 +243,7 @@ function pageHTML(c){
 <meta name="twitter:card" content="summary_large_image">
 ${ld.map(o=>`<script type="application/ld+json">\n${JSON.stringify(o,null,2)}\n</script>`).join('\n')}
 <link rel="stylesheet" href="/css/styles.css">
+${headAssets()}
 <script src="/js/theme.js"></script>
 <style>
   .cmp-wrap { max-width: 820px; margin: 0 auto; padding: 28px 20px 80px; }
@@ -272,14 +275,8 @@ ${ld.map(o=>`<script type="application/ld+json">\n${JSON.stringify(o,null,2)}\n<
 </style>
 </head>
 <body class="app-body-scroll">
-<header class="app-topbar">
-  <a href="/" class="brand"><img src="/logo.jpeg" class="brand-logo" alt="Applio"><span>Applio</span></a>
-  <div class="topbar-right">
-    <a class="btn btn-ghost btn-sm" href="/login">Sign in</a>
-    <a class="btn btn-primary btn-sm" href="/login?mode=signup">Build resume free</a>
-  </div>
-</header>
-<main class="cmp-wrap">
+${hdr(`${c.slug}.html`)}
+<main id="main-content" class="cmp-wrap">
   <nav class="cmp-crumb"><a href="/">Home</a> › <a href="/compare">Compare</a> › ${esc(c.name)} Alternative</nav>
   <article>
     <h1>${esc(c.name)} Alternative: Applio</h1>
@@ -324,7 +321,7 @@ ${ld.map(o=>`<script type="application/ld+json">\n${JSON.stringify(o,null,2)}\n<
   <div class="cmp-final">
     <h2>Try Applio free</h2>
     <p>Build an ATS-optimized resume, check your score against any job, and let AI tailor it, free to start, no credit card.</p>
-    <a class="btn btn-primary" href="/login?mode=signup">Build my resume free</a>
+    <a class="btn btn-primary" href="/editor">Build my resume free</a>
   </div>
 
   <div class="cmp-rel">
@@ -335,6 +332,7 @@ ${ld.map(o=>`<script type="application/ld+json">\n${JSON.stringify(o,null,2)}\n<
   </div>
 </main>
 <script src="/js/footer.js"></script>
+${bodyAssets()}
 </body>
 </html>`;
 }
@@ -352,7 +350,7 @@ function hubHTML(){
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Applio vs Rezi, Teal, Zety & More: Free Resume Builder Comparison | Applio</title>
-<meta name="description" content="How Applio compares to Rezi, Teal, Zety, Resume.io, Novoresume, Resume Genius, Kickresume, and Jobscan: a free ATS checker, free resume building and export, AI tailoring, and career tools.">
+<meta name="description" content="How Applio compares to Rezi, Teal, Zety, Resume.io, Novoresume, Resume Genius, Kickresume and Jobscan: free ATS checks, unlimited PDF exports and AI tailoring.">
 <link rel="canonical" href="${url}">
 <link rel="icon" href="/logo.ico">
 <meta name="theme-color" content="#6366f1">
@@ -363,6 +361,7 @@ function hubHTML(){
 <meta property="og:image" content="${BASE}/logo.jpeg">
 ${ld.map(o=>`<script type="application/ld+json">\n${JSON.stringify(o,null,2)}\n</script>`).join('\n')}
 <link rel="stylesheet" href="/css/styles.css">
+${headAssets()}
 <script src="/js/theme.js"></script>
 <style>
   .ch-wrap { max-width: 820px; margin: 0 auto; padding: 40px 20px 80px; }
@@ -376,14 +375,8 @@ ${ld.map(o=>`<script type="application/ld+json">\n${JSON.stringify(o,null,2)}\n<
 </style>
 </head>
 <body class="app-body-scroll">
-<header class="app-topbar">
-  <a href="/" class="brand"><img src="/logo.jpeg" class="brand-logo" alt="Applio"><span>Applio</span></a>
-  <div class="topbar-right">
-    <a class="btn btn-ghost btn-sm" href="/login">Sign in</a>
-    <a class="btn btn-primary btn-sm" href="/login?mode=signup">Build resume free</a>
-  </div>
-</header>
-<main class="ch-wrap">
+${hdr('compare.html')}
+<main id="main-content" class="ch-wrap">
   <div class="ch-head">
     <h1>Applio vs the alternatives</h1>
     <p>Honest comparisons to help you pick a resume builder. Applio is free to build, export, and score against any job, with AI and career tools when you want them.</p>
@@ -393,6 +386,7 @@ ${ld.map(o=>`<script type="application/ld+json">\n${JSON.stringify(o,null,2)}\n<
   </div>
 </main>
 <script src="/js/footer.js"></script>
+${bodyAssets()}
 </body>
 </html>`;
 }

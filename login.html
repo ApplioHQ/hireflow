@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
-<title>Sign in | Applio AI Career Copilot</title>
+<title>Sign in | Applio</title>
 <meta name="description" content="Sign in to Applio to build, tailor, and export your AI-optimized resume. New here? Create a free account, no credit card required.">
 <meta property="og:title" content="Sign in | Applio">
 <meta property="og:description" content="Sign in to Applio to build, tailor, and export your AI-optimized resume. Free, no credit card required.">
@@ -114,7 +114,7 @@
   .consent-opt input { margin-top:2px; flex-shrink:0; width:15px; height:15px; accent-color:var(--accent); }
   .consent-single { border:1px solid var(--border); border-radius:10px; padding:12px 14px; margin:16px 0 4px; }
   .consent-legal { font-size:11.5px; color:var(--muted); line-height:1.5; margin-top:12px; }
-  .consent-legal a { color:var(--accent); }
+  .consent-legal a { color:var(--accent-text); }
 
   /* ===== Glass inputs + pill buttons, scoped to the auth card only ===== */
   .auth-card .form-field input {
@@ -131,7 +131,7 @@
   .auth-remember-row { display: flex; align-items: center; justify-content: space-between; font-size: 13px; margin: -2px 0 16px; }
   .auth-remember-row label { display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--text); }
   .auth-remember-row input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent); }
-  .auth-remember-row a { color: var(--accent); }
+  .auth-remember-row a { color: var(--accent-text); }
   .auth-remember-row a:hover { text-decoration: underline; }
   .auth-foot.auth-foot-center { justify-content: center; }
 
@@ -162,7 +162,8 @@
     align-items:center; justify-content:center;
   }
   .auth-split .auth-card > div { max-width:448px; }
-  .auth-split .auth-card h2 { color:var(--text); font-size:clamp(40px,4vw,52px); line-height:1.08; letter-spacing:-.045em; text-align:left; margin:0; }
+  .auth-card h1 { font-family:var(--font-display); font-weight:700; }
+  .auth-split .auth-card :is(h1,h2) { color:var(--text); font-size:clamp(40px,4vw,52px); line-height:1.08; letter-spacing:-.045em; text-align:left; margin:0; }
   .auth-split .auth-card .sub { font-size:16px; line-height:1.55; text-align:left; margin:0 0 28px; max-width:38ch; }
   .auth-card .form-field { margin-bottom:20px; }
   .auth-card .form-field label { font-size:14px; margin-bottom:8px; }
@@ -196,7 +197,7 @@
     .auth-split .auth-card { order:1; padding:40px 24px; min-height:100dvh; }
     .auth-aside { display:none; }
     .auth-split .auth-card > .brand { display:none; }
-    .auth-split .auth-card h2 { font-size:42px; }
+    .auth-split .auth-card :is(h1,h2) { font-size:42px; }
   }
 </style>
 <link rel="manifest" href="/manifest.json">
@@ -222,7 +223,7 @@
         <span>Applio</span>
       </div>
       <div class="auth-aside-content">
-        <h1 class="auth-aside-title">Land more interviews, completely free.</h1>
+        <p class="auth-aside-title">Land more interviews, completely free.</p>
         <p class="auth-aside-sub">Build an ATS-ready resume, tailor it to any job with AI, and track every application. No paywall, ever.</p>
         <div class="auth-quote-block">
           <div class="auth-quote-stars" aria-label="5 out of 5 stars">★★★★★</div>
@@ -248,9 +249,9 @@
 
     <!-- Sign in -->
     <div id="view-signin">
-      <h2 class="auth-rise auth-rise-1">Welcome</h2>
+      <h1 class="auth-rise auth-rise-1" tabindex="-1">Welcome</h1>
       <p class="sub auth-rise auth-rise-2">Access your account and continue your journey with Applio.</p>
-      <div id="msg-signin" class="auth-msg"></div>
+      <div id="msg-signin" class="auth-msg" role="status"></div>
       <div id="google-signin-btn" class="auth-rise auth-rise-3" style="display:none;">
         <button type="button" class="btn btn-block btn-google" onclick="googleSignIn()">
           <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59A14.5 14.5 0 019.5 24c0-1.59.28-3.14.76-4.59l-7.98-6.19A23.998 23.998 0 000 24c0 3.77.9 7.35 2.56 10.59l7.97-5.99z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6C6.51 42.62 14.62 48 24 48z"/></svg>
@@ -269,21 +270,21 @@
         </div>
         <div class="auth-remember-row auth-rise auth-rise-5">
           <label><input type="checkbox" name="rememberMe" checked> Keep me signed in</label>
-          <a href="#" onclick="showView('reset');return false;">Reset password</a>
+          <a href="/login?mode=reset" onclick="return authNav(event,'reset')">Reset password</a>
         </div>
         <button type="submit" class="btn btn-primary btn-block auth-rise auth-rise-6">Sign in</button>
       </form>
       <div class="auth-foot auth-foot-center auth-rise auth-rise-7">
-        <span>New to Applio? <a href="#" onclick="showView('signup');return false;">Create account</a></span>
+        <span>New to Applio? <a href="/login?mode=signup" onclick="return authNav(event,'signup')">Create account</a></span>
       </div>
     </div>
 
     <!-- Sign up -->
     <div id="view-signup" style="display:none;">
-      <a href="#" class="btn btn-ghost btn-xs" onclick="showView('signin');return false;" style="margin-bottom:12px;display:inline-flex;">← Back to sign in</a>
-      <h2>Create your free account</h2>
+      <a href="/login" class="btn btn-ghost btn-xs" onclick="return authNav(event,'signin')" style="margin-bottom:12px;display:inline-flex;">← Back to sign in</a>
+      <h1 tabindex="-1">Create your free account</h1>
       <p class="sub">Free forever · No credit card · Takes 30 seconds</p>
-      <div id="msg-signup" class="auth-msg"></div>
+      <div id="msg-signup" class="auth-msg" role="status"></div>
       <div id="google-signup-btn" style="display:none;">
         <button type="button" class="btn btn-block btn-google" onclick="googleSignIn()">
           <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59A14.5 14.5 0 019.5 24c0-1.59.28-3.14.76-4.59l-7.98-6.19A23.998 23.998 0 000 24c0 3.77.9 7.35 2.56 10.59l7.97-5.99z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6C6.51 42.62 14.62 48 24 48z"/></svg>
@@ -312,10 +313,10 @@
     </div>
     <!-- Password reset: request -->
     <div id="view-reset" style="display:none;">
-      <a href="#" class="btn btn-ghost btn-xs" onclick="showView('signin');return false;" style="margin-bottom:12px;display:inline-flex;">← Back to sign in</a>
-      <h2>Reset your password</h2>
+      <a href="/login" class="btn btn-ghost btn-xs" onclick="return authNav(event,'signin')" style="margin-bottom:12px;display:inline-flex;">← Back to sign in</a>
+      <h1 tabindex="-1">Reset your password</h1>
       <p class="sub">Enter your email address and we'll send you a link to reset your password.</p>
-      <div id="msg-reset" class="auth-msg"></div>
+      <div id="msg-reset" class="auth-msg" role="status"></div>
       <form id="form-reset">
         <div class="form-field">
           <label for="rs-email">Email address</label>
@@ -327,9 +328,9 @@
 
     <!-- Password reset: confirm (new password) -->
     <div id="view-reset-confirm" style="display:none;">
-      <h2>Choose a new password</h2>
+      <h1 tabindex="-1">Choose a new password</h1>
       <p class="sub">Enter your new password below.</p>
-      <div id="msg-reset-confirm" class="auth-msg"></div>
+      <div id="msg-reset-confirm" class="auth-msg" role="status"></div>
       <form id="form-reset-confirm">
         <div class="form-field">
           <label for="rc-pw">New password</label>
@@ -346,10 +347,10 @@
   <script src="js/notify.js"></script>
   <script src="js/auth.js"></script>
   <script>
-    // initial view from ?mode=signup or ?mode=reset-confirm
+    // initial view from ?mode=signup, ?mode=reset or ?mode=reset-confirm; Back/Forward re-reads it
     const params = new URLSearchParams(location.search);
-    if (params.get('mode') === 'signup') showView('signup');
-    else if (params.get('mode') === 'reset-confirm') showView('reset-confirm');
+    showView(authViewFromUrl());
+    window.addEventListener('popstate', function () { showView(authViewFromUrl(), { focus: true }); });
 
     // Persist template choice from ?tpl= so it survives signup redirect
     var tplParam = params.get('tpl');
@@ -366,7 +367,9 @@
     }
     window.googleSignIn = function () {
       if (!GCID) return;
-      google.accounts.oauth2.initCodeClient || google.accounts.id.initialize({
+      // /auth/google verifies an ID token, so use the ID-token flow (not the OAuth code client).
+      if (!(window.google && google.accounts && google.accounts.id)) { setMsg('signin', 'error', 'Google sign-in is still loading. Please try again in a moment.'); return; }
+      if (!window._gInit) { window._gInit = true; google.accounts.id.initialize({
         client_id: GCID,
         callback: function (resp) {
           if (!resp.credential) return;
@@ -396,7 +399,7 @@
             })
             .catch(function (err) { setMsg('signin', 'error', err.message); });
         }
-      });
+      }); }
       google.accounts.id.prompt();
     };
 

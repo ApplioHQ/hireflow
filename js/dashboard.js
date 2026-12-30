@@ -479,7 +479,6 @@
     var admin = (typeof isAdmin === 'function' && isAdmin());
     var plEl = document.getElementById('acct-plan-label');
     if (plEl) plEl.textContent = admin ? 'Admin · full access' : 'Everything free';
-    var mgRow = document.getElementById('acct-manage-sub'); if (mgRow) mgRow.style.display = 'none';
     var adRow = document.getElementById('acct-admin-console'); if (adRow) adRow.style.display = admin ? '' : 'none';
     var pill = document.getElementById('plan-pill');
     if (pill) pill.innerHTML = admin ? '<span class="pill success">Admin</span>' : '';

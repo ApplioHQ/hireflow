@@ -4,6 +4,8 @@
    Run from repo root: node scripts/gen-guides.js  */
 const fs = require('fs');
 const path = require('path');
+const { siteHeader, activeFor, headAssets, bodyAssets } = require('./lib/site-header.js');
+const hdr = rel => siteHeader({ active: activeFor(rel), rel });
 
 const ROOT = process.cwd();
 const OUT = path.join(ROOT, 'guides');
@@ -70,7 +72,7 @@ const G = [
     ],
     sections:[
       {h:'Why tailoring works', html:'<p>A generic resume is optimized for no one. Tailoring aligns your resume with the exact keywords the ATS ranks on and the exact priorities the recruiter is scanning for, so you clear the filter and read as an obvious fit. You don\'t rewrite everything, you re-emphasize.</p>'},
-      {h:'Do it in seconds with AI', html:'<p>Applio\'s <strong>Tailor to Job</strong> feature reads a job description and rewrites your bullets, keywords, and summary to match, grounded only in your real experience, never inventing facts. <a href="/login?mode=signup">Try it free</a>.</p>'},
+      {h:'Do it in seconds with AI', html:'<p>Applio\'s <strong>Tailor to Job</strong> feature reads a job description and rewrites your bullets, keywords, and summary to match, grounded only in your real experience, never inventing facts. <a href="/editor">Try it free</a>.</p>'},
     ],
     faq:[
       {q:'Should I really tailor my resume for every job?', a:'Tailor for every role you genuinely want. At minimum, match the summary, skills, and top bullets to each posting, it meaningfully raises response rates.'},
@@ -104,7 +106,7 @@ const G = [
     sections:[
       {h:'The summary formula', html:'<p><strong>[Title + years] + [core strengths relevant to the role] + [one or two quantified achievements].</strong> Example: <em>"Product manager with 6 years in B2B SaaS, specializing in growth and onboarding. Led experiments that lifted activation 30% and drove $2M in new ARR."</em></p>'},
       {h:'Summary vs. objective', html:'<p>Use a <strong>summary</strong> (what you offer) if you have experience. Use an <strong>objective</strong> (what you want) only when changing careers or with little history, and even then, frame it around the employer\'s needs.</p>'},
-      {h:'Tailor it every time', html:'<p>Your summary is the most-read part of your resume, so it should mirror each job\'s priorities and keywords. Applio\'s AI can rewrite it per posting in seconds. <a href="/login?mode=signup">Start free</a>.</p>'},
+      {h:'Tailor it every time', html:'<p>Your summary is the most-read part of your resume, so it should mirror each job\'s priorities and keywords. Applio\'s AI can rewrite it per posting in seconds. <a href="/editor">Start free</a>.</p>'},
     ],
     faq:[
       {q:'Do I need a summary on my resume?', a:'It\'s optional but recommended for experienced candidates. A tailored summary frames your fit before the recruiter reaches your experience.'},
@@ -121,7 +123,7 @@ const G = [
     sections:[
       {h:'The three formats', html:'<ul><li><strong>Reverse-chronological</strong>work history newest-first. Best for most people and most ATS-friendly.</li><li><strong>Functional</strong>organized by skills, downplaying dates. Can help with big gaps or pivots, but recruiters and ATS often distrust it.</li><li><strong>Combination</strong>a skills summary on top of a chronological history. A reasonable middle ground for career changers.</li></ul>'},
       {h:'Formatting for ATS', html:'<p>Whatever structure you choose, keep one column, standard headings, real selectable text, and no tables or images. See <a href="/guides/how-to-pass-ats">how to make your resume ATS-friendly</a> for the full checklist.</p>'},
-      {h:'Pick a proven template', html:'<p>You don\'t have to build formatting from scratch. Every <a href="/resume-templates">Applio template</a> uses a clean, ATS-safe reverse-chronological structure you can customize.</p>'},
+      {h:'Pick a proven template', html:'<p>You don\'t have to build formatting from scratch. Every <a href="/resume-templates/">Applio template</a> uses a clean, ATS-safe reverse-chronological structure you can customize.</p>'},
     ],
     faq:[
       {q:'Is a functional resume bad?', a:'It\'s not inherently bad, but many recruiters and ATS systems handle it poorly because it hides dates. Prefer chronological or combination unless you have a strong reason.'},
@@ -183,6 +185,7 @@ function articleHTML(g){
 <meta name="twitter:description" content="${esc(g.metaDesc)}">
 ${ld.map(o=>`<script type="application/ld+json">\n${JSON.stringify(o,null,2)}\n</script>`).join('\n')}
 <link rel="stylesheet" href="/css/styles.css">
+${headAssets()}
 <script src="/js/theme.js"></script>
 <style>
   .gd-wrap { max-width: 760px; margin: 0 auto; padding: 28px 20px 80px; }
@@ -212,15 +215,9 @@ ${ld.map(o=>`<script type="application/ld+json">\n${JSON.stringify(o,null,2)}\n<
 </style>
 </head>
 <body class="app-body-scroll">
-<header class="app-topbar">
-  <a href="/" class="brand"><img src="/logo.jpeg" class="brand-logo" alt="Applio"><span>Applio</span></a>
-  <div class="topbar-right">
-    <a class="btn btn-ghost btn-sm" href="/login">Sign in</a>
-    <a class="btn btn-primary btn-sm" href="/login?mode=signup">Build resume free</a>
-  </div>
-</header>
-<main class="gd-wrap">
-  <nav class="gd-crumb"><a href="/">Home</a> › <a href="/guides">Guides</a> › ${esc(g.title)}</nav>
+${hdr(`guides/${g.slug}.html`)}
+<main id="main-content" class="gd-wrap">
+  <nav class="gd-crumb"><a href="/">Home</a> › <a href="/guides/">Guides</a> › ${esc(g.title)}</nav>
   <article>
     <h1>${esc(g.title)}</h1>
     <div class="gd-meta">Updated ${TODAY} · Applio</div>
@@ -239,10 +236,11 @@ ${ld.map(o=>`<script type="application/ld+json">\n${JSON.stringify(o,null,2)}\n<
   <div class="gd-final">
     <h2>Put this into practice</h2>
     <p>Build an ATS-optimized resume free with Applio and let AI tailor it to any job.</p>
-    <a class="btn btn-primary" href="/login?mode=signup">Start free, no credit card</a>
+    <a class="btn btn-primary" href="/editor">Start free, no credit card</a>
   </div>
 </main>
 <script src="/js/footer.js"></script>
+${bodyAssets()}
 </body>
 </html>`;
 }
@@ -277,6 +275,7 @@ function hubHTML(){
 <meta name="twitter:card" content="summary_large_image">
 ${ld.map(o=>`<script type="application/ld+json">\n${JSON.stringify(o,null,2)}\n</script>`).join('\n')}
 <link rel="stylesheet" href="/css/styles.css">
+${headAssets()}
 <script src="/js/theme.js"></script>
 <style>
   .gh-wrap { max-width: 820px; margin: 0 auto; padding: 40px 20px 80px; }
@@ -290,14 +289,8 @@ ${ld.map(o=>`<script type="application/ld+json">\n${JSON.stringify(o,null,2)}\n<
 </style>
 </head>
 <body class="app-body-scroll">
-<header class="app-topbar">
-  <a href="/" class="brand"><img src="/logo.jpeg" class="brand-logo" alt="Applio"><span>Applio</span></a>
-  <div class="topbar-right">
-    <a class="btn btn-ghost btn-sm" href="/login">Sign in</a>
-    <a class="btn btn-primary btn-sm" href="/login?mode=signup">Build resume free</a>
-  </div>
-</header>
-<main class="gh-wrap">
+${hdr('guides/index.html')}
+<main id="main-content" class="gh-wrap">
   <div class="gh-head">
     <h1>Resume & Job Search Guides</h1>
     <p>Practical, no-fluff guides on writing resumes that pass Applicant Tracking Systems and land more interviews.</p>
@@ -307,6 +300,7 @@ ${ld.map(o=>`<script type="application/ld+json">\n${JSON.stringify(o,null,2)}\n<
   </div>
 </main>
 <script src="/js/footer.js"></script>
+${bodyAssets()}
 </body>
 </html>`;
 }

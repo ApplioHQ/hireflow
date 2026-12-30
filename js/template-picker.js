@@ -82,7 +82,7 @@
     + '<div class="tplp-bg"><div class="tplp-orb tplp-o1"></div><div class="tplp-orb tplp-o2"></div><div class="tplp-dots"></div></div>'
     + '<div class="tplp-inner">'
     +   '<h2 class="tplp-h">Pick a template to start</h2>'
-    +   '<p class="tplp-sub">All 31 templates are free. You can change anytime.</p>'
+    +   '<p class="tplp-sub">All 31 templates are free with a free account. You can change anytime.</p>'
     +   '<div class="tplp-grid" id="tplp-featured">' + featuredGrid + '</div>'
     +   '<button class="tplp-browse" id="tplp-browse-btn">Browse all 31 templates</button>'
     +   '<div class="tplp-grid tplp-all" id="tplp-all">' + allGrid + '</div>'

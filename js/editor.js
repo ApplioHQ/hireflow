@@ -289,9 +289,6 @@ function hydrate() {
   if (_admin) {
     planPill.innerHTML = `<span class="pill success" title="Admin, full access">${ICON('crown','ico ico-sm')} Admin</span>`;
     if (obadge) obadge.replaceChildren();
-  } else if (isPaid()) {
-    planPill.innerHTML = `<button class="pill success clickable" onclick="openBillingPortal()">${ICON('crown','ico ico-sm')} ${planLabel()}</button>`;
-    if (obadge) obadge.replaceChildren();
   } else {
     // Applio is completely free: no upgrade CTA, no "Pro" badge.
     planPill.replaceChildren();
@@ -473,11 +470,11 @@ function renderMain() {
       try {
         var mainScroll = document.getElementById('main');
         var actionRow = mainEl.querySelector('.action-row');
-        var dock = document.querySelector('.app-dock');
+        var dock = document.querySelector('.app-dock:not([hidden])');
         // Scroll reset lives in goSection() now so same-section re-renders
         // (addItem, removeItem, save-triggered refreshes) can preserve the
         // user's scroll position and reveal the new/changed item.
-        if (!actionRow || !mainScroll || !dock) return;
+        if (!actionRow || !mainScroll || !dock || dock.hidden) return;
         var mainRect = mainScroll.getBoundingClientRect();
         var sectionCard = mainEl.querySelector('.section-card') || mainEl.firstElementChild;
         var sectionH = sectionCard ? sectionCard.getBoundingClientRect().height : mainEl.scrollHeight;
@@ -496,8 +493,9 @@ function renderMain() {
     });
   };
 
-  // Use View Transitions API for a polished cross-fade when switching sections.
-  if (document.startViewTransition && mainEl.dataset.vtReady) {
+  // Use View Transitions API for a polished cross-fade when switching sections. Not inside a
+  // frame: Chromium's renderer can crash running one in an embedded editor.
+  if (document.startViewTransition && mainEl.dataset.vtReady && window.self === window.top) {
     mainEl.style.viewTransitionName = 'main-content';
     document.startViewTransition(() => _applyContent());
   } else {
@@ -1656,7 +1654,7 @@ function _liveBM(ta, meterId) {
 // ============ Quick Fixes (100% client-side, no AI, no network) ============
 // A self-serve checklist of resume best-practices. Every check below is a pure
 // function over the in-memory `resume` object using only regex/string logic, // nothing here calls the Worker, ai(), fetch(), or Cloudflare Workers AI.
-// Available to all users (free included); never gated behind isFree()/isPaid().
+// Available to every user; nothing in Applio is gated.
 
 // Static weak-opener → strong-verb lookup. Each entry rewrites the start of a
 // bullet. Order matters (longer/more-specific phrases first).
@@ -2247,18 +2245,6 @@ function _renderTailorResult(text) {
         ${inner}
       </div>`;
   }).join('') + '</div>';
-}
-
-// Trial banners are retired: every AI feature is free and unlimited for everyone.
-function freeAiBanner(feature) { return ''; }
-function freeAiLabel(feature) { return ''; }
-// Re-render the inline trial banners/labels in place so they always reflect the
-// LIVE per-feature count. Without this they show the count from when the section
-// first rendered, e.g. a stale "2 free uses remaining" even after both are used,
-// which then mismatches the (correct) paywall. Called after every AI attempt.
-function _refreshTrialUI() {
-  document.querySelectorAll('.free-ai-banner[data-feat]').forEach(el => { el.outerHTML = freeAiBanner(el.getAttribute('data-feat')); });
-  document.querySelectorAll('.free-ai-label[data-feat]').forEach(el => { el.outerHTML = freeAiLabel(el.getAttribute('data-feat')); });
 }
 
 // One header for every AI tool (icon + title + sub + run button), replacing the
@@ -2981,7 +2967,13 @@ function _showManageResumes(folderId) {
 window._showManageResumes = _showManageResumes;
 
 function _mountFolders(skipAutoGroup) {
-  if (typeof GlassFolder === 'undefined') return;
+  // glass-folder.js loads after this file, so the first dashboard render can
+  // run before it exists. Retry once the document has parsed instead of
+  // leaving "Your applications" empty.
+  if (typeof GlassFolder === 'undefined') {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { if (currentSection === 'dashboard') _mountFolders(skipAutoGroup); }, { once: true });
+    return;
+  }
   if (!skipAutoGroup) _autoGroupResumes();
   const container = document.getElementById('rb-folders');
   if (!container) return;
@@ -3095,12 +3087,12 @@ function renderDashboard() {
           <div class="rb-a-desc">Browse ${TEMPLATE_DEFS.length} recruiter-ready layouts.</div>
         </button>
 
-        <a class="rb-action" href="cover-letter">
+        <a class="rb-action" href="${TOKEN ? '/cover-letter' : '/login?mode=signup'}">
           <div class="rb-ic rb-ic-amber">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
           </div>
           <div class="rb-a-title">New cover letter</div>
-          <div class="rb-a-desc">AI-drafted from your resume + the job.</div>
+          <div class="rb-a-desc">${TOKEN ? 'AI-drafted from your resume + the job.' : 'Free account needed. Sign up to draft one with AI.'}</div>
         </a>
       </div>
 
@@ -3719,7 +3711,7 @@ function _paginate(doc) {
   // therefore lands it at (sheetTop + MARGIN), not at the bare sheet top.
   // Fit-to-one-page deliberately crams to the full sheet, so don't reserve margin
   // there (it would force a second page and defeat the feature).
-  const MARGIN = (resume && resume.customize && resume.customize.fitOnePage) ? 0 : HFPaginate.pageMargin(flow, col);
+  const MARGIN = HFPaginate.marginFor(measured, PAGE_PX, !!(resume && resume.customize && resume.customize.fitOnePage), flow, col);
   const dec = HFPaginate.decide(measured, PAGE_PX, MARGIN);
   let accGap = 0;
   for (const b of dec.breaks) {
@@ -4116,7 +4108,7 @@ function _buildFullOverlay() {
         '<button class="fp-fitbtn" id="fz-fitpage" title="Fit a whole page (press 9)">Fit page</button>' +
       '</div>' +
       '<div class="fp-right">' +
-        '<a class="fp-export" href="export">Export PDF →</a>' +
+        '<a class="fp-export" href="/export">Export PDF →</a>' +
         '<button class="fp-close" id="fz-close" aria-label="Close preview">Close <kbd>Esc</kbd></button>' +
       '</div>' +
     '</div>' +
@@ -4455,7 +4447,7 @@ async function openReferralPanel() {
       if (e.message === 'Not signed in') {
         row.innerHTML = '<span class="ref-error">Sign in to get your referral link.</span>';
       } else if (e.message === 'Token expired' || e.message === 'Session expired') {
-        row.innerHTML = '<span class="ref-error">Your session expired. <a href="login" style="color:var(--accent)">Sign in again</a> to get your link.</span>';
+        row.innerHTML = '<span class="ref-error">Your session expired. <a href="/login" style="color:var(--accent)">Sign in again</a> to get your link.</span>';
       } else if (e instanceof TypeError) {
         row.innerHTML = '<span class="ref-error">Could not connect. Check your internet and <button style="background:none;border:none;color:var(--accent);cursor:pointer;padding:0;font-size:inherit;" onclick="document.getElementById(\'referral-bd\').remove();openReferralPanel()">try again</button>.</span>';
       } else {
@@ -4473,21 +4465,12 @@ function _copyRefLink(btn) {
 
 // ============ AI calls ============
 async function ai(endpoint, body) {
-  // The auto-run "instant score" (ATS with auto:true) is a one-time free gift the backend
-  // grants without spending a trial, so it must skip BOTH client gates below: never prompt
-  // signup/upgrade for it, and if the backend ever declines, fail silently (the caller swallows it).
+  // The auto-run "instant score" (ATS with auto:true) skips the signup prompt below,
+  // and if the backend ever declines it, the caller fails silently.
   const isAutoScore = endpoint === 'ats' && body && body.auto === true;
   // Anonymous users can build freely, but AI features need a (free) account.
   if (IS_ANON && !isAutoScore) { _promptSignup('use AI features like tailoring, ATS scoring and analysis'); throw new Error('Sign up required'); }
-  // Resume Import (parse) is free for everyone, never gate it.
-  // Every other AI feature gives free users a limited number of free trials,
-  // ENFORCED BY THE BACKEND (per-feature, default 2). We only pre-check the
-  // server-tracked count to show the upgrade modal without a wasted request,   // and we never consume a local counter here, so a network/error/402 can't
-  // burn a trial (the backend consumes only on a real, successful result).
-  if (isFree() && endpoint !== 'parse' && !isAutoScore && !canUseAi(endpoint)) {
-    showUpgradeModal('ai', endpoint === 'analyze' ? 'analysis' : endpoint);
-    throw new Error('Premium required');
-  }
+  // Every AI feature is free and unlimited; only the server's abuse limits apply.
   // AI imports can take longer than ordinary requests, especially for multi-page
   // resumes, but they must not leave the editor behind an overlay forever.
   const controller = endpoint === 'parse' ? new AbortController() : null;
@@ -4519,16 +4502,8 @@ async function ai(endpoint, body) {
     throw new Error('Session expired');
   }
   if (r.status === 402) {
-    // Backend (source of truth) says this feature is out of free trials. Our local
-    // count was stale, so mark it exhausted and refresh the banners/labels, that's
-    // the "says 2 left but still paywalls" mismatch corrected.
-    if (CURRENT_USER) {
-      CURRENT_USER.aiTrials = CURRENT_USER.aiTrials || {};
-      CURRENT_USER.aiTrials[endpoint] = (typeof _trialLimit === 'function' ? _trialLimit() : ((CURRENT_USER && CURRENT_USER.freeAiTrials) || 2));
-      _refreshTrialUI();
-    }
-    if (!isAutoScore) showUpgradeModal('ai');   // never surprise the user with an upgrade modal from the auto-score
-    throw new Error('Premium required');
+    // Nothing is paywalled. Should an older backend still answer 402, show a neutral error.
+    throw new Error('This AI feature is temporarily unavailable. Please try again in a moment.');
   }
   if (!r.ok) {
     const data = await r.json().catch(() => ({}));
@@ -4536,23 +4511,6 @@ async function ai(endpoint, body) {
   }
   const data = await r.json();
   if (window.HFEngagement) HFEngagement.trackAI();
-  // Sync the consumed free-trial count and let the user know how many remain.
-  if (data && data._trial && CURRENT_USER) {
-    CURRENT_USER.aiTrials = CURRENT_USER.aiTrials || {};
-    CURRENT_USER.aiTrials[data._trial.feature] = data._trial.used;
-    const left = (typeof data._trial.remaining === 'number')
-      ? data._trial.remaining
-      : Math.max(0, (data._trial.limit || 0) - data._trial.used);
-    _refreshTrialUI();
-    if (left > 0) {
-      toast(`✨ That's a Premium AI feature. ${left} free ${left === 1 ? 'try' : 'tries'} left, then upgrade for unlimited.`, { type: 'info', duration: 4200 });
-    } else {
-      // They've now seen the value and used their last free try, make the upgrade ask,
-      // but AFTER the result renders (short delay) so they read it first.
-      toast('That was your last free try for this feature.', { type: 'warn', duration: 3500 });
-      setTimeout(() => { if (typeof showUpgradeModal === 'function') showUpgradeModal('ai', data._trial.feature); }, 1100);
-    }
-  }
   // After a successful AI call, nudge the user for feedback on their 2nd or 3rd use
   // this session. Only once per session, only for real feature calls (not auto-score).
   if (!isAutoScore) _maybeAiFeedbackNudge();
@@ -4612,13 +4570,9 @@ function _showAiFeedbackNudge() {
 // Returns the full accumulated text when the stream ends.
 // `onChunk(accumulated)` is called after each chunk with the text so far (optional).
 async function aiStream(endpoint, body, onChunk) {
-  // Same auth / plan gates as ai()
+  // Same auth gate as ai()
   const isAutoScore = endpoint === 'ats' && body && body.auto === true;
   if (IS_ANON && !isAutoScore) { _promptSignup('use AI features'); throw new Error('Sign up required'); }
-  if (isFree() && endpoint !== 'parse' && !isAutoScore && !canUseAi(endpoint)) {
-    showUpgradeModal('ai', endpoint === 'analyze' ? 'analysis' : endpoint);
-    throw new Error('Premium required');
-  }
   const r = await fetch(API + '/ai/stream/' + endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN },
@@ -4629,8 +4583,8 @@ async function aiStream(endpoint, body, onChunk) {
     throw new Error('Session expired');
   }
   if (r.status === 402) {
-    if (!isAutoScore) showUpgradeModal('ai');
-    throw new Error('Premium required');
+    // Nothing is paywalled. Should an older backend still answer 402, show a neutral error.
+    throw new Error('This AI feature is temporarily unavailable. Please try again in a moment.');
   }
   if (!r.ok || !r.body) {
     const d = await r.json().catch(() => ({}));
@@ -4761,8 +4715,11 @@ function _aiErrMsg(e) {
   // Log the RAW backend reason so it's diagnosable from the browser console
   // (the toast shows a friendly message; this shows the real cause).
   try { console.warn('[Applio AI] request failed:', m); } catch (_) {}
-  if (/usage limit|limit reached|quota|neuron|429|too many/i.test(m)) {
-    return 'The daily AI limit was reached. It resets shortly, please try again later.';
+  if (/too many|faster than|429/i.test(m)) {
+    return 'Too many AI requests at once. Wait a few seconds and try again.';
+  }
+  if (/usage limit|limit reached|quota|neuron/i.test(m)) {
+    return 'The AI service is at capacity right now. Please try again in a little while.';
   }
   if (/resume import timed out/i.test(m)) {
     return 'This resume is taking too long to import. Try again, or paste the most recent pages first.';
@@ -5042,7 +4999,7 @@ async function aiImprove(target, idx = 0) {
     const entryLabel = target === 'summary' ? 'summary'
       : ((resume[target] || [])[idx] && (resume[target][idx].title || resume[target][idx].role || resume[target][idx].name)) || _titleCase(target);
     showAiSuggestion({ title: 'Improved: ' + entryLabel, text: suggestion, original: text, apply });
-  } catch(e) { if (e.message !== 'Premium required') toast(_aiErrMsg(e), { type: 'error' }); }
+  } catch(e) { toast(_aiErrMsg(e), { type: 'error' }); }
   finally { aiLoadingDone(); if (_shimCard) _shimCard.classList.remove('ai-shimmer'); }
 }
 
@@ -5099,7 +5056,7 @@ async function aiImproveBullet(section, entryIdx, bulletIdx, mode) {
       save(); renderMain();
     };
     showAiSuggestion({ title: 'Improved bullet', text: newText, original: bulletText, apply });
-  } catch (e) { if (e.message !== 'Premium required') toast(_aiErrMsg(e), { type: 'error' }); }
+  } catch (e) { toast(_aiErrMsg(e), { type: 'error' }); }
   finally { aiLoadingDone(); }
 }
 window.aiImproveBullet = aiImproveBullet;
@@ -5116,7 +5073,7 @@ async function aiSuggestSkills() {
     } else {
       toast('No skills suggested', { type: 'warn' });
     }
-  } catch(e) { if (e.message !== 'Premium required') toast(_aiErrMsg(e), { type: 'error' }); }
+  } catch(e) { toast(_aiErrMsg(e), { type: 'error' }); }
   finally { aiLoadingDone(); }
 }
 
@@ -5202,7 +5159,7 @@ async function aiTailor() {
     }
     save(); renderMain();
     toast(summaryChanged ? 'Resume tailored, summary updated (restore the original in version history if needed)' : 'Resume tailored', { type: 'success', duration: summaryChanged ? 5000 : 3000 });
-  } catch(e) { renderMain(); if (e.message !== 'Premium required') toast(_aiErrMsg(e), { type: 'error' }); }
+  } catch(e) { renderMain(); toast(_aiErrMsg(e), { type: 'error' }); }
 }
 
 // Best-effort title/company from the pasted job description (first line + an
@@ -5303,7 +5260,6 @@ async function aiATS() {
     resume.tailor.jobDescription = jd;
   }
   const host = document.getElementById('ats-result');
-  const prev = host ? host.innerHTML : null;
   if (host) {
     host.innerHTML = _aiToolLoading('Scanning your resume against the posting…');
     host.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -5317,15 +5273,11 @@ async function aiATS() {
     if (window.renderHealthBadge) window.renderHealthBadge();
   } catch(e) {
     if (host) {
-      if (e.message === 'Premium required') {
-        if (prev != null) host.innerHTML = prev;
-      } else {
-        host.innerHTML = `<div style="padding:16px;border:1px solid var(--danger,#ef4444);border-radius:10px;background:rgba(239,68,68,.06);margin-top:12px;">
-          <div style="font-weight:600;color:var(--danger,#ef4444);margin-bottom:6px;">Scan failed</div>
-          <div style="font-size:13px;color:var(--muted);margin-bottom:10px;">${esc(_aiErrMsg(e))}. Your job description and resume are preserved.</div>
-          <button class="btn btn-secondary btn-sm" onclick="aiATS()">Retry scan</button>
-        </div>`;
-      }
+      host.innerHTML = `<div style="padding:16px;border:1px solid var(--danger,#ef4444);border-radius:10px;background:rgba(239,68,68,.06);margin-top:12px;">
+        <div style="font-weight:600;color:var(--danger,#ef4444);margin-bottom:6px;">Scan failed</div>
+        <div style="font-size:13px;color:var(--muted);margin-bottom:10px;">${esc(_aiErrMsg(e))}. Your job description and resume are preserved.</div>
+        <button class="btn btn-secondary btn-sm" onclick="aiATS()">Retry scan</button>
+      </div>`;
     }
   }
 }
@@ -5652,8 +5604,8 @@ async function aiAnalyze() {
     save();
     if (host) host.innerHTML = _analysisPanel(r);
   } catch(e) {
-    if (host && prev != null) host.innerHTML = prev;   // restore (paywall throws before any repaint)
-    if (e.message !== 'Premium required') toast(_aiErrMsg(e), { type: 'error' });
+    if (host && prev != null) host.innerHTML = prev;   // restore the previous panel
+    toast(_aiErrMsg(e), { type: 'error' });
   }
 }
 
@@ -5667,8 +5619,8 @@ async function aiModernize() {
     save();
     if (host) host.innerHTML = _modernizePanel(r);
   } catch(e) {
-    if (host && prev != null) host.innerHTML = prev;   // restore (paywall throws before any repaint)
-    if (e.message !== 'Premium required') toast(_aiErrMsg(e), { type: 'error' });
+    if (host && prev != null) host.innerHTML = prev;   // restore the previous panel
+    toast(_aiErrMsg(e), { type: 'error' });
   }
 }
 
@@ -5703,9 +5655,9 @@ function _promptSignup(action) {
       '<div style="width:58px;height:58px;border-radius:16px;margin:6px auto 16px;display:flex;align-items:center;justify-content:center;background:#fff;box-shadow:0 12px 34px rgba(109,77,252,.45);overflow:hidden;"><img src="logo.jpeg" alt="Applio" style="width:100%;height:100%;object-fit:cover;"></div>' +
       '<h3 style="margin-bottom:8px;">Create your free account</h3>' +
       '<p style="color:var(--muted); font-size:14px; margin-bottom:20px; line-height:1.6;">Your resume is saved and waiting. Sign up free to ' + (action || 'continue') + ', no credit card, takes 20 seconds.</p>' +
-      '<a href="login?mode=signup" class="btn btn-primary btn-block">Sign up free &rarr;</a>' +
+      '<a href="/login?mode=signup" class="btn btn-primary btn-block">Sign up free &rarr;</a>' +
       '<button class="btn btn-ghost btn-block" style="margin-top:8px;" onclick="document.getElementById(\'signup-prompt-bd\').remove()">Keep editing</button>' +
-      '<div style="margin-top:12px;font-size:12px;color:var(--muted);">Already have an account? <a href="login" style="color:var(--accent);">Sign in</a></div>' +
+      '<div style="margin-top:12px;font-size:12px;color:var(--muted);">Already have an account? <a href="/login" style="color:var(--accent);">Sign in</a></div>' +
     '</div>';
   document.body.appendChild(bd);
 }
@@ -5719,9 +5671,9 @@ function _initAnonUI() {
   if (right && !document.getElementById('anon-signup-btn')) {
     const si = document.createElement('a');
     si.id = 'anon-signin-btn';
-    si.href = 'login'; si.className = 'btn btn-ghost btn-sm'; si.textContent = 'Sign in';
+    si.href = '/login'; si.className = 'btn btn-ghost btn-sm'; si.textContent = 'Sign in';
     const su = document.createElement('a');
-    su.id = 'anon-signup-btn'; su.href = 'login?mode=signup'; su.className = 'btn btn-primary btn-sm'; su.textContent = 'Sign up free';
+    su.id = 'anon-signup-btn'; su.href = '/login?mode=signup'; su.className = 'btn btn-primary btn-sm'; su.textContent = 'Sign up free';
     right.appendChild(si); right.appendChild(su);
   }
   // Export buttons -> signup prompt (their work is local; sign up to download).
@@ -5731,7 +5683,7 @@ function _initAnonUI() {
   // the login page. Delegation also survives the preview panel re-rendering #rp-export.
   document.addEventListener('click', e => {
     if (!e.target.closest) return;
-    const el = e.target.closest('a[href="export"], #btn-export, #rp-export');
+    const el = e.target.closest('a[href="/export"], a[href="export"], #btn-export, #rp-export');
     if (!el) return;
     e.preventDefault(); e.stopPropagation();
     try { localStorage.setItem('hf_after_signup', 'export'); } catch (_) {}
@@ -5748,6 +5700,18 @@ function _initAnonUI() {
     _promptSignup('download your resume as a PDF');
   }, true);
   _anonBarInject();
+  // The nudge is earned by an edit in this visit, not by content restored from
+  // an earlier one: listen for real (trusted) input in the editor form.
+  const _markEdited = e => {
+    if (!e.isTrusted || _anonEditedThisVisit) return;
+    const t = e.target;
+    if (!t || !t.closest || !t.closest('input, textarea, select, [contenteditable="true"]')) return;
+    if (t.closest('#anon-bar, .modal-backdrop, #tplp-overlay')) return;
+    _anonEditedThisVisit = true;
+    _refreshAnonBar();
+  };
+  document.addEventListener('input', _markEdited, true);
+  document.addEventListener('change', _markEdited, true);
   _refreshAnonBar();
 }
 
@@ -5758,7 +5722,9 @@ function _hasResumeContent() {
   return ['experience', 'education', 'projects'].some(k => Array.isArray(resume[k]) && resume[k].length) ||
     ((resume.skills && resume.skills.categories) || []).some(c => c && (c.items || []).length);
 }
-let _anonBarDismissed = false;
+// Once per browser session: after a dismissal it stays hidden until the tab session ends.
+let _anonBarDismissed = (function () { try { return sessionStorage.getItem('hf_anon_bar_dismissed') === '1'; } catch (_) { return false; } })();
+let _anonEditedThisVisit = false;
 function _anonBarInject() {
   if (document.getElementById('anon-bar')) return;
   const bar = document.createElement('div');
@@ -5766,8 +5732,8 @@ function _anonBarInject() {
   bar.className = 'anon-bar';
   bar.innerHTML =
     '<div class="anon-bar-in">' +
-      '<span class="anon-bar-msg"><strong>Looking good.</strong> Sign up free to save it, unlock all templates &amp; customization, and download a PDF.</span>' +
-      '<a href="login?mode=signup" class="btn btn-primary btn-sm">Sign up free &rarr;</a>' +
+      '<span class="anon-bar-msg"><strong>Looking good.</strong> Sign up free to save and download your PDF.</span>' +
+      '<a href="/login?mode=signup" class="btn btn-primary btn-sm">Sign up free &rarr;</a>' +
       '<button class="anon-bar-x" aria-label="Dismiss" onclick="_dismissAnonBar()">&times;</button>' +
     '</div>';
   document.body.appendChild(bar);
@@ -5775,9 +5741,13 @@ function _anonBarInject() {
 function _refreshAnonBar() {
   if (!IS_ANON) return;
   const bar = document.getElementById('anon-bar'); if (!bar) return;
-  bar.classList.toggle('show', !_anonBarDismissed && _hasResumeContent());
+  bar.classList.toggle('show', !_anonBarDismissed && _anonEditedThisVisit && _hasResumeContent());
 }
-function _dismissAnonBar() { _anonBarDismissed = true; _refreshAnonBar(); }
+function _dismissAnonBar() {
+  _anonBarDismissed = true;
+  try { sessionStorage.setItem('hf_anon_bar_dismissed', '1'); } catch (_) {}
+  _refreshAnonBar();
+}
 
 function _relTime(ts) {
   const secs = Math.floor((Date.now() - ts) / 1000);
@@ -6087,7 +6057,7 @@ async function aiLinkedInGen() {
     }
     html += '</div></div>';
     host.innerHTML = html;
-  } catch (e) { if (e.message !== 'Premium required' && e.message !== 'Sign up required') { host.replaceChildren(); toast(_aiErrMsg(e), { type: 'error' }); } else host.replaceChildren(); }
+  } catch (e) { if (e.message !== 'Sign up required') { host.replaceChildren(); toast(_aiErrMsg(e), { type: 'error' }); } else host.replaceChildren(); }
   finally { aiLoadingDone(); }
 }
 window.aiLinkedInGen = aiLinkedInGen;
@@ -6170,7 +6140,7 @@ async function aiInterviewPrep() {
     const body = typeof r === 'string' ? r : (r && r.text) || '';
     host.innerHTML = '<div class="ai-result-box ai-result-amber"><div class="ai-result-label">✦ Interview Questions</div><div style="padding:14px;">' +
       _renderInterviewResult(body) + '</div></div>';
-  } catch (e) { if (e.message !== 'Premium required' && e.message !== 'Sign up required') { host.replaceChildren(); toast(_aiErrMsg(e), { type: 'error' }); } else host.replaceChildren(); }
+  } catch (e) { if (e.message !== 'Sign up required') { host.replaceChildren(); toast(_aiErrMsg(e), { type: 'error' }); } else host.replaceChildren(); }
   finally { aiLoadingDone(); }
 }
 window.aiInterviewPrep = aiInterviewPrep;
@@ -6209,7 +6179,7 @@ async function ivSubmitAnswer(qId, questionText) {
     track('ai_interview_practice');
     fb.innerHTML = _renderFeedbackResult(r);
   } catch (e) {
-    if (e.message !== 'Premium required' && e.message !== 'Sign up required') {
+    if (e.message !== 'Sign up required') {
       fb.replaceChildren();
       toast(_aiErrMsg(e), { type: 'error' });
     } else fb.replaceChildren();
@@ -6330,7 +6300,7 @@ async function importResume(optText) {
     } else {
       toast('Could not parse resume, try cleaning up the text and re-importing', { type: 'error', duration: 4500 });
     }
-  } catch(e) { if (e.message !== 'Premium required') toast(_aiErrMsg(e), { type: 'error' }); }
+  } catch(e) { toast(_aiErrMsg(e), { type: 'error' }); }
   finally { aiLoadingDone(); }
   setTimeout(_maybeAutoScore, 600);
   return ok;
@@ -6349,7 +6319,7 @@ async function importFromLinkedIn() {
   
   // Open popup
   const popup = window.open(authUrl, 'linkedin-import', 'width=600,height=700');
-  if (!popup) { toast('Popup blocked — allow popups for appliohq.com', { type: 'warn' }); return; }
+  if (!popup) { toast('Popup blocked. Allow popups for appliohq.com', { type: 'warn' }); return; }
   
   // Wait for callback message
   return new Promise((resolve) => {
@@ -6752,6 +6722,23 @@ async function _hydrateFromCloud() {
   // fields, so returning users never see their work changed. It also fires
   // on dashboard-landing signups where _maybePendingImport is a no-op.
   _maybePendingHandoff();
+  // ?resume=<id> deep link from cover-letter / autopilot "Open resume".
+  // Runs for anon AND signed-in paths because this init block always does.
+  // Must come AFTER _allResumes is finalized by renderMain + any handoff.
+  try {
+    var _rp = new URLSearchParams(location.search);
+    var _rid = _rp.get('resume');
+    if (_rid && Array.isArray(_allResumes) && _allResumes.some(function (e) { return e && e.id === _rid; })) {
+      // Already active (the usual case from Open resume): don't reload it from
+      // the list, which can be older than hf_resume; just open the editor view.
+      if (_activeResumeId !== _rid) openResume(_rid);
+      else goSection('personal');
+      // Strip ?resume= but preserve any other params (e.g. welcome=1).
+      _rp.delete('resume');
+      var _q = _rp.toString();
+      history.replaceState(null, '', 'editor' + (_q ? '?' + _q : ''));
+    }
+  } catch (_rpErr) {}
   const _deepLinked = _maybeDeepLinkTailor();   // Job Tracker "Tailor resume" deep link
   // Returning users with a real resume get their instant score on load, unless we just
   // deep-linked them into the tailor flow (don't stack a score modal over that).
@@ -6762,7 +6749,7 @@ async function _hydrateFromCloud() {
   if (!IS_ANON) {
     document.addEventListener('click', e => {
       if (!e.target.closest) return;
-      const el = e.target.closest('a[href="export"], #btn-export, #rp-export');
+      const el = e.target.closest('a[href="/export"], a[href="export"], #btn-export, #rp-export');
       if (!el) return;
       try {
         resume.updatedAt = Date.now();

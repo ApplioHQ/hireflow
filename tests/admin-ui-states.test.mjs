@@ -1610,7 +1610,7 @@ test('keyboard focus indicator on search and ctrl-row controls: rendered ring sa
       // Reach the control with a real Tab from the element before it.
       await page.evaluate((s) => { const e = document.querySelector(s); e.scrollIntoView({ block: 'center' }); }, sel);
       await page.waitForTimeout(1300);   // reveal transition settles
-      const before = prev || await page.evaluate((s) => { const all = [...document.querySelectorAll('a[href],button,input,select,textarea,[tabindex]:not([tabindex="-1"])')].filter(e => !e.disabled && e.offsetParent);
+      const before = prev || await page.evaluate((s) => { const all = [...document.querySelectorAll('a[href],button,summary,input,select,textarea,[tabindex]:not([tabindex="-1"])')].filter(e => !e.disabled && e.offsetParent);
         const i = all.indexOf(document.querySelector(s)); all[i - 1].setAttribute('data-prev', '1'); return '[data-prev="1"]'; }, sel);
       await page.focus(before); await page.keyboard.press('Tab');
       assert.ok(await page.evaluate((s) => document.activeElement === document.querySelector(s) && document.activeElement.matches(':focus-visible'), sel), tag + ': Tab focus, focus-visible');

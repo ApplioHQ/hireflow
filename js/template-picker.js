@@ -53,13 +53,15 @@
     + '.tplp-btn{display:inline-flex;align-items:center;gap:8px;background:#6d4dfc;color:#fff;border:none;border-radius:12px;padding:14px 32px;font-size:15px;font-weight:700;font-family:inherit;cursor:pointer;transition:all .2s;}'
     + '.tplp-btn:hover{background:#8370ff;transform:translateY(-1px);box-shadow:0 8px 24px rgba(109,77,252,.3);}'
     + '.tplp-btn:disabled{opacity:.35;cursor:default;transform:none;box-shadow:none;}'
-    + '.tplp-skip{background:none;border:none;color:#9a9aa2;font-size:13px;font-weight:600;cursor:pointer;padding:8px 0;font-family:inherit;margin-left:14px;}'
+    + '.tplp-skip{background:none;border:none;color:#9a9aa2;font-size:14px;font-weight:600;cursor:pointer;padding:12px 14px;min-height:44px;min-width:44px;font-family:inherit;margin-left:6px;}'
+    /* The action row stays in view while the gallery scrolls under it (phones, short laptops). */
+    + '.tplp-actions{position:sticky;bottom:0;z-index:3;display:flex;align-items:center;justify-content:center;margin:0 -24px;padding:14px 24px calc(14px + env(safe-area-inset-bottom,0px));background:linear-gradient(to bottom,rgba(7,9,26,0),#07091a 30%);}'
     + '.tplp-skip:hover{color:#e6e9f5;}'
     + '.tplp-browse{background:none;border:none;color:#8a73f8;font-size:13px;font-weight:600;cursor:pointer;padding:0;font-family:inherit;margin-bottom:20px;}'
     + '.tplp-browse:hover{color:#a090ff;}'
     + '.tplp-all{display:none;}'
     + '.tplp-all.show{display:grid;}'
-    + '@media(max-width:768px){.tplp-grid{grid-template-columns:repeat(2,1fr);}.tplp-inner{padding:32px 20px;}}';
+    + '@media(max-width:768px){.tplp-grid{grid-template-columns:repeat(2,1fr);}.tplp-inner{padding:32px 20px 0;}.tplp-actions{margin:0 -20px;padding-left:20px;padding-right:20px;}}';
   document.head.appendChild(css);
 
   var allGrid = defs.map(function (t) {
@@ -86,7 +88,7 @@
     +   '<div class="tplp-grid" id="tplp-featured">' + featuredGrid + '</div>'
     +   '<button class="tplp-browse" id="tplp-browse-btn">Browse all 31 templates</button>'
     +   '<div class="tplp-grid tplp-all" id="tplp-all">' + allGrid + '</div>'
-    +   '<div style="display:flex;align-items:center;justify-content:center;">'
+    +   '<div class="tplp-actions">'
     +     '<button class="tplp-btn" id="tplp-go" disabled>Start building <span style="margin-left:4px">&rarr;</span></button>'
     +     '<button class="tplp-skip" id="tplp-skip">Skip</button>'
     +   '</div>'

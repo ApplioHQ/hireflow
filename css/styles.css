@@ -62,3 +62,5 @@ html.light-mode .acct-row-danger,html.light-mode .acct-row-danger .acct-row-icon
    75th percentile was cut off. Let the grid items shrink and scale the figures to the box. */
 .sw-numbers > .sw-num{min-width:0}
 @media (max-width:560px){.sw-numbers{gap:8px}.sw-numbers > .sw-num{padding:12px 4px}.sw-numbers .sw-num-val{font-size:clamp(16px,4.8vw,22px);letter-spacing:-.3px}.sw-numbers .sw-num-label{letter-spacing:.04em}}
+/* iOS Safari zooms the page when a focused field is under 16px; keep touch-screen fields at 16px+. */
+@media (pointer:coarse){input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]):not([type=file]):not([type=color]):not([type=submit]):not([type=button]),select,textarea{font-size:max(16px,1em)!important}}

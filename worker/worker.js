@@ -195,7 +195,7 @@ export default {
       if (path === "/feedback/list" && req.method === "GET") return json(await listFeedback(req, env), 200, cors);
       if (path === "/admin/analytics")         return json(await adminAnalytics(req, env), 200, cors);
       if (path === "/admin/users")             return json(await adminListUsers(req, env), 200, cors);
-      if (path === "/admin/users/detail" && req.method === "GET") return json(await adminUserDetail(req, env), 200, cors);
+      if (path === "/admin/users/detail" && req.method === "POST") return json(await adminUserDetail(req, env), 200, cors);
       if (path === "/admin/users/delete" && req.method === "POST") return json(await adminDeleteUser(req, env), 200, cors);
       if (path === "/admin/ai-disable")        return json(await adminSetAIDisabled(req, env), 200, cors);
       if (path === "/admin/maintenance")       return json(await adminSetMaintenance(req, env), 200, cors);
@@ -1126,9 +1126,10 @@ async function adminListUsers(req, env) {
 // billing fields, resume/profile/job content and feedback text are never read out.
 async function adminUserDetail(req, env) {
   await requireAdmin(req, env);
-  const q = new URL(req.url).searchParams;
-  const key = String(q.get("email") || "").trim().toLowerCase();
-  const ref = q.get("ref") || "";
+  // POST body, not a query string, so the address never lands in request logs.
+  const body = await req.json().catch(() => ({}));
+  const key = String((body && body.email) || "").trim().toLowerCase();
+  const ref = body && typeof body.ref === "string" ? body.ref : "";
   if (!key || !ref) throw err(400, "Email and ref required");
   if (ref !== await _deleteRef(`user:${key}`)) throw err(409, "This row does not match that account. Reload the directory and try again.");
   const [rawUser, rawOnb, rawConsent, rawTesti, rawResume, rawSite] = await Promise.all(
@@ -2631,9 +2632,17 @@ function canPublishTestimonial(doc, channel) {
 
 // Admin: list testimonials that are actually approved for publication, so the team can
 // publish them MANUALLY on the approved channels. There is no auto-publish anywhere.
+// Only what the admin view shows. The submitter's email and any other stored
+// field stay in KV; anonymous submissions carry no name.
 async function adminListTestimonials(req, env) {
   await requireAdmin(req, env);
-  const out = (await _readPrefixJSON(env, "testimonial:")).map(doc => ({ ...doc, publishable: canPublishTestimonial(doc) }));
+  const out = (await _readPrefixJSON(env, "testimonial:")).filter(doc => doc && typeof doc === "object").map(doc => ({
+    quote: doc.quote, attribution: doc.attribution, name: doc.attribution === "anonymous" ? "" : doc.name,
+    title: doc.title, company: doc.company, outcomeClaim: doc.outcomeClaim, photoConsent: doc.photoConsent,
+    channels: doc.channels, status: doc.status, version: doc.version,
+    approvedAt: doc.approvedAt, updatedAt: doc.updatedAt,
+    publishable: canPublishTestimonial(doc),
+  }));
   out.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   return { testimonials: out };
 }

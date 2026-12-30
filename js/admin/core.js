@@ -19,11 +19,15 @@ function fmtUnix(s){return s?new Date(s*1000).toLocaleString(undefined,{month:'s
 // GETs are idempotent, so a timed-out request is safe to retry. The limit is
 // well above a normal load; it exists so a hung request ends in an error.
 var API_TIMEOUT_MS=90000;
-async function apiGet(path){
+// A read. `query` (optional) is sent as a JSON POST body, for lookups whose
+// parameters must not appear in a URL (and so in request logs).
+async function apiGet(path,query){
   // One timer covers headers and body: a stalled body aborts too.
   var ctrl=new AbortController(),timer=setTimeout(function(){ctrl.abort();},API_TIMEOUT_MS);
   try{
-    var r=await fetch(API+path,{headers:{Authorization:'Bearer '+TOKEN},signal:ctrl.signal});
+    var opts={headers:{Authorization:'Bearer '+TOKEN},signal:ctrl.signal};
+    if(query){opts.method='POST';opts.headers['Content-Type']='application/json';opts.body=JSON.stringify(query);}
+    var r=await fetch(API+path,opts);
     var text=await r.text();
     var data=null,parsed=true;
     try{data=JSON.parse(text);}catch(e){parsed=false;}

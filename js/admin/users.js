@@ -300,7 +300,7 @@ async function _usrLoadDetail(fromRetry){
   if(fromRetry)body.firstChild.focus();
   var html;
   try{
-    var r=await apiGet('/admin/users/detail?email='+encodeURIComponent(u.email)+'&ref='+encodeURIComponent(u.deleteRef));
+    var r=await apiGet('/admin/users/detail',{email:u.email,ref:u.deleteRef});
     if(seq!==_usrD.seq)return;
     var d=r&&r.user;
     if(!d||typeof d!=='object'||Array.isArray(d))throw new Error('malformed response');

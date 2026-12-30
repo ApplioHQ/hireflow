@@ -227,6 +227,8 @@ test('layout: no page overflow at 320 and 390, text >= 12px, touch targets >= 40
     await ready(page);
     await page.waitForSelector('#win-share');
     await page.click('#fb-group [data-g="page"]');
+    // Tiles reveal with a scale transition; measure after finite animations end, not mid-transition.
+    await page.evaluate(() => Promise.all(document.getAnimations().filter(a => Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a => a.finished.catch(() => {}))));
     const m = await page.evaluate(() => {
       const small = [], tiny = [];
       document.querySelectorAll('#outcomes *').forEach(e => {

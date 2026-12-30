@@ -47,15 +47,18 @@ const userToken = () => sign({ email: 'plain@example.test', exp: exp() });
 const deleteRef = (email) => createHash('sha256').update('delete-ref:user:' + String(email).trim().toLowerCase()).digest('hex').slice(0, 16);
 const uidOf = (email) => createHash('sha256').update(String(email).trim().toLowerCase()).digest('hex').slice(0, 16);
 
+// `path` is a string (GET) or { path, body } (JSON POST).
 async function call(env, path, { token } = {}) {
   const headers = { 'Content-Type': 'application/json' };
   if (token !== null) headers.Authorization = 'Bearer ' + (token || await adminToken());
-  const res = await worker.fetch(new Request('https://api.example.test' + path, { method: 'GET', headers }), env);
+  const post = typeof path === 'object';
+  const init = post ? { method: 'POST', headers, body: JSON.stringify(path.body) } : { method: 'GET', headers };
+  const res = await worker.fetch(new Request('https://api.example.test' + (post ? path.path : path), init), env);
   let json = null; try { json = await res.json(); } catch {}
   return { status: res.status, body: json };
 }
 function envWith(seed) { return { JWT_SECRET: SECRET, ALLOWED_ORIGIN: '*', HIREFLOW_KV: memKV(seed) }; }
-const detailPath = (email, ref = deleteRef(email)) => '/admin/users/detail?email=' + encodeURIComponent(email) + '&ref=' + encodeURIComponent(ref);
+const detailPath = (email, ref = deleteRef(email)) => ({ path: '/admin/users/detail', body: { email, ref } });
 
 // A record carrying every sensitive field the detail view must never return.
 const FULL = 'full@example.test';
@@ -93,9 +96,9 @@ test('detail: 401 without a token, 403 for a non-admin token', async () => {
 
 test('detail: 400 on missing params, 409 on a ref for another row, 404 when absent', async () => {
   const env = envWith(fullSeed());
-  assert.equal((await call(env, '/admin/users/detail')).status, 400);
-  assert.equal((await call(env, '/admin/users/detail?email=' + FULL)).status, 400, 'ref missing');
-  assert.equal((await call(env, '/admin/users/detail?ref=' + deleteRef(FULL))).status, 400, 'email missing');
+  assert.equal((await call(env, { path: '/admin/users/detail', body: {} })).status, 400);
+  assert.equal((await call(env, { path: '/admin/users/detail', body: { email: FULL } })).status, 400, 'ref missing');
+  assert.equal((await call(env, { path: '/admin/users/detail', body: { ref: deleteRef(FULL) } })).status, 400, 'email missing');
   assert.equal((await call(env, detailPath(FULL, deleteRef('other@example.test')))).status, 409);
   assert.equal((await call(env, detailPath(FULL, 'deadbeefdeadbeef'))).status, 409);
   assert.equal((await call(env, detailPath('nobody@example.test'))).status, 404);
@@ -253,4 +256,27 @@ test('profile aggregates: no profiles gives empty maps and zero suppression coun
   assert.equal(pr.companiesSuppressed, 0);
   assert.equal(pr.rolesSuppressed, 0);
   assert.equal(pr.companiesNotOptedIn, 0);
+});
+
+test('detail: the email travels in the POST body; a GET with the email in the URL returns no account data', async () => {
+  const env = envWith(fullSeed());
+  const r = await call(env, '/admin/users/detail?email=' + encodeURIComponent(FULL) + '&ref=' + encodeURIComponent(deleteRef(FULL)));
+  assert.notEqual(r.status, 200);
+  assert.ok(!r.body || !r.body.user, 'no user record via the query-string form: ' + JSON.stringify(r.body));
+  assert.equal((await call(env, detailPath(FULL))).status, 200);
+});
+
+test('admin testimonials: only display fields leave the worker; email and unknown stored fields never do', async () => {
+  const env = envWith({
+    'testimonial:named@example.test': { email: 'named@example.test', quote: 'Great', attribution: 'name', name: 'Nia', title: 'PM', company: 'Co',
+      outcomeClaim: 'Got a role', photoConsent: false, channels: ['website'], status: 'approved', version: 'v1', approvedAt: 5, updatedAt: 6, ip: 'IP-SECRET', internalNote: 'NOTE-SECRET' },
+    'testimonial:anon@example.test': { email: 'anon@example.test', quote: 'Quiet', attribution: 'anonymous', name: 'SHOULD-NOT-SHOW', status: 'submitted', updatedAt: 3 },
+  });
+  const { status, body } = await call(env, '/admin/testimonials');
+  assert.equal(status, 200);
+  const text = JSON.stringify(body);
+  for (const secret of ['named@example.test', 'anon@example.test', 'IP-SECRET', 'NOTE-SECRET', 'SHOULD-NOT-SHOW', '"email"']) assert.ok(!text.includes(secret), secret + ' leaked: ' + text);
+  const [named, anon] = body.testimonials;
+  assert.deepEqual(Object.keys(named).sort(), ['approvedAt', 'attribution', 'channels', 'company', 'name', 'outcomeClaim', 'photoConsent', 'publishable', 'quote', 'status', 'title', 'updatedAt', 'version']);
+  assert.equal(named.name, 'Nia'); assert.equal(named.publishable, true); assert.equal(anon.name, ''); assert.equal(anon.publishable, false);
 });

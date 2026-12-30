@@ -77,11 +77,12 @@ async function openUsers(t, seed, ctl = {}, opts = {}) {
     const req = route.request(), url = req.url();
     if (url.startsWith(API)) {
       const u = new URL(url);
-      calls.push({ method: req.method(), path: u.pathname, query: Object.fromEntries(u.searchParams) });
+      const body = (() => { try { return JSON.parse(req.postData() || 'null'); } catch { return null; } })();
+      calls.push({ method: req.method(), path: u.pathname, query: Object.fromEntries(u.searchParams), body });
       const c = ctl[u.pathname];
       if (c && c.hold) await c.hold;
       const json = (status, body) => route.fulfill({ status, headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*' }, body: typeof body === 'string' ? body : JSON.stringify(body) });
-      if (c && c.respond) { const o = c.respond(u); return json(o.status, o.body); }
+      if (c && c.respond) { const o = c.respond(u, body); return json(o.status, o.body); }
       if (c && c.fail) return json(500, { error: 'synthetic failure' });
       const res = await worker.fetch(new Request(url, { method: req.method(), headers: req.headers(), body: ['GET', 'HEAD'].includes(req.method()) ? undefined : req.postData() }), env);
       return json(res.status, await res.text());
@@ -245,8 +246,10 @@ test('drawer through the real worker: click opens it, the request carries the ro
   assert.equal(await drawerOpen(page), true);
   const dc = detailCalls(calls);
   assert.equal(dc.length, 1);
-  assert.deepEqual(dc[0].query, { email: 'rich@example.test', ref: await page.evaluate(() => ALL_USERS.find(u => u.email === 'rich@example.test').deleteRef) });
-  assert.equal(dc[0].query.ref, digest('user:rich@example.test'));
+  assert.equal(dc[0].method, 'POST');
+  assert.deepEqual(dc[0].query, {}, 'nothing about the account in the URL');
+  assert.deepEqual(dc[0].body, { email: 'rich@example.test', ref: await page.evaluate(() => ALL_USERS.find(u => u.email === 'rich@example.test').deleteRef) });
+  assert.equal(dc[0].body.ref, digest('user:rich@example.test'));
   const tx = await drawerText(page);
   assert.match(tx, /rich@example\.test/);
   assert.match(tx, /Country United Kingdom/);
@@ -283,7 +286,7 @@ test('drawer keyboard: Enter opens, focus moves in and is trapped, Esc closes an
   const body = listOf(row('kay', { name: 'Kay' }), row('lou', { name: 'Lou' }));
   const { page, errors } = await openUsers(t, {}, {
     '/admin/users': { respond: () => ({ status: 200, body }) },
-    '/admin/users/detail': { respond: (u) => ({ status: 200, body: { user: fullUser(u.searchParams.get('email')) } }) } });
+    '/admin/users/detail': { respond: (u, b) => ({ status: 200, body: { user: fullUser(b && b.email) } }) } });
   await page.waitForSelector('#user-dir-body .usr-open', { timeout: 15000 });
   assert.equal(await page.isChecked('#user-hide-emails'), true, 'masked by default');
   const btn = page.locator('#user-dir-body tr:has(td:text-is("Lou")) .usr-open');
@@ -408,7 +411,7 @@ test('delete from the drawer: typed confirmation, cancel returns to the drawer, 
   const sent = [];
   const { page, errors } = await openUsers(t, {}, {
     '/admin/users': { respond: () => ({ status: 200, body }) },
-    '/admin/users/detail': { respond: (u) => ({ status: 200, body: { user: fullUser(u.searchParams.get('email')) } }) },
+    '/admin/users/detail': { respond: (u, b) => ({ status: 200, body: { user: fullUser(b && b.email) } }) },
     '/admin/users/delete': { respond: () => ({ status: 200, body: { ok: true, deleted: ['user'], retained: [], auditRecorded: true } }) } });
   page.on('request', r => { if (r.url().endsWith('/admin/users/delete')) sent.push(JSON.parse(r.postData())); });
   await page.waitForSelector('#user-dir-body .usr-open', { timeout: 15000 });
@@ -444,7 +447,7 @@ test('drawer closes when another view is opened (no inert page left behind); nar
   const body = listOf(row('nia', { name: 'Nia' }));
   const { page, errors } = await openUsers(t, {}, {
     '/admin/users': { respond: () => ({ status: 200, body }) },
-    '/admin/users/detail': { respond: (u) => ({ status: 200, body: { user: fullUser(u.searchParams.get('email')) } }) } }, { viewport: { width: 390, height: 844 } });
+    '/admin/users/detail': { respond: (u, b) => ({ status: 200, body: { user: fullUser(b && b.email) } }) } }, { viewport: { width: 390, height: 844 } });
   await page.waitForSelector('#user-dir-body .usr-open', { timeout: 15000 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, 'no page overflow');
   assert.ok(await page.$eval('#user-dir-body .usr-open', b => b.getBoundingClientRect().height) >= 40, 'row button is a 40px target');

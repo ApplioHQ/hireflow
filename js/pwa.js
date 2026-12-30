@@ -50,7 +50,19 @@
     ].join(';');
     return el;
   }
-  function reveal(el) { requestAnimationFrame(function () { el.style.transform = 'translateX(-50%) translateY(0)'; }); }
+  // Sit above the app dock when it is showing, and clear the home indicator.
+  function reveal(el) {
+    var dock = document.querySelector('.app-dock:not([hidden])');
+    var r = dock && dock.getBoundingClientRect();
+    if (r && r.height) el.style.bottom = Math.round(window.innerHeight - r.top + 10) + 'px';
+    else el.style.bottom = 'calc(16px + env(safe-area-inset-bottom, 0px))';
+    requestAnimationFrame(function () { el.style.transform = 'translateX(-50%) translateY(0)'; });
+  }
+  // Never stack on another dialog (What's new, walkthrough): wait until it closes.
+  function whenNoModal(fn) {
+    if (document.querySelector('[aria-modal="true"], #wt-overlay')) setTimeout(function () { whenNoModal(fn); }, 1000);
+    else fn();
+  }
   function hide(el) {
     el.style.transform = 'translateX(-50%) translateY(140%)';
     setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 420);
@@ -64,7 +76,7 @@
     deferredPrompt = e;
     revealInstallButtons();
     if (!AUTO || lsGet(LS_INSTALL)) return;
-    setTimeout(function () { if (deferredPrompt && !document.querySelector('[data-applio-install]')) showInstallBanner(); }, AUTO_DELAY);
+    setTimeout(function () { whenNoModal(function () { if (deferredPrompt && !lsGet(LS_INSTALL) && !document.querySelector('[data-applio-install]')) showInstallBanner(); }); }, AUTO_DELAY);
   });
 
   window.addEventListener('appinstalled', function () {
@@ -134,7 +146,7 @@
   // menu, so don't exclude Chrome/Firefox/etc. Keeps showing until dismissed.
   if (AUTO && isIos() && !lsGet(LS_IOS)) {
     window.addEventListener('load', function () {
-      setTimeout(showIosHint, AUTO_DELAY);
+      setTimeout(function () { whenNoModal(showIosHint); }, AUTO_DELAY);
     });
   }
 

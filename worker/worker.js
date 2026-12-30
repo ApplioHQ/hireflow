@@ -195,6 +195,7 @@ export default {
       if (path === "/feedback/list" && req.method === "GET") return json(await listFeedback(req, env), 200, cors);
       if (path === "/admin/analytics")         return json(await adminAnalytics(req, env), 200, cors);
       if (path === "/admin/users")             return json(await adminListUsers(req, env), 200, cors);
+      if (path === "/admin/users/detail" && req.method === "GET") return json(await adminUserDetail(req, env), 200, cors);
       if (path === "/admin/users/delete" && req.method === "POST") return json(await adminDeleteUser(req, env), 200, cors);
       if (path === "/admin/ai-disable")        return json(await adminSetAIDisabled(req, env), 200, cors);
       if (path === "/admin/maintenance")       return json(await adminSetMaintenance(req, env), 200, cors);
@@ -1119,6 +1120,67 @@ async function adminListUsers(req, env) {
   return { users, total: users.length, unreadable: records.unreadable || 0 };
 }
 
+// One directory row in detail. Bound to the row by the same deleteRef the directory
+// returned. Whitelist only: a field absent or malformed on the record is null, never
+// 0 or "". City/region/timezone, IP, password material, tokens, referral codes,
+// billing fields, resume/profile/job content and feedback text are never read out.
+async function adminUserDetail(req, env) {
+  await requireAdmin(req, env);
+  const q = new URL(req.url).searchParams;
+  const key = String(q.get("email") || "").trim().toLowerCase();
+  const ref = q.get("ref") || "";
+  if (!key || !ref) throw err(400, "Email and ref required");
+  if (ref !== await _deleteRef(`user:${key}`)) throw err(409, "This row does not match that account. Reload the directory and try again.");
+  const [rawUser, rawOnb, rawConsent, rawTesti, rawResume, rawSite] = await Promise.all(
+    ["user", "onboarding", "consent", "testimonial", "resume", "sitecfg"].map(p => env.HIREFLOW_KV.get(`${p}:${key}`)));
+  if (!rawUser) throw err(404, "No account with that email");
+  const parse = (raw) => { try { const v = JSON.parse(raw); return v && typeof v === "object" && !Array.isArray(v) ? v : null; } catch { return null; } };
+  const u = parse(rawUser);
+  if (!u || _deleteKeyFor(u.email) !== `user:${key}`) throw err(409, "This account record does not match its email");
+  const str = (v) => typeof v === "string" && v.trim() ? v : null;
+  const num = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
+  const counts = (o) => {
+    if (!o || typeof o !== "object" || Array.isArray(o)) return null;
+    const out = {};
+    for (const k in o) if (num(o[k]) != null) out[k] = o[k];
+    return out;
+  };
+  const onb = rawOnb ? parse(rawOnb) : null;
+  const consent = rawConsent ? parse(rawConsent) : null;
+  const testi = rawTesti ? parse(rawTesti) : null;
+  const site = rawSite ? parse(rawSite) : null;
+  return { user: {
+    email: u.email,
+    name: str(u.name),
+    createdAt: num(u.createdAt),
+    lastSeen: num(u.lastSeen),
+    country: u.geo && typeof u.geo === "object" ? str(u.geo.country) : null,
+    signIn: u.oauth ? "google" : (u.hash ? "email" : null),
+    category: str(u.category),
+    attribution: str(u.attribution),
+    firstTouchChannel: u.firstTouch && typeof u.firstTouch === "object" ? str(u.firstTouch.ch) : null,
+    activeDayCount: num(u.activeDayCount),
+    days: Array.isArray(u.days) ? u.days.filter(d => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)).slice(-60) : null,
+    aiUseCount: num(u.aiUseCount),
+    aiFeatures: counts(u.aiFeatures),
+    features: counts(u.features),
+    downloadsUsed: num(u.downloadsUsed),
+    firstAiAt: num(u.firstAiAt),
+    firstExportAt: num(u.firstExportAt),
+    outcomes: Array.isArray(u.interviewWins)
+      ? u.interviewWins.filter(w => w && typeof w === "object").map(w => ({ outcome: str(w.outcome), ts: num(w.ts) }))
+      : null,
+    referralCount: num(u.referralCount),
+    onboarding: onb ? { stage: str(onb.stage), targetRole: str(onb.targetRole), seniority: str(onb.seniority),
+      challenge: str(onb.challenge), heardFrom: str(onb.heardFrom), template: str(onb.template) } : null,
+    consent: consent ? Object.fromEntries(CONSENT_CATEGORIES.map(c => [c, !!(consent[c] && consent[c].status === true)])) : null,
+    hasResume: !!rawResume,
+    hasPublishedSite: !!(site && site.published === true),
+    // No testimonial record is the known state "none"; a record without a readable status is null.
+    testimonialStatus: rawTesti ? (testi ? str(testi.status) : null) : "none",
+  } };
+}
+
 // Aggregate user stats for the admin dashboard. Available to admin + super.
 // Anonymous website traffic counter. No PII, no cookies, no auth. The front-end
 // (js/theme.js) beacons this on every page load with two hint flags:
@@ -1804,12 +1866,15 @@ async function adminAnalytics(req, env) {
 
   // ---- Profile onboarding (company, role, aggregate opt-in, email consent) ----
   // These fields are stored under profile:<email>, rather than user:<email>.
-  const profileCompanies = {};
-  const profileRoles = {};
+  // Keys are user-typed text: null-prototype maps so "constructor" or "__proto__" count like any name.
+  const profileCompanies = Object.create(null);
+  const profileRoles = Object.create(null);
   let profileCompanyOptInCount = 0;
   let profileEmailConsentCount = 0;
   let profileHasCompany = 0;
   let profileHasRole = 0;
+  let profileCompaniesNotOptedIn = 0;
+  const PROFILE_MIN_GROUP = 3;   // groups smaller than this are dropped (k-anonymity)
   const profiles = await pProfiles;
   for (const profile of profiles) {
     const company = typeof profile.company === "string" ? profile.company.trim().toLowerCase() : "";
@@ -1819,7 +1884,9 @@ async function adminAnalytics(req, env) {
     const role = roleRaw ? roleRaw.trim().toLowerCase() : "";
     if (company) {
       profileHasCompany++;
-      profileCompanies[company] = (profileCompanies[company] || 0) + 1;
+      // Company names are shown only for profiles that opted in to aggregate display.
+      if (profile.companyAggregateOptIn === true) profileCompanies[company] = (profileCompanies[company] || 0) + 1;
+      else profileCompaniesNotOptedIn++;
     }
     if (role) {
       profileHasRole++;
@@ -1828,6 +1895,14 @@ async function adminAnalytics(req, env) {
     if (profile.companyAggregateOptIn === true) profileCompanyOptInCount++;
     if (profile.testimonialFollowupEmail === true) profileEmailConsentCount++;
   }
+  const _minGroup = (counts) => {
+    let suppressed = 0;
+    const kept = Object.create(null);
+    for (const k in counts) { if (counts[k] >= PROFILE_MIN_GROUP) kept[k] = counts[k]; else suppressed += counts[k]; }
+    return [kept, suppressed];
+  };
+  const [profileCompaniesShown, profileCompaniesSuppressed] = _minGroup(profileCompanies);
+  const [profileRolesShown, profileRolesSuppressed] = _minGroup(profileRoles);
 
   // ---- Onboarding selections ----------------------------------------------
   // What users pick during the first-run flow. `category` + `attribution` come
@@ -1891,8 +1966,12 @@ async function adminAnalytics(req, env) {
       hasRole: profileHasRole,
       companyOptInCount: profileCompanyOptInCount,
       emailConsentCount: profileEmailConsentCount,
-      topCompanies: profileCompanies,
-      topRoles: profileRoles,
+      topCompanies: profileCompaniesShown,
+      topRoles: profileRolesShown,
+      companiesMinGroup: PROFILE_MIN_GROUP,
+      companiesSuppressed: profileCompaniesSuppressed,
+      rolesSuppressed: profileRolesSuppressed,
+      companiesNotOptedIn: profileCompaniesNotOptedIn,
     },
   };
 
@@ -2887,7 +2966,20 @@ async function listFeedback(req, env) {
     const raws = await Promise.all(keys.slice(i, i + 60).map(key => env.HIREFLOW_KV.get(key.name)));
     for (const raw of raws) {
       if (!raw) continue;
-      try { feedback.push(JSON.parse(raw)); } catch {}
+      let r; try { r = JSON.parse(raw); } catch { continue; }
+      if (!r || typeof r !== "object" || Array.isArray(r)) continue;
+      // The raw email never leaves the worker: `who` is masked like admin.html's
+      // _maskEmail, `uid` groups one person's notes without naming them.
+      const e = typeof r.email === "string" ? r.email : "";
+      const at = e.indexOf("@");
+      let who = "-----", uid = null;
+      if (at >= 1) {
+        const domain = e.slice(at + 1), dot = domain.lastIndexOf(".");
+        const dn = dot > 0 ? domain.slice(0, dot) : domain, tld = dot > 0 ? domain.slice(dot) : "";
+        who = e[0] + "---@" + (dn ? dn[0] : "") + "---" + tld;
+        uid = (await _sha256Hex(e.trim().toLowerCase())).slice(0, 16);
+      }
+      feedback.push({ ts: r.ts, who, uid, plan: r.plan, rating: r.rating, message: r.message, context: r.context, page: r.page });
     }
   }
   feedback.sort((a, b) => (b.ts || 0) - (a.ts || 0));

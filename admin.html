@@ -165,45 +165,49 @@
   </section>
 
   <section class="band view" id="engagement" data-view tabindex="-1" hidden>
-    <div class="band-hd"><h2>Engagement &amp; Retention</h2></div>
-    <div class="section-card">
-      <div class="section-hd"><div><h2>Retention &amp; Engagement</h2></div></div>
-      <div class="section-bd" id="retention-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;"></div>
-    </div>
-    <div class="dash-grid">
-      <div class="section-card">
-        <div class="section-hd"><div><h2>AI Feature Usage</h2></div></div>
+    <div class="band-hd"><h2>Engagement</h2><span class="band-note">How people use Applio: who comes back, which features they use, what they export.</span></div>
+    <div class="eng-bento">
+      <div class="eng-sub" id="eng-ret-label">Retention</div>
+      <div class="eng-ret" id="retention-grid" role="group" aria-labelledby="eng-ret-label"></div>
+
+      <div class="eng-sub">Feature usage</div>
+      <div class="section-card eng-tile eng-ai">
+        <div class="section-hd"><div><h2>AI features</h2><span class="section-sub">Successful AI actions and the accounts that used each feature</span></div></div>
         <div class="section-bd" id="ai-bars"></div>
       </div>
-      <div class="section-card">
-        <div class="section-hd"><div><h2>Feature Usage</h2><span class="section-sub">Non-AI features</span></div></div>
+      <div class="section-card eng-tile eng-ft">
+        <div class="section-hd"><div><h2>Other features</h2><span class="section-sub">Non-AI feature events and the accounts that used each feature</span></div></div>
         <div class="section-bd" id="feature-bars"></div>
       </div>
-    </div>
-    <div class="section-card">
-      <div class="section-hd"><div><h2>Exports</h2></div></div>
-      <div class="section-bd" id="exports-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;"></div>
-    </div>
-    <div class="view-sec" id="daily" tabindex="-1">
-    <div class="band-hd"><h2>Daily Breakdown</h2></div>
-    <div class="section-card">
-      <div class="section-hd"><div><h2 id="daily-title">Last 30 days</h2><span class="section-sub" id="daily-sub">Loading…</span></div><a href="#period" style="color:#c4b5fd;font-size:13px">Change period</a></div>
-      <div class="q-note" id="daily-note" style="padding:0 24px 12px"></div>
-      <div class="section-bd table-scroll pg-sticky" tabindex="0" role="region" aria-label="Daily metrics">
-        <table class="user-table" id="daily-table">
-          <thead><tr><th>Date</th><th style="text-align:right;">New users</th><th style="text-align:right;">Visitors</th><th style="text-align:right;">AI uses</th><th style="text-align:right;">Exports</th></tr></thead>
-          <tbody id="daily-tbody"><tr><td colspan="5" style="color:var(--t3);">Loading...</td></tr></tbody>
-        </table>
+
+      <div class="eng-sub">Exports and templates</div>
+      <div class="section-card eng-tile eng-exp">
+        <div class="section-hd"><div><h2>Exports</h2><span class="section-sub">PDF, Google Docs and print, all time</span></div></div>
+        <div class="section-bd" id="exports-grid"></div>
+      </div>
+      <div class="view-sec eng-tile eng-tpl" id="content" tabindex="-1">
+        <div class="section-card">
+          <div class="section-hd"><div><h2>Template picks</h2><span class="section-sub">Which resume templates people choose</span></div></div>
+          <div class="section-bd" id="template-bars"></div>
+        </div>
+      </div>
+
+      <div class="view-sec eng-tile eng-daily" id="daily" tabindex="-1">
+        <div class="section-card">
+          <div class="section-hd">
+            <div><h2>Daily breakdown <span class="eng-chip" id="daily-title">Last 30 days</span></h2><span class="section-sub" id="daily-sub">Loading...</span></div>
+            <a class="eng-period" href="#period">Change period</a>
+          </div>
+          <div class="q-note" id="daily-note"></div>
+          <div class="section-bd table-scroll pg-sticky" tabindex="0" role="region" aria-label="Daily metrics">
+            <table class="user-table" id="daily-table">
+              <thead><tr><th>Date</th><th class="num">New users</th><th class="num">Visitors</th><th class="num">AI uses</th><th class="num">Exports</th></tr></thead>
+              <tbody id="daily-tbody"><tr><td colspan="5" class="eng-empty">Loading...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </div>
-  </div>
-  <div class="view-sec" id="content" tabindex="-1">
-    <div class="band-hd"><h2>Content</h2></div>
-    <div class="section-card">
-      <div class="section-hd"><div><h2>Template Picks</h2></div></div>
-      <div class="section-bd" id="template-bars"></div>
-    </div>
-  </div>
   </section>
 
   <section class="band view" id="outcomes" data-view tabindex="-1" hidden>

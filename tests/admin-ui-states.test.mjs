@@ -918,7 +918,7 @@ test('narrow layout: coverage, cohort and directory tables become labeled row ca
 // ---------------------------------------------------------------- rates, incidents, tall-card reveal
 
 test('activation, return and WAU/MAU rates: valid, empty, contradictory, missing and inconsistent payloads render truthfully', { skip }, async (t) => {
-  const { page, errors } = await openAdmin(t, { ...U('a', { createdAt: FAKE_NOW - 86400000 }) }, {});
+  const { page, errors } = await openAdmin(t, { ...U('a', { createdAt: FAKE_NOW - 86400000 }) }, {}, { view: 'engagement' });
   await page.waitForSelector('#return-card');
   const render = (d) => page.evaluate((d) => {
     d = Object.assign({ dailyBreakdown: [], reportTimezone: 'America/New_York', activityCodeDate: '2026-07-12' }, d);
@@ -1858,7 +1858,7 @@ test('7-day worker -> renderer: explicit "0", partial days, invalid day and real
 
 test('Engagement at 320/390 (normal and reduced motion): text-heavy cards stack, unclipped, readable width; Details links keyboard-reachable', { skip }, async (t) => {
   for (const [w, motion] of [[320, 'normal'], [390, 'normal'], [390, 'reduce'], [1280, 'normal']]) {
-    const { page, errors } = await openAdmin(t, cohortSeed(), {}, { viewport: { width: w, height: 800 } });
+    const { page, errors } = await openAdmin(t, cohortSeed(), {}, { viewport: { width: w, height: 800 }, view: 'engagement' });
     if (motion === 'reduce') await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.waitForFunction(() => document.querySelectorAll('#retention-grid > *').length > 1, null, { timeout: 15000 });
     await page.evaluate(() => document.getElementById('retention-grid').scrollIntoView({ block: 'start' }));

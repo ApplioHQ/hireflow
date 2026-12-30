@@ -1,1 +1,142 @@
 /* Admin view: engagement. Scope every rule to #engagement. */
+/* The bento follows the width of the view, not the window: the sidebar takes 232px on wide screens. */
+#engagement{container:eng/inline-size}
+#engagement .eng-bento{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+#engagement .eng-bento>*{min-width:0}
+#engagement .view-sec{margin:0}
+#engagement .eng-sub{display:flex;align-items:center;gap:14px;margin:14px 2px -2px;font-size:13px;font-weight:600;color:#b4b3c6;letter-spacing:.02em}
+#engagement .eng-sub:first-child{margin-top:0}
+#engagement .eng-sub::after{content:"";flex:1;height:1px;background:rgba(255,255,255,.08)}
+
+/* ---- retention: compact KPI tiles ---- */
+#engagement #retention-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:stretch}
+#engagement #retention-grid .mini-stat{display:flex;flex-direction:column;height:auto;border-radius:22px;padding:20px 22px 22px;border:1px solid rgba(255,255,255,.09);
+  background:radial-gradient(ellipse at 18% 0%,color-mix(in srgb,var(--ms-accent) 16%,transparent),transparent 62%),linear-gradient(180deg,#181926,#11121a);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 10px 30px -18px rgba(0,0,0,.8)}
+#engagement #retention-grid .mini-stat::before{left:22px;right:22px;width:auto;height:2px;border-radius:0 0 2px 2px}
+#engagement #retention-grid .ms-label{font-size:12.5px;letter-spacing:.05em;color:#d6d4e4;margin-bottom:12px;overflow-wrap:anywhere}
+#engagement #retention-grid .ms-num{font:400 clamp(34px,3.4vw,46px)/1 Geist,system-ui,sans-serif;letter-spacing:-.045em;color:#fff}
+#engagement #retention-grid .ms-num.unk{font-size:22px;font-weight:500;letter-spacing:0;color:#d6d3e6}
+#engagement #retention-grid .ms-sub{margin-top:12px;font-size:12.5px;line-height:1.55;color:var(--t2);overflow-wrap:anywhere}
+#engagement #retention-grid .tick-gauge{width:100%;max-width:240px;height:14px;margin-top:14px!important}
+@container eng (min-width:520px){
+  #engagement #retention-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #engagement #return-card,#engagement #ai-repeat-card{grid-column:1/-1}
+}
+@container eng (min-width:780px){
+  #engagement #retention-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,2fr) minmax(0,1fr)!important}
+  #engagement #return-card,#engagement #ai-repeat-card{grid-column:auto}
+}
+
+/* ---- tiles ---- */
+#engagement .eng-tile.section-card,#engagement .eng-tile>.section-card{margin:0;height:100%;border-radius:24px;border:1px solid rgba(255,255,255,.09);
+  background:linear-gradient(180deg,#181926 0%,#11121a 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 10px 30px -18px rgba(0,0,0,.8)}
+#engagement .section-card::before{content:"";position:absolute;left:24px;right:24px;top:0;height:2px;border-radius:0 0 2px 2px;background:var(--card-acc,#6d4dfc);opacity:.85;z-index:3}
+#engagement .section-card .section-hd{border-bottom:0;padding:22px 24px 6px}
+#engagement .section-card .section-bd{padding:14px 24px 22px}
+#engagement .eng-ai{--card-acc:#8a73f8;--bar-a:#8a73f8;--bar-u:#ddd4ff}
+#engagement .eng-ai.section-card{background:radial-gradient(ellipse at 15% 0%,rgba(109,77,252,.16),transparent 55%),linear-gradient(180deg,#171728,#10111a)}
+#engagement .eng-ft{--card-acc:#2dd4bf;--bar-a:#14b8a6;--bar-u:#b5f5ea}
+#engagement .eng-ft.section-card{background:radial-gradient(ellipse at 15% 0%,rgba(20,184,166,.11),transparent 55%),linear-gradient(180deg,#141a1c,#0f1214)}
+#engagement .eng-exp{--card-acc:#ff7ab6}
+#engagement .eng-tpl{--card-acc:#c4b5fd}
+#engagement .eng-daily{--card-acc:#ffffff}
+
+/* ---- feature usage rows: actions vs users ---- */
+#engagement .use-legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin:0 0 4px;font-size:12px;color:var(--t2)}
+#engagement .use-legend .lg{display:inline-flex;align-items:center;gap:7px}
+#engagement .use-legend .lg::before{content:"";width:16px;border-radius:3px}
+#engagement .use-legend .lg-a::before{height:6px;background:var(--bar-a)}
+#engagement .use-legend .lg-u::before{height:3px;background:var(--bar-u)}
+#engagement .use-legend .lg-note{color:var(--t3);margin-left:auto}
+#engagement .use-row{align-items:flex-start;padding:10px 0}
+#engagement .use-ico{margin-top:2px}
+#engagement .use-val{padding-top:1px}
+#engagement .use-bars{display:flex;flex-direction:column;gap:3px;margin-top:7px}
+#engagement .ub{display:block;height:6px;border-radius:3px;background:rgba(255,255,255,.06);overflow:hidden}
+#engagement .ub i{display:block;height:100%;border-radius:inherit;transition:width .7s var(--ease)}
+#engagement .ub-a i{background:var(--bar-a)}
+#engagement .ub-u{height:3px}
+#engagement .ub-u i{background:var(--bar-u);opacity:.8}
+#engagement .ub-none{background:repeating-linear-gradient(90deg,rgba(255,255,255,.16) 0 4px,transparent 4px 8px)}
+#engagement .src-note{margin-top:16px}
+
+/* ---- exports ---- */
+#engagement .exp-hero,#engagement .tpl-hero{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px}
+#engagement .exp-num{font:300 clamp(40px,4vw,54px)/1 Geist,system-ui,sans-serif;letter-spacing:-.045em;color:#fff;font-variant-numeric:tabular-nums}
+#engagement .exp-num.unk{font-size:24px;font-weight:500;letter-spacing:0;color:#d6d3e6}
+#engagement .exp-pre,#engagement .exp-unit{font-size:13px;line-height:1.45;color:var(--t2)}
+#engagement .exp-share{margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--t2)}
+#engagement .exp-share b{color:#fff;font-weight:600}
+#engagement .exp-seg{height:8px;border-radius:4px;margin:18px 0 4px}
+#engagement .exp-list{list-style:none;margin:8px 0 0;padding:0}
+#engagement .exp-row{display:flex;align-items:center;gap:10px;padding:11px 0}
+#engagement .exp-row+.exp-row{border-top:1px solid var(--line-soft)}
+#engagement .exp-dot{width:9px;height:9px;border-radius:50%;flex:0 0 9px}
+#engagement .exp-name{min-width:0;font-size:13.5px;font-weight:600}
+#engagement .exp-pct{padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.07);font:500 12px "Geist Mono",monospace;color:var(--t2)}
+#engagement .exp-row .use-val{margin-left:auto}
+
+/* ---- template picks ---- */
+#engagement .tpl-hero{margin-bottom:10px}
+#engagement .tpl-list{list-style:none;margin:0;padding:0}
+#engagement .tpl-row{display:grid;grid-template-columns:20px minmax(0,1fr) auto;align-items:center;gap:12px;padding:10px 0}
+#engagement .tpl-row+.tpl-row,#engagement .hbars-more .tpl-row:first-child{border-top:1px solid var(--line-soft)}
+#engagement .tpl-rank{font:600 12px "Geist Mono",monospace;color:var(--t3);text-align:right}
+#engagement .tpl-main{display:flex;flex-direction:column;gap:7px;min-width:0}
+#engagement .tpl-name{font-size:13.5px;font-weight:600;text-transform:capitalize;overflow-wrap:anywhere}
+#engagement .tpl-track{display:block;height:6px;border-radius:3px;background:rgba(255,255,255,.06);overflow:hidden}
+#engagement .tpl-track i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#6d4dfc,#c4b5fd)}
+#engagement .tpl-val{display:flex;flex-direction:column;align-items:flex-end;min-width:52px}
+#engagement .tpl-val .cnt{font-size:15px;font-weight:700;color:#fff}
+#engagement .tpl-val .cnt-unit{font-size:12px;color:var(--t3)}
+#engagement .hbars-more{margin-top:8px}
+
+/* ---- daily breakdown ---- */
+#engagement .eng-chip{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:999px;background:rgba(109,77,252,.16);border:1px solid rgba(167,139,250,.3);
+  font:600 12px "Geist Mono",monospace;color:#ddd5ff;letter-spacing:0;white-space:nowrap}
+#engagement .eng-period{display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border-radius:12px;border:1px solid rgba(196,181,253,.35);background:rgba(109,77,252,.12);
+  color:#e4defe;font:600 12.5px Geist,system-ui,sans-serif;text-decoration:none;white-space:nowrap}
+#engagement .eng-period:hover{background:rgba(109,77,252,.24)}
+#engagement #daily-note{margin:0;padding:2px 24px 16px}
+#engagement #daily-table{margin-top:2px}
+#engagement #daily-table th.num,#engagement #daily-table td.num{text-align:right}
+#engagement #daily-table tbody tr:last-child td{border-bottom:0}
+#engagement .dday{font-weight:600;font-size:12.5px;white-space:nowrap}
+#engagement .dcell{display:inline-flex;align-items:center;justify-content:flex-end;gap:10px}
+#engagement .mbar{display:inline-block;flex:0 0 auto;width:56px;height:5px;border-radius:3px;background:rgba(255,255,255,.06);overflow:hidden}
+#engagement .mbar i{display:block;height:100%;border-radius:inherit;transition:width .6s var(--ease)}
+#engagement .mbar .m-s{background:#8a73f8}
+#engagement .mbar .m-v{background:rgba(255,255,255,.55)}
+#engagement .mbar .m-a{background:#c4b5fd}
+#engagement .mbar .m-e{background:#ff7ab6}
+#engagement .dval{font-size:12.5px;min-width:3ch;text-align:right}
+#engagement .eng-empty{color:var(--t3)}
+
+/* ---- wide: 12-column bento ---- */
+@container eng (min-width:780px){
+  #engagement .eng-bento{grid-template-columns:repeat(12,minmax(0,1fr));gap:16px}
+  #engagement .eng-sub,#engagement #retention-grid,#engagement .eng-daily{grid-column:1/-1}
+  #engagement .eng-ai,#engagement .eng-ft{grid-column:span 6}
+  #engagement .eng-exp{grid-column:span 5}
+  #engagement .eng-tpl{grid-column:span 7}
+}
+/* The mini-bars are decorative; dropping them lets the table fit a phone width. */
+@container eng (max-width:680px){
+  #engagement #daily-table .mbar{display:none}
+  #engagement #daily-table th{text-transform:none;letter-spacing:0;overflow-wrap:normal;padding-left:6px;padding-right:6px}
+  #engagement #daily-table td{padding-left:6px;padding-right:6px}
+}
+@media(max-width:767px){
+  #engagement .section-card .section-hd{padding:18px 16px 4px}
+  #engagement .section-card .section-bd{padding:12px 16px 18px}
+  #engagement #daily-note{padding:2px 16px 14px}
+  #engagement #daily-table .sort-btn,#engagement .eng-period,#engagement details.cav>summary{min-height:40px}
+  #engagement .use-legend .lg-note{margin-left:0;flex-basis:100%}
+  #engagement #retention-grid .mini-stat{padding:18px}
+  #engagement #retention-grid .mini-stat::before{left:18px;right:18px}
+}
+@media(prefers-reduced-motion:reduce){
+  #engagement .tick-gauge line{animation:none!important;opacity:1!important}
+  #engagement .ub i,#engagement .mbar i{transition:none}
+}

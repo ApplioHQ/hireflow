@@ -104,6 +104,8 @@ test('admin page: data quality, grouped incidents, masked emails, typed-confirm 
     assert.equal(/last recovery recorded/.test(inc), false);
   });
   await t.test('emails are masked by default', async () => {
+    await page.click('#admin-nav a[href="#users"]');   // one view at a time: open Users like a user would
+    await page.waitForFunction(() => !document.getElementById('users').hidden);
     const first = await page.textContent('#user-dir-body tr td');
     assert.equal(first.includes('pat@example.test') || first.includes('sam@example.test') || first.includes('admin@example.test'), false, first);
   });

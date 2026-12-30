@@ -119,6 +119,7 @@ async function refresh(){
       document.getElementById('kpi-strip').hidden=true;
       document.getElementById('daily-sub').textContent='Analytics unavailable';
       document.getElementById('daily-tbody').innerHTML='<tr><td colspan="5">Refresh to retry</td></tr>';
+      ['outcomes-grid','jobtracker-grid'].forEach(function(id){var el=document.getElementById(id);if(el)el.innerHTML='<p class="muted">Analytics unavailable. Refresh to retry.</p>';});
     }
     if(failed.length){
       upd.textContent='Refresh incomplete';

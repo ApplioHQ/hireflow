@@ -77,13 +77,17 @@ function renderOutcomes(d){
       +_miniStat('Offer reports',_isCount(o.offerEvents)?o.offerEvents:'unknown',resp===0?'answers logged; none yet':'answers logged, all time','#a3c400')
       +'<div class="mini-stat" style="--ms-accent:#6d4dfc"><div class="ms-label">Win reports (interview + offer)</div><div class="ms-num">'+(_isCount(o.winsTotal)?o.winsTotal.toLocaleString():'unknown')+'</div><div class="ms-sub"><span class="chip" style="background:rgba(109,77,252,.2);font-size:12px">'+(o.winsLast30||0)+' in last 30d</span></div></div>';}
   var jt=document.getElementById('jobtracker-grid');
-  if(jt){var avg=o.jobTrackerUsers?Math.round((o.jobTrackerJobsTotal||0)/o.jobTrackerUsers*10)/10:0;
-    var pct=d.total?Math.round((o.jobTrackerUsers||0)/d.total*1000)/10:0;
+  // A missing or invalid counter reads "unknown"; a rate needs a valid count and a positive denominator.
+  if(jt){var cnt=function(v){return _isCount(v)?v.toLocaleString():'unknown';};
+    var jtU=o.jobTrackerUsers,jtJ=o.jobTrackerJobsTotal;
+    var avg=_isCount(jtU)&&jtU>0&&_isCount(jtJ)?String(Math.round(jtJ/jtU*10)/10)+' avg per user':'no average (count unknown)';
+    if(_isCount(jtU)&&jtU===0&&_isCount(jtJ))avg='no tracker users yet';
+    var pct=_isCount(jtU)&&_isCount(d.total)&&d.total>0&&jtU<=d.total?Math.round(jtU/d.total*1000)/10:null;
     jt.innerHTML=
-      '<div class="mini-stat" style="--ms-accent:#8a73f8"><div class="ms-label">Adoption</div><div class="ms-row"><span class="ms-num">'+pct+'%</span><span class="muted" style="font-size:12px">of users</span></div>'+_tickGauge(pct/100,'#8a73f8')+'<div class="ms-sub">'+(o.jobTrackerUsers||0).toLocaleString()+' tracker users</div></div>'
-      +'<div class="mini-stat" style="--ms-accent:#FFB37A"><div class="ms-label">Jobs Tracked</div><div class="ms-num">'+(o.jobTrackerJobsTotal||0).toLocaleString()+'</div><div class="ms-sub">'+avg+' avg per user</div></div>'
-      +_miniStat('Tracker Opens',o.jobTrackerOpens||0,'all time','#14b8a6')
-      +_miniStat('Save Actions',o.jobTrackerSaves||0,'all time','#f59e0b');}
+      '<div class="mini-stat" style="--ms-accent:#8a73f8"><div class="ms-label">Adoption</div><div class="ms-row"><span class="ms-num">'+(pct==null?'unknown':pct+'%')+'</span><span class="muted" style="font-size:12px">of users</span></div>'+(pct==null?'':_tickGauge(pct/100,'#8a73f8'))+'<div class="ms-sub">'+cnt(jtU)+' tracker users'+(pct==null?' (no rate: user total unavailable or inconsistent)':'')+'</div></div>'
+      +'<div class="mini-stat" style="--ms-accent:#FFB37A"><div class="ms-label">Jobs Tracked</div><div class="ms-num">'+cnt(jtJ)+'</div><div class="ms-sub">'+avg+'</div></div>'
+      +_miniStat('Tracker Opens',_isCount(o.jobTrackerOpens)?o.jobTrackerOpens:'unknown','all time','#14b8a6')
+      +_miniStat('Save Actions',_isCount(o.jobTrackerSaves)?o.jobTrackerSaves:'unknown','all time','#f59e0b');}
 }
 
 // All-time export events from the site counters, split by type. The total is a sum of

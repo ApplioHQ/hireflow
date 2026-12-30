@@ -135,8 +135,13 @@ async function openAdmin(t, seed, ctl, opts = {}) {
   await page.addInitScript(tk => { localStorage.setItem('hf_token', tk); }, token);
   if (opts.initScript) await page.addInitScript(opts.initScript);
   if (opts.clock) await page.clock.install({ time: FAKE_NOW });   // browser clock in step with the worker's
-  await page.goto(pathToFileURL(join(ROOT, 'admin.html')).href);
+  await page.goto(pathToFileURL(join(ROOT, 'admin.html')).href + (opts.view ? '#' + opts.view : ''));
   return { page, errors, calls, env };
+}
+// The console shows one view at a time. Open one the way a user does (its sidebar link) and wait until it is displayed.
+async function showView(page, id) {
+  await page.evaluate(v => { const a = document.querySelector('#admin-nav a[href="#' + v + '"]'); if (a) a.click(); else location.hash = '#' + v; }, id);
+  await page.waitForFunction(v => { const el = document.getElementById(v); return !!el && !el.hidden && !!el.closest('[data-view]') && !el.closest('[data-view]').hidden; }, id);
 }
 const skip = exe ? false : 'no local Chromium; set PDF_CHROMIUM';
 // Optional screenshots for a visual check: ADMIN_SHOTS=<dir>.
@@ -202,7 +207,7 @@ test('stale monitoring report: status unknown, open record not "ongoing" or "hea
 });
 
 test('cohort table and CSV: any-time vs recorded 7-day share, pending, before-boundary and unknown cases', { skip }, async (t) => {
-  const { page, errors } = await openAdmin(t, cohortSeed(), {});
+  const { page, errors } = await openAdmin(t, cohortSeed(), {}, { view: 'quality' });
   await page.waitForFunction(() => document.querySelectorAll('#q-cohorts tbody tr').length >= 4, null, { timeout: 15000 });
   const rows = await page.$$eval('#q-cohorts tbody tr', trs => Object.fromEntries(trs.map(tr => [tr.querySelector('th').innerText, [...tr.querySelectorAll('td')].map(td => td.innerText.replace(/\s+/g, ' ').trim())])));
   const head = await page.$$eval('#q-cohorts thead th', ths => ths.map(th => th.textContent.trim()));
@@ -356,7 +361,7 @@ test('delete feedback: completed with lost audit, partial with lost audit, then 
     { status: 200, body: { ok: true, email: 'x', deleted: ['user'], steps: [], retained: [], auditKey: 'a', auditRecorded: true } },
   ];
   const ctl = { '/admin/users/delete': { respond: () => queue.shift() } };
-  const { page, errors, calls } = await openAdmin(t, cohortSeed(), ctl);
+  const { page, errors, calls } = await openAdmin(t, cohortSeed(), ctl, { view: 'users' });
   await page.waitForSelector('#user-dir-body [data-delete-index]', { timeout: 15000 });
   const toasts = [];
   await page.exposeFunction('__toastSeen', (m) => toasts.push(m));
@@ -377,7 +382,7 @@ test('delete feedback: completed with lost audit, partial with lost audit, then 
 });
 
 test('timezone and rollout copy: viewer in Tokyo sees the boundary in New York time; lagged verified deploys are explained', { skip }, async (t) => {
-  const { page } = await openAdmin(t, rolloutSeed(), {}, { timezoneId: 'Asia/Tokyo' });
+  const { page } = await openAdmin(t, rolloutSeed(), {}, { timezoneId: 'Asia/Tokyo', view: 'quality' });
   await page.waitForFunction(() => /earliest one observed/.test(document.getElementById('q-cohort-note').textContent), null, { timeout: 15000 });
   const note = await page.textContent('#q-cohort-note');
   // firstExportAt 2027-01-02 10:00 New York; must not be shown as Jan 3 (Tokyo).
@@ -413,7 +418,7 @@ test('timezone and rollout copy: viewer in Tokyo sees the boundary in New York t
 });
 
 test('verified deploy later than code date: cohort starts after it; write-loss caveat stays; mixed rows; earlier returns still approximate', { skip }, async (t) => {
-  const { page } = await openAdmin(t, rolloutSeed(), {}, { verified: { firstTouch: '2026-09-20', onboardingAnswers: '2026-08-27', onboardingCompleteEvent: '2026-12-03', dayBucketsInNY: '2027-01-05', selfReportedSource: '2026-02-30' } });
+  const { page } = await openAdmin(t, rolloutSeed(), {}, { verified: { firstTouch: '2026-09-20', onboardingAnswers: '2026-08-27', onboardingCompleteEvent: '2026-12-03', dayBucketsInNY: '2027-01-05', selfReportedSource: '2026-02-30' }, view: 'quality' });
   await page.waitForFunction(() => document.querySelectorAll('#q-cohorts tbody tr').length >= 4, null, { timeout: 15000 });
   const cov = await page.$$eval('#q-coverage tbody tr', trs => Object.fromEntries(trs.map(tr => [tr.querySelector('th').innerText, tr.innerText.replace(/\s+/g, ' ')])));
   assert.match(cov['First-touch channel'], /^First-touch channel 2026-09-21 verified deploy 2026-09-20 /);
@@ -501,7 +506,7 @@ function freshSentrySeed(ageMs = 60000) {
 }
 
 test('Sentry stale card: text contrast measured after reveal; full message visible without hover (mobile and keyboard)', { skip }, async (t) => {
-  const { page } = await openAdmin(t, cohortSeed(), {});
+  const { page } = await openAdmin(t, cohortSeed(), {}, { view: 'system' });
   await page.waitForSelector('#sentry-grid .sentry-card', { timeout: 15000 });
   await revealed(page, '#sentry-grid .sentry-card');
   for (const sel of ['#sentry-grid .sc-name', '#sentry-grid .sc-latency', '#sentry-grid .sc-msg', '#sentry-last-check']) {
@@ -518,7 +523,7 @@ test('Sentry stale card: text contrast measured after reveal; full message visib
 
 test('Sentry aging: fresh report goes stale as the tab ages and when refresh fails; clock jumps, throttled timers, newer reports and unknown ages', { skip }, async (t) => {
   const ctl = {};
-  const { page, errors } = await openAdmin(t, freshSentrySeed(), ctl, { clock: true });
+  const { page, errors } = await openAdmin(t, freshSentrySeed(), ctl, { clock: true, view: 'system' });
   await page.waitForSelector('#sentry-grid .sentry-card', { timeout: 15000 });
   assert.equal(await pill(page), 'ALL SYSTEMS GO');
   assert.match(await page.textContent('#sentry-incidents'), /Open record; service healthy now/);
@@ -556,7 +561,7 @@ test('Sentry aging: fresh report goes stale as the tab ages and when refresh fai
 
 test('Sentry aging: suspended tab (timers did not run) is re-checked on resume; missing or non-finite age is never current', { skip }, async (t) => {
   const ctl = {};
-  const { page } = await openAdmin(t, freshSentrySeed(), ctl, { clock: true });
+  const { page } = await openAdmin(t, freshSentrySeed(), ctl, { clock: true, view: 'system' });
   await page.waitForSelector('#sentry-grid .sentry-card', { timeout: 15000 });
   assert.equal(await pill(page), 'ALL SYSTEMS GO');
   // Sleep: wall clock moves 40 min, no timers fire, monotonic clock did not advance.
@@ -745,7 +750,7 @@ test('AI and feature counters: absent, valid zero, invalid and legacy states ren
 
 test('Users by country: hover-free table, scope and coverage; unavailable, empty, malformed, mixed-case and inconsistent data', { skip }, async (t) => {
   const seed = { ...U('a', { createdAt: FAKE_NOW - 86400000, geo: { country: 'US' } }), ...U('b', { createdAt: FAKE_NOW - 86400000, geo: { country: 'GB' } }), ...U('c', { createdAt: FAKE_NOW - 86400000 }) };
-  const { page, errors } = await openAdmin(t, seed, {});
+  const { page, errors } = await openAdmin(t, seed, {}, { view: 'growth' });
   await page.waitForSelector('#geo-table');
   const norm = (x) => x.replace(/\s+/g, ' ').trim();
   // Real worker path: 2 of 3 users located.
@@ -789,12 +794,15 @@ test('Users by country: hover-free table, scope and coverage; unavailable, empty
 
 test('narrow layout: coverage, cohort and directory tables become labeled row cards; ARIA associations, keyboard sort, focus and delete safeguards', { skip }, async (t) => {
   const seed = { ...rolloutSeed(), ...U('zed', { createdAt: FAKE_NOW - 5 * 86400000, name: 'Zed' }), ...U('amy', { createdAt: FAKE_NOW - 2 * 86400000, name: 'Amy' }) };
-  const { page, errors, calls } = await openAdmin(t, seed, {}, { viewport: { width: 390, height: 844 } });
-  await page.waitForSelector('#q-coverage tbody tr th');
+  const { page, errors, calls } = await openAdmin(t, seed, {}, { viewport: { width: 390, height: 844 }, view: 'users' });
   await page.waitForSelector('#user-dir-body tr td button[data-delete-index]');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0);
+  await showView(page, 'quality');
+  await page.waitForSelector('#q-coverage tbody tr th');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0);
 
   for (const id of ['q-coverage', 'q-cohorts', 'user-dir-table']) {
+    await showView(page, id === 'user-dir-table' ? 'users' : 'quality');   // one view is displayed at a time
     const info = await page.$eval('#' + id, (tb) => {
       const heads = [...tb.tHead.rows[0].cells].map(c => c.textContent.replace(/[\u2195\u2191\u2193]/g, '').trim());
       const row = tb.tBodies[0].rows[0];
@@ -812,6 +820,7 @@ test('narrow layout: coverage, cohort and directory tables become labeled row ca
     }
   }
   // Coverage: every column (value plus caveat) visible in the first card; no tall blank row.
+  await showView(page, 'quality');
   const cov = await page.$eval('#q-coverage tbody tr', tr => ({ text: tr.innerText.replace(/\s+/g, ' '), h: tr.getBoundingClientRect().height }));
   assert.match(cov.text, /2026-09-15 code date 12 3 at least 25% rollout, write loss/);
   assert.ok(cov.h < 520, 'card height ' + cov.h);
@@ -837,6 +846,7 @@ test('narrow layout: coverage, cohort and directory tables become labeled row ca
   assert.match(covSnap, /- cell "12"/);
   assert.doesNotMatch(covSnap, /cell "Eligible users 12"/);
   assert.match(covSnap, /- cell "/);
+  await showView(page, 'users');
   const dirSnap = await page.locator('#user-dir-table').ariaSnapshot();
   for (const h of ['Email', 'Name', 'Joined', 'Actions']) assert.match(dirSnap, new RegExp('columnheader "' + h + '[^"]*"'), 'directory header ' + h);
   assert.match(dirSnap, /row "a\*\*\*@example\.test Amy [^"]*Delete account for a\*\*\*@example\.test"/, 'row and its action share one row (emails masked by default)');
@@ -847,12 +857,14 @@ test('narrow layout: coverage, cohort and directory tables become labeled row ca
   // data row exposes, in order, as many cell/rowheader nodes as there are column
   // headers, and the header row exposes every header (sortable or not).
   const cdp = await page.context().newCDPSession(page);
-  const { nodes } = await cdp.send('Accessibility.getFullAXTree');
-  const byId = new Map(nodes.map(n => [n.nodeId, n]));
-  const role = (n) => n && n.role && n.role.value;
-  const kids = (n) => (n.childIds || []).map(id => byId.get(id)).filter(Boolean).flatMap(c => c.ignored || role(c) === 'generic' || role(c) === 'none' ? kids(c) : [c]);
-  const axTable = (name) => nodes.find(n => role(n) === 'table' && n.name && n.name.value === name);
   for (const [name, expectHeads] of [['Coverage of each tracked field', ['Field', 'Cohort start', 'Eligible users', 'With data', 'Coverage']], ['User directory', null]]) {
+    // Hidden views are not in the AX tree: display the table's view, then read the tree.
+    await showView(page, expectHeads ? 'quality' : 'users');
+    const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+    const byId = new Map(nodes.map(n => [n.nodeId, n]));
+    const role = (n) => n && n.role && n.role.value;
+    const kids = (n) => (n.childIds || []).map(id => byId.get(id)).filter(Boolean).flatMap(c => c.ignored || role(c) === 'generic' || role(c) === 'none' ? kids(c) : [c]);
+    const axTable = (name) => nodes.find(n => role(n) === 'table' && n.name && n.name.value === name);
     const tbl = axTable(name) || nodes.find(n => role(n) === 'table' && kids(n).some(g => kids(g).some(r => kids(r).some(c => c.name && /^Email/.test(c.name.value)))));
     assert.ok(tbl, 'AX table ' + name);
     const rows = kids(tbl).flatMap(g => role(g) === 'rowgroup' ? kids(g) : [g]).filter(r => role(r) === 'row');
@@ -913,7 +925,7 @@ test('narrow layout: coverage, cohort and directory tables become labeled row ca
 // ---------------------------------------------------------------- rates, incidents, tall-card reveal
 
 test('activation, return and WAU/MAU rates: valid, empty, contradictory, missing and inconsistent payloads render truthfully', { skip }, async (t) => {
-  const { page, errors } = await openAdmin(t, { ...U('a', { createdAt: FAKE_NOW - 86400000 }) }, {});
+  const { page, errors } = await openAdmin(t, { ...U('a', { createdAt: FAKE_NOW - 86400000 }) }, {}, { view: 'engagement' });
   await page.waitForSelector('#return-card');
   const render = (d) => page.evaluate((d) => {
     d = Object.assign({ dailyBreakdown: [], reportTimezone: 'America/New_York', activityCodeDate: '2026-07-12' }, d);
@@ -1031,7 +1043,7 @@ for (const motion of ['normal', 'reduce']) {
   test(`tall cards reveal (${motion} motion): a directory taller than 12.5 viewports renders visibly and is keyboard usable; a normal card too`, { skip }, async (t) => {
     const seed = {};
     for (let i = 0; i < 60; i++) Object.assign(seed, U('user' + String(i).padStart(2, '0'), { createdAt: FAKE_NOW - (i + 1) * 3600000, name: 'User ' + i, geo: { country: 'US', city: 'Austin' } }));
-    const { page, errors } = await openAdmin(t, seed, {}, { viewport: { width: 390, height: 600 }, normalMotion: motion === 'normal' });
+    const { page, errors } = await openAdmin(t, seed, {}, { viewport: { width: 390, height: 600 }, normalMotion: motion === 'normal', view: 'users' });
     if (motion === 'reduce') await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.waitForSelector('#user-dir-body tr td button[data-delete-index]');
     const card = page.locator('.section-card', { has: page.locator('#user-dir-table') });
@@ -1064,6 +1076,7 @@ for (const motion of ['normal', 'reduce']) {
     assert.equal(await page.evaluate(() => document.activeElement.hasAttribute('data-delete-index')), true, 'Tab lands back on the row action');
     assert.match(await del.evaluate(b => getComputedStyle(b).outlineStyle), /solid/);
     // A normal-size card further down also reveals.
+    await showView(page, 'outcomes');
     const fb = page.locator('.section-card', { has: page.locator('#fb-body') });
     await fb.scrollIntoViewIfNeeded(); await page.waitForTimeout(motion === 'normal' ? 1200 : 100);
     assert.equal(await fb.evaluate(el => el.classList.contains('vis') && getComputedStyle(el).opacity), '1');
@@ -1077,7 +1090,7 @@ test('Sentry fetch-to-stale path: missing, non-array, mixed null/valid and empty
   const fresh = { overallStatus: 'ok', checkedAt: FAKE_NOW - 60000, checks: [{ name: 'kv', status: 'ok', latencyMs: 10, message: 'ok' }] };
   const resp = (extra) => ({ report: fresh, reportAgeMs: 60000, stale: false, staleAfterMs: 900000, incidentTotal: 0, incidentsRead: 0, truncated: false, retentionDays: 30, ...extra });
   body = resp({ serviceGroups: [] });
-  const { page, errors } = await openAdmin(t, {}, ctl, { clock: true });
+  const { page, errors } = await openAdmin(t, {}, ctl, { clock: true, view: 'system' });
   await page.waitForSelector('#sentry-grid .sentry-card');
   const text = () => page.evaluate(() => ['sentry-incident-count', 'sentry-incidents'].map(id => document.getElementById(id).textContent.replace(/\s+/g, ' ').trim()).join(' | '));
   const kvRow = { service: 'kv', state: 'resolved', currentStatus: 'ok', incidents: 1, occurrences: 2, firstDetectedAt: FAKE_NOW - 86400000, lastSeenAt: FAKE_NOW - 86400000, lastResolvedAt: FAKE_NOW - 86000000, lastMessage: 'x' };
@@ -1308,8 +1321,10 @@ test('overview KPI strip and 7-day feature/export cards: valid, absent, invalid,
 test('signup scope and growth chart: dated current accounts only, undated/unreadable named, daily counter gaps never plotted as 0', { skip }, async (t) => {
   const usersBody = { users: [{ email: 'a@example.test', createdAt: FAKE_NOW - 86400000 }], total: 1, unreadable: 2 };
   const { page, errors } = await openAdmin(t, { ...U('a', { createdAt: FAKE_NOW - 86400000 }) }, { '/admin/users': { respond: () => ({ status: 200, body: usersBody }) } });
+  await showView(page, 'users');
   await page.waitForSelector('#user-dir-body tr');
   assert.match(await page.textContent('#user-dir-count'), /^1–1 of 1 users · 2 unreadable records not listed$/);
+  await showView(page, 'overview');   // the growth chart measures its card, so Overview must be displayed
   const day = (i) => '2026-12-' + String(i + 1).padStart(2, '0');
   const rows = Array.from({ length: 30 }, (_, i) => ({ day: day(i), signups: i % 3 === 0 ? 1 : 0, visitors: i === 5 ? 0 : 2, aiUses: 1, status: { visitors: i === 5 ? 'absent' : 'valid', aiUses: i < 2 ? 'invalid' : 'valid' } }));
   const g = (d, metric) => page.evaluate(async ([d, metric]) => {
@@ -1366,6 +1381,7 @@ test('signup scope and growth chart: dated current accounts only, undated/unread
   assert.match(k.kpi[1], /Dated current accounts created in the last 7 report-zone days, today partial; 3 undated not included/);
   assert.match(k.sub, /^10 dated signups in 30 days/);
   assert.match(k.note, /New users: Dated signups among current accounts; deleted accounts are not counted\. 3 accounts have no usable creation date/);
+  await showView(page, 'users');
   const us = await page.evaluate((d) => { LAST_ANALYTICS = d; renderUsers(); return document.getElementById('user-stats-row').innerText.replace(/\s+/g, ' ').trim(); },
     { ...base, signupsToday: 0, last7Signups: 2, last30Signups: undefined, activated: 1, activationRate: 100, total: 1, reportTimezone: 'America/New_York' });
   assert.match(us, /^Signups today 0 Signups, 30 days unknown Calendar days in America\/New_York, today partial\. Dated signups among current accounts; deleted accounts are not counted\. 3 accounts have no usable creation date and are in no day; 1 user record was unreadable\.$/i);
@@ -1375,7 +1391,7 @@ test('signup scope and growth chart: dated current accounts only, undated/unread
 test('directory load states: empty vs populated, older/malformed unreadable count, malformed users, failure then retry, filter vs global skipped count', { skip }, async (t) => {
   let resp = { status: 200, body: { users: [], total: 0, unreadable: 0 } };
   const ctl = { '/admin/users': { respond: () => resp } };
-  const { page, errors } = await openAdmin(t, {}, ctl);
+  const { page, errors } = await openAdmin(t, {}, ctl, { view: 'users' });
   const users = [{ email: 'ann@example.test', createdAt: FAKE_NOW - 86400000 }, { email: 'bob@example.test', createdAt: FAKE_NOW - 2 * 86400000 }];
   const load = async (r) => { resp = r; await page.evaluate(() => refresh()); await page.waitForFunction(() => !/Refreshing/.test(document.getElementById('asof').textContent)); };
   const count = () => page.textContent('#user-dir-count');
@@ -1416,7 +1432,9 @@ test('geometry (1x viewports 320/390/640/1099/1100/1440, plus text-spacing overr
   // tested here; it narrows the CSS viewport, which the 320/390 runs approximate.
   for (const [w, h] of [[320, 700], [390, 844], [640, 900], [1099, 900], [1100, 900], [1440, 900]]) {
     const { page, errors } = await openAdmin(t, { ...U('a', { createdAt: FAKE_NOW - 86400000 }) }, {}, { viewport: { width: w, height: h } });
+    await showView(page, 'engagement');
     await page.waitForSelector('#return-card');
+    await showView(page, 'overview');
     await page.evaluate(() => { window.__spacing = (m) => { let st = document.getElementById('__ts'); if (!st) { st = document.createElement('style'); st.id = '__ts'; document.head.appendChild(st); }
       st.textContent = m === 'spacing' ? '*{line-height:1.5!important;letter-spacing:.12em!important;word-spacing:.16em!important}p{margin-bottom:2em!important}' : ''; }; });
     for (const zoom of ['none', 'spacing']) {
@@ -1454,7 +1472,8 @@ test('geometry (1x viewports 320/390/640/1099/1100/1440, plus text-spacing overr
         assert.equal(g.hOverflow <= 0, true, `${tag}: no horizontal page overflow (${g.hOverflow}) ${JSON.stringify(g.wide)}`);
         if (name !== 'normal') assert.ok(g.noteText.length > 80, `${tag}: caveat rendered`);
       }
-      // Retention grid with long caveats and unknown states.
+      // Retention grid with long caveats and unknown states (Engagement view).
+      await showView(page, 'engagement');
       const rg = await page.evaluate(async (zoom) => {
         window.__spacing(zoom);
         renderRetention({ total: 22, wau: 55, mau: 91, stickiness: 60.4, activeToday: 12, returning: 3, returnObserved: 10, returnEligible: 14, returnUntracked: 4, returnLegacy: 6, returnUnknownCreated: 2,
@@ -1478,6 +1497,7 @@ test('geometry (1x viewports 320/390/640/1099/1100/1440, plus text-spacing overr
       if (w >= 1100) { assert.equal(rg.cols, 4, tag); assert.ok(ret.w > wau.w * 1.6, tag + ': return card has the wide column'); }
       else assert.ok(ret.w >= wau.w - 1, tag + ': return card never narrower than its neighbours');
       // KPI strip: contained, and a Details link takes visible focus.
+      await showView(page, 'overview');
       const k = await page.evaluate(async (zoom) => { window.__spacing(zoom); await new Promise(r => requestAnimationFrame(r));
         const s = document.getElementById('kpi-strip').getBoundingClientRect(); const items = [...document.querySelectorAll('#kpi-list .kpi')];
         return { ok: items.every(i => { const r = i.getBoundingClientRect(); return r.left >= s.left - 1 && r.right <= s.right + 1 && i.scrollWidth <= i.clientWidth + 1; }) }; }, zoom);
@@ -1500,7 +1520,7 @@ test('narrow controls usable at 320/390 (and with text spacing): directory searc
   // only; no control action is clicked, and the worker still holds an admin token).
   const me = { '/me': { respond: () => ({ status: 200, body: { email: 'admin@example.test', role: 'super' } }) } };
   for (const [w, motion] of [[320, 'normal'], [390, 'normal'], [320, 'reduce']]) {
-    const { page, errors } = await openAdmin(t, seed, me, { viewport: { width: w, height: 800 } });
+    const { page, errors } = await openAdmin(t, seed, me, { viewport: { width: w, height: 800 }, view: 'users' });
     if (motion === 'reduce') await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.waitForSelector('#user-dir-body tr');
     await page.waitForFunction(() => document.getElementById('super-controls').style.display === '');
@@ -1510,6 +1530,7 @@ test('narrow controls usable at 320/390 (and with text spacing): directory searc
       const r = e.getBoundingClientRect(), h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       return { w: r.width, h: r.height, hits: h === e || e.contains(h), op: getComputedStyle(card).opacity, tf: getComputedStyle(card).transform }; }, sel);
     for (const sel of ['#user-search', '#ai-mins', '#testnudge-email', '#testnudge-email + button']) {
+      await showView(page, sel === '#user-search' ? 'users' : 'system');
       const b = await hit(sel);
       assert.ok(b.h >= 40 && b.w >= 80 && b.hits && b.op === '1', `${w}px ${motion} ${sel}: settled rendered target ${JSON.stringify(b)}`);
     }
@@ -1517,6 +1538,7 @@ test('narrow controls usable at 320/390 (and with text spacing): directory searc
       await page.evaluate((m) => { let st = document.getElementById('__ts'); if (!st) { st = document.createElement('style'); st.id = '__ts'; document.head.appendChild(st); }
         st.textContent = m === 'spacing' ? '*{line-height:1.5!important;letter-spacing:.12em!important;word-spacing:.16em!important}' : ''; }, mode);
       const tag = `${w}px ${motion} ${mode}`;
+      await showView(page, 'users');
       const box = (sel) => page.$eval(sel, (e) => { const r = e.getBoundingClientRect(), p = e.parentElement.getBoundingClientRect(); return { w: r.width, h: e.offsetHeight, l: r.left, r: r.right, pl: p.left, pr: p.right, vw: document.documentElement.clientWidth }; });
       const sb = await box('#user-search');
       assert.ok(sb.w >= 120 && sb.h >= 40, `${tag}: search is a usable size ${JSON.stringify(sb)}`);
@@ -1532,6 +1554,7 @@ test('narrow controls usable at 320/390 (and with text spacing): directory searc
       assert.ok(await page.evaluate(() => document.activeElement && document.activeElement.closest('.directory-tools') !== null), tag + ': Tab moves to the next directory control');
       await page.fill('#user-search', '');
       await page.waitForFunction(() => /of 2 users/.test(document.getElementById('user-dir-count').textContent));
+      await showView(page, 'system');
       // ctrl-row fields: accessible names, visible size, inside their card and viewport; buttons reachable by Tab.
       for (const id of ['ai-mins', 'maint-mins', 'testnudge-email']) {
         const b = await page.$eval('#' + id, (e) => { const r = e.getBoundingClientRect(), c = e.closest('.ctrl-card').getBoundingClientRect(); return { w: r.width, l: r.left, r: r.right, cl: c.left, cr: c.right, vw: document.documentElement.clientWidth }; });
@@ -1584,16 +1607,17 @@ test('keyboard focus indicator on search and ctrl-row controls: rendered ring sa
   const seed = { ...U('ann', { createdAt: FAKE_NOW - 86400000 }) };
   const me = { '/me': { respond: () => ({ status: 200, body: { email: 'admin@example.test', role: 'super' } }) } };
   for (const [w, motion] of [[320, 'normal'], [390, 'normal'], [320, 'reduce']]) {
-    const { page, errors } = await openAdmin(t, seed, me, { viewport: { width: w, height: 800 } });
+    const { page, errors } = await openAdmin(t, seed, me, { viewport: { width: w, height: 800 }, view: 'users' });
     if (motion === 'reduce') await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.waitForSelector('#user-dir-body tr');
     await page.waitForFunction(() => document.getElementById('super-controls').style.display === '');
     for (const [sel, prev] of [['#user-search', null], ['#ai-mins', null], ['#maint-mins', null], ['#testnudge-email', null], ['#testnudge-email + button', '#testnudge-email']]) {
       const tag = `${w}px ${motion} ${sel}`;
+      await showView(page, sel === '#user-search' ? 'users' : 'system');
       // Reach the control with a real Tab from the element before it.
       await page.evaluate((s) => { const e = document.querySelector(s); e.scrollIntoView({ block: 'center' }); }, sel);
       await page.waitForTimeout(1300);   // reveal transition settles
-      const before = prev || await page.evaluate((s) => { const all = [...document.querySelectorAll('a[href],button,input,select,textarea,[tabindex]:not([tabindex="-1"])')].filter(e => !e.disabled && e.offsetParent);
+      const before = prev || await page.evaluate((s) => { const all = [...document.querySelectorAll('a[href],button,summary,input,select,textarea,[tabindex]:not([tabindex="-1"])')].filter(e => !e.disabled && e.offsetParent);
         const i = all.indexOf(document.querySelector(s)); all[i - 1].setAttribute('data-prev', '1'); return '[data-prev="1"]'; }, sel);
       await page.focus(before); await page.keyboard.press('Tab');
       assert.ok(await page.evaluate((s) => document.activeElement === document.querySelector(s) && document.activeElement.matches(':focus-visible'), sel), tag + ': Tab focus, focus-visible');
@@ -1853,7 +1877,7 @@ test('7-day worker -> renderer: explicit "0", partial days, invalid day and real
 
 test('Engagement at 320/390 (normal and reduced motion): text-heavy cards stack, unclipped, readable width; Details links keyboard-reachable', { skip }, async (t) => {
   for (const [w, motion] of [[320, 'normal'], [390, 'normal'], [390, 'reduce'], [1280, 'normal']]) {
-    const { page, errors } = await openAdmin(t, cohortSeed(), {}, { viewport: { width: w, height: 800 } });
+    const { page, errors } = await openAdmin(t, cohortSeed(), {}, { viewport: { width: w, height: 800 }, view: 'engagement' });
     if (motion === 'reduce') await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.waitForFunction(() => document.querySelectorAll('#retention-grid > *').length > 1, null, { timeout: 15000 });
     await page.evaluate(() => document.getElementById('retention-grid').scrollIntoView({ block: 'start' }));
@@ -1879,12 +1903,14 @@ test('Engagement at 320/390 (normal and reduced motion): text-heavy cards stack,
   }
 });
 
-test('sticky nav never covers the target heading or a focused control (nav links, KPI Details, Tab) at 1280, 390 and 320', { skip }, async (t) => {
+test('the sticky view bar never covers the target heading or a focused control (nav links, KPI Details, Tab) at 1280, 390 and 320', { skip }, async (t) => {
   for (const w of [1280, 390, 320]) {
     const { page, errors } = await openAdmin(t, cohortSeed(), {}, { viewport: { width: w, height: 800 } });
     await page.emulateMedia({ reducedMotion: 'reduce' });   // instant scroll; smooth scroll lands at the same offset
     await page.waitForSelector('#kpi-list .kpi');
-    const navBottom = () => page.evaluate(() => document.getElementById('admin-nav').getBoundingClientRect().bottom);
+    // What can cover content: the view bar when it sticks across the top (narrow screens). Beside the desktop sidebar nothing does.
+    const coverBottom = () => { const b = document.getElementById('adm-side'), r = b.getBoundingClientRect(); return r.width >= innerWidth - 1 && getComputedStyle(b).position === 'sticky' ? r.bottom : 0; };
+    const navBottom = () => page.evaluate(coverBottom);
     for (const id of ['quality', 'engagement', 'users', 'system']) {
       await page.focus(`#admin-nav a[href="#${id}"]`); await page.keyboard.press('Enter'); await page.waitForTimeout(400);
       const top = await page.evaluate((id) => document.querySelector('#' + id + ' h2').getBoundingClientRect().top, id);
@@ -1898,10 +1924,10 @@ test('sticky nav never covers the target heading or a focused control (nav links
       else { await page.focus('#admin-nav a[href="#engagement"]'); await page.keyboard.press('Enter'); }
       await page.waitForTimeout(400);
       await page.waitForFunction(() => document.querySelector('#retention-grid > *'));
-      const g = await page.evaluate(() => { const nb = document.getElementById('admin-nav').getBoundingClientRect().bottom, vh = innerHeight;
+      const g = await page.evaluate((nb) => { const vh = innerHeight;
         const vis = (e) => { const r = e.getBoundingClientRect(), h = document.elementFromPoint(r.left + Math.min(20, r.width / 2), r.top + Math.min(12, r.height / 2));
-          return { top: r.top, bottom: r.bottom, hit: !!h && (e === h || e.contains(h)), inNav: !!h && !!h.closest('#admin-nav') }; };
-        return { nb, vh, h2: vis(document.querySelector('#engagement h2')), m1: vis(document.querySelector('#retention-grid > *')), hash: location.hash }; });
+          return { top: r.top, bottom: r.bottom, hit: !!h && (e === h || e.contains(h)), inNav: !!h && !!h.closest('#adm-side') }; };
+        return { nb, vh, h2: vis(document.querySelector('#engagement h2')), m1: vis(document.querySelector('#retention-grid > *')), hash: location.hash }; }, await navBottom());
       const tag = `${w}px ${how} -> #engagement`;
       assert.equal(g.hash, '#engagement', tag);
       assert.ok(g.h2.top >= g.nb - 1 && g.h2.hit && !g.h2.inNav, tag + ': heading visible below the nav ' + JSON.stringify(g));
@@ -1912,11 +1938,12 @@ test('sticky nav never covers the target heading or a focused control (nav links
     await page.focus('#kpi-list .kpi:nth-child(5) .kpi-link'); await page.keyboard.press('Enter'); await page.waitForTimeout(400);
     assert.ok(await page.evaluate(() => document.querySelector('#engagement h2').getBoundingClientRect().top) >= await navBottom() - 1, w + 'px KPI Details -> engagement heading not covered');
     // Tab through controls further down: each newly focused element stays below the nav.
-    await page.evaluate(() => window.scrollTo(0, document.getElementById('users').offsetTop + 400)); await page.waitForTimeout(200);
+    await showView(page, 'users');
+    await page.evaluate(() => window.scrollTo(0, document.getElementById('user-search').getBoundingClientRect().top + scrollY - 300)); await page.waitForTimeout(200);
     await page.focus('#user-search');
     for (let i = 0; i < 6; i++) {
       await page.keyboard.press('Shift+Tab'); await page.waitForTimeout(150);
-      const f = await page.evaluate(() => { const e = document.activeElement, r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, inNav: !!e.closest('#admin-nav'), tag: e.tagName + (e.id ? '#' + e.id : '') }; });
+      const f = await page.evaluate(() => { const e = document.activeElement, r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, inNav: !!e.closest('#adm-side'), tag: e.tagName + (e.id ? '#' + e.id : '') }; });
       if (f.inNav) break;
       assert.ok(f.top >= await navBottom() - 1, `${w}px Shift+Tab focus ${f.tag} top ${f.top} not under the sticky nav`);
     }
@@ -2011,7 +2038,7 @@ test('freshness: browser zone differs from the report zone; the warning follows 
 
 
 test('System Health grid: balanced rows for 1-9 services at 1440/1280/1100/900/390/320; >= 210px cards, no clipped text, status semantics unchanged', { skip }, async (t) => {
-  const { page, errors } = await openAdmin(t, cohortSeed(), {}, { viewport: { width: 1440, height: 900 } });
+  const { page, errors } = await openAdmin(t, cohortSeed(), {}, { viewport: { width: 1440, height: 900 }, view: 'system' });
   await page.waitForFunction(() => document.querySelectorAll('#sentry-grid .sentry-card').length > 0, null, { timeout: 15000 });
   const statuses = ['ok', 'degraded', 'down', 'unconfigured', 'ok', 'ok', 'warn', 'ok', 'ok'];
   for (const w of [1440, 1280, 1100, 900, 390, 320]) {
@@ -2063,7 +2090,7 @@ test('System Health grid lifecycle: count changes, empty and stale states, repea
           const C = window.ResizeObserver; window.ResizeObserver = new Proxy(C, { construct(T, a) { window.__ro.made++; return new T(...a); } }); }
       : () => { delete window.ResizeObserver; const add = window.addEventListener; window.__rl = 0;
           window.addEventListener = function (type, ...a) { if (type === 'resize') window.__rl++; return add.call(this, type, ...a); }; };
-    const { page, errors } = await openAdmin(t, cohortSeed(), {}, { viewport: { width: 1440, height: 900 }, initScript: init });
+    const { page, errors } = await openAdmin(t, cohortSeed(), {}, { viewport: { width: 1440, height: 900 }, initScript: init, view: 'system' });
     await page.waitForFunction(() => document.querySelectorAll('#sentry-grid .sentry-card').length > 0, null, { timeout: 15000 });
     const tag = mode;
     // Count changes and empty/stale states.
@@ -2110,7 +2137,7 @@ test('System Health grid lifecycle: count changes, empty and stale states, repea
 });
 
 test('System Health grid with the native ResizeObserver (no wrapper, real timers, section in view): resizing re-balances without a re-render', { skip }, async (t) => {
-  const { page, errors } = await openAdmin(t, cohortSeed(), {}, { viewport: { width: 1440, height: 900 } });
+  const { page, errors } = await openAdmin(t, cohortSeed(), {}, { viewport: { width: 1440, height: 900 }, view: 'system' });
   await page.waitForFunction(() => document.querySelectorAll('#sentry-grid .sentry-card').length > 0, null, { timeout: 15000 });
   await page.evaluate(() => renderSentryGrid({ checks: Array.from({ length: 6 }, (_, i) => ({ name: 's' + i, status: 'ok', latencyMs: 1 })), checkedAt: Date.now() }, false));
   const read = () => page.evaluate(async () => { const g = document.getElementById('sentry-grid'); g.scrollIntoView({ block: 'center' });
@@ -2146,7 +2173,7 @@ test('user directory controls at 1280 and 390: search (incl. no results), sort d
   seed['user:nullls@example.test'] = { email: 'nullls@example.test', name: 'Null Ls', createdAt: FAKE_NOW - 5 * 86400000, lastSeen: null };
   seed['user:isots@example.test'] = { email: 'isots@example.test', name: 'Iso Ts', createdAt: '2027-01-10T00:00:00Z', lastSeen: '2027-01-19T00:00:00Z' };   // ISO strings: unknown, like any non-number
   for (const w of [1280, 390]) {
-    const { page, errors, calls } = await openAdmin(t, seed, {}, { viewport: { width: w, height: 900 }, clock: true });
+    const { page, errors, calls } = await openAdmin(t, seed, {}, { viewport: { width: w, height: 900 }, clock: true, view: 'users' });
     await page.waitForFunction(() => /of 126 users/.test(document.getElementById('user-dir-count').textContent), null, { timeout: 15000 });
     const st = () => page.evaluate(() => ({ count: document.getElementById('user-dir-count').textContent, pageTxt: document.getElementById('user-page').textContent,
       rows: [...document.querySelectorAll('#user-dir-body tr')].map(r => r.cells[0].textContent), more: document.getElementById('user-more-btn').disabled, less: document.getElementById('user-less-btn').disabled,
@@ -2251,7 +2278,7 @@ test('directory identity collision in the UI: corrupt row A (showing the email o
   const digest = (k) => createHash('sha256').update('delete-ref:' + k).digest('hex').slice(0, 16);
   const seed = { 'user:coll-a@example.test': { email: 'coll-b@example.test', name: 'Source A', createdAt: FAKE_NOW - 2 * 86400000 },
     'user:coll-b@example.test': { email: 'coll-b@example.test', name: 'Target B', createdAt: FAKE_NOW - 86400000 } };
-  const { page, errors, calls } = await openAdmin(t, seed, {});
+  const { page, errors, calls } = await openAdmin(t, seed, {}, { view: 'users' });
   await page.waitForFunction(() => document.querySelectorAll('#user-dir-body tr').length === 2, null, { timeout: 15000 });
   const rows = await page.evaluate(() => [...document.querySelectorAll('#user-dir-body tr')].map(r => ({ name: r.cells[1].textContent, del: !!r.querySelector('button[data-delete-index]'), note: r.cells[8].textContent })));
   const A = rows.find(r => r.name === 'Source A'), B = rows.find(r => r.name === 'Target B');
@@ -2281,7 +2308,7 @@ for (const [lbl, extra, note] of [
     const body = { users: [shapeUser(extra)], total: 1, unreadable: 0 };
     const wire = JSON.parse(JSON.stringify(body)).users[0];
     assert.equal('deleteRef' in wire, 'deleteRef' in extra, 'deleteRef presence survives JSON'); assert.equal('deletable' in wire, 'deletable' in extra, 'deletable presence survives JSON');
-    const { page, errors, calls } = await openAdmin(t, {}, { '/admin/users': { respond: () => ({ status: 200, body }) } });
+    const { page, errors, calls } = await openAdmin(t, {}, { '/admin/users': { respond: () => ({ status: 200, body }) } }, { view: 'users' });
     await page.waitForSelector('#user-dir-body tr');
     assert.deepEqual(await page.evaluate(() => ['deleteRef' in ALL_USERS[0], 'deletable' in ALL_USERS[0]]), ['deleteRef' in extra, 'deletable' in extra], 'the page received the shape as sent');
     assert.equal(await page.locator('#user-dir-body button[data-delete-index]').count(), 0, 'no Delete rendered');
@@ -2300,7 +2327,7 @@ test('delete dialog forwards the exact ref the list response gave for the clicke
   const body = { users: [shapeUser({ deletable: true, deleteRef: sentinel }), { email: 'two@example.test', name: 'Two', createdAt: FAKE_NOW - 2 * 86400000, deletable: true, deleteRef: '0123456789abcdef' }], total: 2, unreadable: 0 };
   const sent = [];
   const { page, errors } = await openAdmin(t, {}, { '/admin/users': { respond: () => ({ status: 200, body }) },
-    '/admin/users/delete': { respond: () => ({ status: 409, body: { error: 'This row does not match that account. Reload the directory and try again.' } }) } });
+    '/admin/users/delete': { respond: () => ({ status: 409, body: { error: 'This row does not match that account. Reload the directory and try again.' } }) } }, { view: 'users' });
   page.on('request', r => { if (r.url().endsWith('/admin/users/delete')) sent.push(JSON.parse(r.postData())); });
   await page.waitForFunction(() => document.querySelectorAll('#user-dir-body button[data-delete-index]').length === 2, null, { timeout: 15000 });
   await page.click('#user-dir-body tr:has(td:text-is("One")) button[data-delete-index]');
@@ -2315,7 +2342,7 @@ test('delete dialog against the real worker: the clicked row ref succeeds and de
   const { createHash } = await import('node:crypto');
   const digest = (k) => createHash('sha256').update('delete-ref:' + k).digest('hex').slice(0, 16);
   const seed = { ...U('one', { createdAt: FAKE_NOW - 86400000, name: 'One' }), ...U('two', { createdAt: FAKE_NOW - 2 * 86400000, name: 'Two' }) };
-  const { page, errors, env } = await openAdmin(t, seed, {});
+  const { page, errors, env } = await openAdmin(t, seed, {}, { view: 'users' });
   await page.waitForFunction(() => document.querySelectorAll('#user-dir-body button[data-delete-index]').length === 2, null, { timeout: 15000 });
   const sent = [];
   page.on('request', r => { if (r.url().endsWith('/admin/users/delete')) sent.push(JSON.parse(r.postData())); });
@@ -2333,7 +2360,7 @@ test('delete dialog against the real worker: the clicked row ref succeeds and de
 
 // ---- Caveat disclosures, outcomes semantics, display buckets, responsive tables ----
 test('outcomes: missing fields, no responses, a genuine zero and real answers render distinctly; never 0% without respondents', { skip }, async (t) => {
-  const { page, errors } = await openAdmin(t, { ...U('a', { createdAt: FAKE_NOW - 86400000 }) }, {});
+  const { page, errors } = await openAdmin(t, { ...U('a', { createdAt: FAKE_NOW - 86400000 }) }, {}, { view: 'outcomes' });
   await page.waitForSelector('#outcomes-grid .mini-stat');
   const r = (o, q) => page.evaluate(([o, q]) => {
     renderOutcomes({ outcomes: o, quality: q === undefined ? undefined : { outcomes: q } });
@@ -2373,16 +2400,21 @@ test('outcomes: missing fields, no responses, a genuine zero and real answers re
 test('caveats: concise summary stays visible; full definitions sit in keyboard-operable disclosures', { skip }, async (t) => {
   const { page, errors } = await openAdmin(t, { ...U('a', { createdAt: FAKE_NOW - 86400000, aiUsed: true }), ...U('b', { createdAt: FAKE_NOW - 2 * 86400000 }) }, {});
   await page.waitForSelector('#act-rel details.cav');
+  await showView(page, 'engagement');
   await page.waitForSelector('#daily-note details.cav');
   const vis = (sel) => page.$eval(sel, e => e.innerText.replace(/\s+/g, ' ').trim());
   // Collapsed: windows, denominators and lower-bound warnings are in the visible summary.
+  await showView(page, 'overview');
   assert.match(await vis('#act-rel'), /Of all 2 current accounts, all time; recorded signals only \(lower bound\)\./);
+  await showView(page, 'engagement');
   assert.match(await vis('#daily-note'), /Valid daily counters: visitors \d+, AI uses \d+, exports \d+ of 30 days; "no counter" is not a zero\./);
+  await showView(page, 'system');
   assert.match(await vis('#sentry-rules'), /^Status rules and freshness$/, 'collapsed: only the summary line');
   // Every disclosure summary is focusable and toggles with the keyboard.
   const sums = await page.$$eval('details.cav > summary', s => s.map(x => x.textContent.trim()));
   assert.ok(sums.length >= 8, 'disclosures present: ' + sums.length);
   assert.ok(sums.every(s => s.length > 0));
+  await showView(page, 'engagement');
   await page.focus('#daily-note details.cav > summary');
   await page.keyboard.press('Enter');
   assert.equal(await page.$eval('#daily-note details.cav', d => d.open), true);
@@ -2402,7 +2434,7 @@ test('caveats: concise summary stays visible; full definitions sit in keyboard-o
 
 test('display buckets: stage merge note, category labels, top-10 bars with an accessible "show all", template empty state, map colors from one scale, country-only directory', { skip }, async (t) => {
   const seed = { ...U('a', { createdAt: FAKE_NOW - 86400000, geo: { country: 'US', city: 'Springfield' } }), ...U('b', { createdAt: FAKE_NOW - 86400000, geo: { country: 'GB' } }) };
-  const { page, errors } = await openAdmin(t, seed, {});
+  const { page, errors } = await openAdmin(t, seed, {}, { view: 'users' });
   await page.waitForSelector('#user-dir-body tr');
   assert.match(await page.textContent('#user-dir-body'), /United States/);
   assert.doesNotMatch(await page.textContent('#user-dir-body'), /Springfield/, 'no city in the directory');
@@ -2448,13 +2480,15 @@ test('display buckets: stage merge note, category labels, top-10 bars with an ac
 test('tables at 1280 and 390: no nested vertical scroll for tables that fit; header sticks under the nav; daily fits a phone; text >= 12px outside charts', { skip }, async (t) => {
   for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
     const days = {}; for (let i = 0; i < 30; i++) Object.assign(days, U('u' + i, { createdAt: FAKE_NOW - i * 86400000 }));
-    const { page, errors } = await openAdmin(t, days, {}, { viewport });
-    await page.waitForSelector('#daily-tbody tr:nth-child(20)');
+    const { page, errors } = await openAdmin(t, days, {}, { viewport, view: 'quality' });
     await page.waitForSelector('#q-cohorts tbody tr th');
+    await showView(page, 'daily');
+    await page.waitForSelector('#daily-tbody tr:nth-child(20)');
     // Reveal transitions translate cards for 0.9s; measure the settled layout.
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const m = await page.evaluate(() => {
-      const nav = document.querySelector('.admin-nav').getBoundingClientRect().height;
+      // The view nav is a side column on wide screens (it covers no table header) and a full-width sticky bar on narrow ones.
+      const side = document.getElementById('adm-side').getBoundingClientRect(), nav = side.width < innerWidth / 2 ? 0 : side.height;
       const box = document.getElementById('daily-table').closest('.table-scroll');
       const out = { navH: nav, xOverflow: box.hasAttribute('data-x-overflow'), nested: box.scrollHeight > box.clientHeight + 1, pageX: document.documentElement.scrollWidth - innerWidth };
       // Scroll the page so the table's top is above the viewport: the header must sit just under the nav, uncovered.
@@ -2513,7 +2547,7 @@ test('outcome cohort through the real worker: older signup who exported is outsi
 });
 
 test('outcome cohort: empty cohort, missing fields and no responses keep unknown / none / no-response meanings', { skip }, async (t) => {
-  const { page, errors } = await openAdmin(t, { ...U('a', { createdAt: FAKE_NOW - 86400000 }) }, {});
+  const { page, errors } = await openAdmin(t, { ...U('a', { createdAt: FAKE_NOW - 86400000 }) }, {}, { view: 'outcomes' });
   await page.waitForSelector('#win-share');
   const r = (q) => page.evaluate((q) => { renderOutcomes({ outcomes: { interviewEvents: 0, offerEvents: 0, winsTotal: 0, winsLast30: 0 }, quality: { outcomes: q } }); _dl('q-out', _outcomeRows(q));
     const t = (s) => document.querySelector(s).textContent.replace(/\s+/g, ' ').trim(); return { win: t('#win-share'), rows: t('#q-out') }; }, q);
@@ -2554,7 +2588,7 @@ test('outcome cohort: empty cohort, missing fields and no responses keep unknown
 
 test('Wins among respondents and Adoption tiles: caption wraps, never clipped, at 320/375/390/1280 (populated and empty)', { skip }, async (t) => {
   for (const viewport of [{ width: 320, height: 800 }, { width: 375, height: 812 }, { width: 390, height: 844 }, { width: 1280, height: 900 }]) {
-    const { page, errors } = await openAdmin(t, { ...U('a', { createdAt: FAKE_NOW - 86400000 }) }, {}, { viewport });
+    const { page, errors } = await openAdmin(t, { ...U('a', { createdAt: FAKE_NOW - 86400000 }) }, {}, { viewport, view: 'outcomes' });
     await page.waitForSelector('#win-share');
     await page.emulateMedia({ reducedMotion: 'reduce' });
     for (const [label, q, total] of [
@@ -2602,7 +2636,7 @@ test('deployed-baseline worker (d97fa87c): Coverage renders the compact table; o
     ...U('in1', { createdAt: ny('2026-12-01T10:00'), ...exp, interviewWins: [{ outcome: 'offer' }] }),
     ...U('in2', { createdAt: ny('2026-12-02T10:00'), ...exp }),
     ...U('old', { createdAt: ny('2026-07-01T10:00'), ...exp, interviewWins: [{ outcome: 'interview' }] }) };
-  const { page, errors } = await openAdmin(t, seed, {}, { workerSrc: BASELINE_SRC });
+  const { page, errors } = await openAdmin(t, seed, {}, { workerSrc: BASELINE_SRC, view: 'quality' });
   await page.waitForFunction(() => document.querySelectorAll('#q-coverage tbody tr th').length >= 5 && /Cohort size/.test(document.getElementById('q-out').textContent)
     && document.querySelector('#onb-stage-bars') && document.querySelector('#onb-stage-bars').textContent.trim().length > 0, null, { timeout: 20000 });
   const txt = s => page.$eval(s, e => e.innerText.replace(/\s+/g, ' ').trim());
@@ -2618,6 +2652,7 @@ test('deployed-baseline worker (d97fa87c): Coverage renders the compact table; o
   assert.match(out, /Cohort size: accounts created on or after 2026-08-29 that have ever exported 3(?!\d)/);
   assert.match(out, /Cohort coverage: of those, answered unknown in this response/);
   assert.match(out, /Users who answered, all time 2(?!\d)/);
+  await showView(page, 'win-share');
   assert.match(await txt('#win-share'), /^Wins among respondents 100% of 2 respondents, all time.*Cohort coverage unknown\.$/i);
   assert.match(await txt('#onb-stage-bars'), /Actively applying/, 'stage bars fall back to the raw stage counts');
   const body = await page.evaluate(() => document.body.innerText);
@@ -2628,7 +2663,7 @@ test('deployed-baseline worker (d97fa87c): Coverage renders the compact table; o
 test('quality tables: empty-state "No data" spans each table\'s real column count (Coverage 5, cohorts 6, acquisition 3) at desktop and narrow widths', { skip }, async (t) => {
   for (const viewport of [{ width: 1280, height: 900 }, { width: 375, height: 812 }]) {
     // Only the admin account: no first-touch data.
-    const { page, errors } = await openAdmin(t, { ...U('admin', { createdAt: ny('2026-10-01T09:00:00') }) }, {}, { viewport });
+    const { page, errors } = await openAdmin(t, { ...U('admin', { createdAt: ny('2026-10-01T09:00:00') }) }, {}, { viewport, view: 'quality' });
     await page.waitForFunction(() => document.querySelectorAll('#q-coverage tbody tr th').length >= 5, null, { timeout: 15000 });
     const heads = await page.evaluate(() => Object.fromEntries(['q-coverage', 'q-cohorts', 'q-acq'].map(id => [id, document.querySelectorAll('#' + id + ' thead th').length])));
     assert.deepEqual(heads, { 'q-coverage': 5, 'q-cohorts': 6, 'q-acq': 3 }, 'actual header counts');

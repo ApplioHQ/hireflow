@@ -1,0 +1,87 @@
+/* Admin view: quality. Scope every rule to #quality. */
+
+/* ---- bento grid ---- */
+#quality .q-bento{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px}
+#quality .q-bento .section-card{margin:0;min-width:0}
+#quality .q-head-tile,#quality .q-wide{grid-column:1/-1}
+/* compact tiles: two stacks whose last tile stretches, so both columns end on one line */
+#quality .q-col{grid-column:span 6;display:flex;flex-direction:column;gap:16px;min-width:0}
+#quality .q-col>.section-card:last-child{flex:1 0 auto}
+@media(max-width:900px){#quality .q-col{grid-column:1/-1}}
+
+/* tile accent line, as on the overview bento */
+#quality .q-tile{--card-acc:#6d4dfc}
+#quality .q-tile::before{content:"";position:absolute;left:24px;right:24px;top:0;height:2px;border-radius:0 0 2px 2px;background:var(--card-acc);opacity:.85;z-index:3}
+#quality .q-head-tile{--card-acc:#8a73f8;background:radial-gradient(ellipse at 12% 0%,rgba(109,77,252,.24),transparent 60%),linear-gradient(180deg,#171728,#10111a)}
+#quality #q-cohort-tile{--card-acc:#c4b5fd}
+#quality .q-acq-tile{--card-acc:#5eead4}
+#quality .q-out-tile{--card-acc:#34d399}
+#quality .q-tax-tile{--card-acc:#FFB37A}
+#quality .q-exp-tile{--card-acc:#ff7ab6}
+
+/* ---- report header tile ---- */
+#quality .q-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px;margin:0}
+#quality .q-fact{min-width:0;padding:14px 16px;border-radius:16px;background:rgba(255,255,255,.035);border:1px solid var(--line-soft)}
+#quality .q-fact dt{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--t2)}
+#quality .q-fact dd{margin:8px 0 0;min-width:0}
+#quality .q-fact-v{display:block;font-size:18px;font-weight:600;line-height:1.35;color:#fff;overflow-wrap:break-word}
+#quality .q-fact-v .q-n{font-size:18px}
+#quality .q-fact-sub{display:block;margin-top:4px;font-size:12px;line-height:1.45;color:var(--t3)}
+#quality .q-legend{list-style:none;margin:16px 0 0;padding:14px 0 0;border-top:1px solid var(--line-soft);display:flex;flex-wrap:wrap;gap:10px 22px;font-size:12.5px;line-height:1.5;color:var(--t2)}
+#quality .q-legend li{display:flex;align-items:baseline;gap:8px;min-width:0}
+
+/* ---- value marks: numbers mono, words sans; one pill shape per meaning ---- */
+#quality .q-n{font-family:"Geist Mono",ui-monospace,monospace;font-size:13px;font-variant-numeric:tabular-nums;color:#fff;letter-spacing:-.01em}
+#quality .q-d{font-variant-numeric:tabular-nums;white-space:nowrap}
+#quality span.unk,#quality .q-lb{display:inline-block;max-width:100%;padding:0 8px;border-radius:999px;font:600 12px/20px Geist,system-ui,sans-serif;font-style:normal;letter-spacing:0;white-space:nowrap;vertical-align:baseline}
+#quality span.unk{color:#dcd8ee;background:rgba(148,163,184,.1);border:1px dashed rgba(203,213,225,.5)}
+#quality .q-lb{color:#e4defe;background:rgba(109,77,252,.18);border:1px solid rgba(196,181,253,.45)}
+#quality span.unk.q-pend{color:#ffe1c7;background:rgba(255,179,122,.08);border:1px solid rgba(255,179,122,.4)}
+#quality .q-dl span.unk{white-space:normal;text-align:center}
+#quality .q-tag{display:inline-block;margin-top:5px;padding:0 7px;border-radius:6px;background:rgba(255,255,255,.06);font:500 12px/20px Geist,system-ui,sans-serif;color:var(--t2)}
+#quality .q-sub{display:inline-block;margin-top:3px;font:400 12px/1.45 Geist,system-ui,sans-serif;color:var(--t3)}
+#quality .q-paren,#quality .q-paren .q-n{color:var(--t2)}
+
+/* ---- tables ---- */
+#quality .q-table td.num{font-family:Geist,system-ui,sans-serif;text-align:right}
+#quality .q-table td,#quality .q-table tbody th{vertical-align:top}
+#quality .q-table tbody th{font-size:13.5px;border-bottom:1px solid var(--line-soft)}
+#quality .q-table tbody tr:last-child>*{border-bottom:0}
+#quality .q-foot{margin:0;padding:14px 24px 20px;max-width:none}
+#quality .q-foot .cav-sum{display:block;max-width:110ch}
+#quality .q-csv{display:inline-flex;align-items:center;min-height:36px}
+
+/* acquisition split (decorative; the table carries the data) */
+#quality .q-split{display:flex;gap:3px;height:10px;margin:0 0 16px;border-radius:999px;overflow:hidden}
+#quality .q-split i{display:block;min-width:4px;flex-basis:0}
+#quality .q-sw{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:9px;vertical-align:1px}
+#quality .q-sw0{background:#8a73f8}
+#quality .q-sw1{background:#5eead4}
+#quality .q-sw2{background:#FFB37A}
+#quality .q-sw3{background:rgba(203,213,225,.35)}
+#quality #q-acq th,#quality #q-acq td{white-space:normal;padding:10px 10px}
+#quality #q-acq th:first-child{padding-left:0}
+#quality #q-acq td:last-child,#quality #q-acq th:last-child{padding-right:0}
+#quality #q-acq thead th{background:none}
+
+/* definition lists: one row per value, numbers right-aligned on a shared edge */
+#quality .section-bd>.q-dl{gap:0;font-size:13px}
+#quality .section-bd>.q-dl dt,#quality .section-bd>.q-dl dd{padding:8px 0;border-bottom:1px solid var(--line-soft);line-height:1.45}
+#quality .section-bd>.q-dl dd{text-align:right;padding-left:16px}
+#quality .section-bd>.q-dl .q-h{margin:18px 0 0;padding:0 0 2px;font-size:12px;color:var(--t2)}
+#quality .section-bd>.q-dl .q-h:first-child{margin-top:0}
+#quality #q-out-note{margin-top:14px}
+
+@media(max-width:767px){
+  #quality .q-csv{min-height:44px}
+  #quality details.cav>summary{min-height:40px}
+}
+@media(max-width:640px){
+  #quality .q-foot{padding:12px 16px 16px}
+  #quality .q-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #quality .q-fact:nth-child(-n+2),#quality .q-fact:last-child:nth-child(odd){grid-column:1/-1}
+  #quality .q-fact{padding:12px 14px}
+  #quality .q-fact-v,#quality .q-fact-v .q-n{font-size:16px}
+  #quality .q-table td.num{text-align:left}
+}
+@media(max-width:360px){#quality .q-facts{grid-template-columns:minmax(0,1fr)}}

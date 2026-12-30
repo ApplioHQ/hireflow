@@ -111,6 +111,7 @@ async function refresh(){
     if(failed.includes('users')){
       document.getElementById('user-summary').textContent='Directory unavailable';
       document.getElementById('user-dir-count').textContent='Could not refresh users';
+      _usrMarkUnavailable();
     }else renderUsers();
     if(failed.includes('status'))document.getElementById('status-readout').textContent='Status unavailable';
     if(failed.includes('analytics')&&!LAST_ANALYTICS){

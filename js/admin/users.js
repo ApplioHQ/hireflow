@@ -71,7 +71,7 @@ function _renderUserTiles(){
     +'<p class="src-note">'+(codes.length>5?(codes.length-5).toLocaleString()+' more countr'+(codes.length-5===1?'y':'ies')+' in the directory filter. ':'')
     +'Shares are of the '+known.toLocaleString()+' accounts with a recorded country; '+s.noCountry.toLocaleString()+(s.noCountry===1?' has':' have')+' none recorded.</p>';
 }
-// The users request failed (app.js writes this into the summary): label the tiles instead of leaving stale or loading copy.
+// The users request failed (refresh() in app.js calls this): label the tiles instead of leaving stale or loading copy.
 var _usrLoadedAt=null;
 function _usrMarkUnavailable(){
   ['usr-active-body','usr-signin-body','usr-countries-body'].forEach(function(id){
@@ -82,12 +82,6 @@ function _usrMarkUnavailable(){
     else el.innerHTML='<p class="usr-stale">'+esc(msg)+'</p>';
   });
 }
-(function(){
-  var view=document.getElementById('users');if(!view||!window.MutationObserver)return;
-  new MutationObserver(function(){var s=document.getElementById('user-summary');
-    if(s&&s.textContent==='Directory unavailable'&&!s.dataset.usrSeen){s.dataset.usrSeen='1';_usrMarkUnavailable();}
-  }).observe(view,{childList:true,subtree:true});
-})();
 
 // New accounts per rolling 7-day block (12 blocks back from now), from createdAt; undated accounts are named, not dropped silently.
 function _usrWeeks(){

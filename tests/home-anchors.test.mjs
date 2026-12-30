@@ -290,7 +290,7 @@ for (const [label, viewport, mobile] of [['desktop', DESKTOP, false], ['mobile',
 
 test('index.html loads the shipped js/home.min.js with the bumped cache key, and css/home.css likewise', { skip }, async (t) => {
   const { scripts, page } = await open(t);
-  assert.deepEqual(scripts, ['/js/home.min.js?v=20261229f']);
+  assert.deepEqual(scripts, ['/js/home.min.js?v=20261230a']);
   assert.equal(await page.evaluate(() => [...document.styleSheets].some(s => /\/css\/home\.css\?v=20261229$/.test(s.href || ''))), true);
 });
 

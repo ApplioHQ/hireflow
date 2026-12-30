@@ -159,6 +159,9 @@ let _lastScrollY = 0;
 const _hasScrollState = CSS.supports && CSS.supports('container-type', 'scroll-state');
 const bttEl = document.getElementById('back-to-top');
 const stickyEl = document.getElementById('sticky-cta');
+// The floating controls step aside while the pricing card is on screen so they never cover its checklist.
+const priceCard = document.querySelector('#pricing .price-card');
+let _priceInView = false;
 // Cache layout-dependent values so the scroll handler never forces a reflow.
 // getBoundingClientRect/offsetHeight/scrollHeight are recomputed only on resize.
 let _heroH = 600, _maxScroll = 1;
@@ -186,7 +189,7 @@ window.addEventListener('scroll', rafThrottle(() => {
       }
     }
   }
-  if (bttEl) bttEl.classList.toggle('visible', y > 500);
+  if (bttEl) bttEl.classList.toggle('visible', y > 500 && !_priceInView);
   // Sticky mini-CTA: show after the hero, hide near the footer/final CTA
   if (stickyEl) {
     // Hide the sticky CTA while the final CTA section or the footer is in view
@@ -223,6 +226,13 @@ if (stickyEl && 'IntersectionObserver' in window) {
   document.querySelectorAll('a.liquid-btn, a.btn-primary').forEach(a => {
     if (a !== stickyEl && !a.closest('.home-nav')) ctaObserver.observe(a);
   });
+  if (priceCard) ctaObserver.observe(priceCard);
+}
+if (bttEl && priceCard && 'IntersectionObserver' in window) {
+  new IntersectionObserver((entries) => {
+    _priceInView = entries[0].isIntersecting;
+    bttEl.classList.toggle('visible', window.scrollY > 500 && !_priceInView);
+  }).observe(priceCard);
 }
 
 // ----- Scroll-triggered fade-in animations -----

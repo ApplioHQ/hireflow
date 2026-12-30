@@ -207,30 +207,42 @@
   </section>
 
   <section class="band view" id="outcomes" data-view tabindex="-1" hidden>
-    <div class="band-hd"><h2>Outcomes &amp; feedback</h2></div>
-    <div class="section-card">
-      <div class="section-hd"><div><h2>Interviews &amp; Offers</h2><span class="section-sub">Opt-in answers after an export; not a count of all outcomes</span></div></div>
-      <div class="section-bd" id="outcomes-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;"></div>
-    </div>
-    <div class="section-card">
-      <div class="section-hd"><div><h2>Job Tracker</h2></div></div>
-      <div class="section-bd" id="jobtracker-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;"></div>
-    </div>
-    <div class="section-card">
-      <div class="section-hd"><div><h2>Testimonials</h2><div class="sub" id="tst-count">Shared after a reported win</div></div></div>
-      <div class="section-bd" id="testimonials-body" style="max-height:60vh;overflow-y:auto;">Loading...</div>
-    </div>
-    <div class="section-card">
-      <div class="section-hd">
-        <div><h2>User Feedback</h2><div class="sub" id="fb-count">Loading...</div></div>
-        <div class="seg" id="fb-filters" style="background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.1)">
-          <button data-f="all" aria-pressed="true" onclick="setFbFilter('all')" style="font-size:12.5px;padding:0 10px">All</button>
-          <button data-f="up" aria-pressed="false" onclick="setFbFilter('up')" style="font-size:12.5px;padding:0 10px">Positive</button>
-          <button data-f="down" aria-pressed="false" onclick="setFbFilter('down')" style="font-size:12.5px;padding:0 10px">Negative</button>
-          <button data-f="msg" aria-pressed="false" onclick="setFbFilter('msg')" style="font-size:12.5px;padding:0 10px">Messages</button>
+    <div class="band-hd"><h2>Outcomes &amp; feedback</h2><span class="band-note">What users choose to tell us. Every number here comes from people who answered or wrote in, so it describes respondents, not all users.</span></div>
+    <div class="oc-grid">
+      <div class="section-card oc-tile oc-hero">
+        <div class="section-hd"><div><h2>Interviews &amp; offers</h2><span class="section-sub">Opt-in answers after an export; not a count of all outcomes</span></div><span class="oc-tag">Self-reported</span></div>
+        <div class="section-bd" id="outcomes-grid"><p class="oc-wait">Waiting for analytics...</p></div>
+      </div>
+      <div class="section-card oc-tile oc-jt">
+        <div class="section-hd"><div><h2>Job tracker</h2><span class="section-sub">Who uses the tracker and how much</span></div></div>
+        <div class="section-bd" id="jobtracker-grid"><p class="oc-wait">Waiting for analytics...</p></div>
+      </div>
+      <div class="section-card oc-tile oc-fb">
+        <div class="section-hd">
+          <div><h2>User feedback</h2><div class="sub" id="fb-count">Loading...</div></div>
+        </div>
+        <div class="section-bd oc-fb-bd">
+          <div class="fb-tools">
+            <div class="seg" id="fb-filters" role="group" aria-label="Show feedback">
+              <button type="button" data-f="all" aria-pressed="true" onclick="setFbFilter('all')">All</button>
+              <button type="button" data-f="up" aria-pressed="false" onclick="setFbFilter('up')">Positive</button>
+              <button type="button" data-f="down" aria-pressed="false" onclick="setFbFilter('down')">Negative</button>
+              <button type="button" data-f="msg" aria-pressed="false" onclick="setFbFilter('msg')">Messages</button>
+            </div>
+            <div class="seg" id="fb-group" role="group" aria-label="Arrange feedback">
+              <button type="button" data-g="none" aria-pressed="true" onclick="setFbGroup('none')">Newest</button>
+              <button type="button" data-g="page" aria-pressed="false" onclick="setFbGroup('page')">By page</button>
+            </div>
+            <label class="fb-search"><span class="sr-only">Search feedback messages, page or context</span><input type="search" id="fb-search" placeholder="Search messages" autocomplete="off" oninput="setFbSearch(this.value)"></label>
+          </div>
+          <div class="fb-shown" id="fb-shown" aria-live="polite"></div>
+          <div id="fb-body" tabindex="0" role="region" aria-label="Feedback messages">Loading...</div>
         </div>
       </div>
-      <div id="fb-body" style="padding:16px 20px;max-height:70vh;overflow-y:auto;">Loading...</div>
+      <div class="section-card oc-tile oc-tst">
+        <div class="section-hd"><div><h2>Testimonials</h2><div class="sub" id="tst-count">Shared after a reported win</div></div></div>
+        <div class="section-bd" id="testimonials-body">Loading...</div>
+      </div>
     </div>
   </section>
 

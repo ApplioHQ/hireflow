@@ -2338,7 +2338,7 @@ test('delete dialog against the real worker: the clicked row ref succeeds and de
 
 // ---- Caveat disclosures, outcomes semantics, display buckets, responsive tables ----
 test('outcomes: missing fields, no responses, a genuine zero and real answers render distinctly; never 0% without respondents', { skip }, async (t) => {
-  const { page, errors } = await openAdmin(t, { ...U('a', { createdAt: FAKE_NOW - 86400000 }) }, {});
+  const { page, errors } = await openAdmin(t, { ...U('a', { createdAt: FAKE_NOW - 86400000 }) }, {}, { view: 'outcomes' });
   await page.waitForSelector('#outcomes-grid .mini-stat');
   const r = (o, q) => page.evaluate(([o, q]) => {
     renderOutcomes({ outcomes: o, quality: q === undefined ? undefined : { outcomes: q } });
@@ -2518,7 +2518,7 @@ test('outcome cohort through the real worker: older signup who exported is outsi
 });
 
 test('outcome cohort: empty cohort, missing fields and no responses keep unknown / none / no-response meanings', { skip }, async (t) => {
-  const { page, errors } = await openAdmin(t, { ...U('a', { createdAt: FAKE_NOW - 86400000 }) }, {});
+  const { page, errors } = await openAdmin(t, { ...U('a', { createdAt: FAKE_NOW - 86400000 }) }, {}, { view: 'outcomes' });
   await page.waitForSelector('#win-share');
   const r = (q) => page.evaluate((q) => { renderOutcomes({ outcomes: { interviewEvents: 0, offerEvents: 0, winsTotal: 0, winsLast30: 0 }, quality: { outcomes: q } }); _dl('q-out', _outcomeRows(q));
     const t = (s) => document.querySelector(s).textContent.replace(/\s+/g, ' ').trim(); return { win: t('#win-share'), rows: t('#q-out') }; }, q);
@@ -2559,7 +2559,7 @@ test('outcome cohort: empty cohort, missing fields and no responses keep unknown
 
 test('Wins among respondents and Adoption tiles: caption wraps, never clipped, at 320/375/390/1280 (populated and empty)', { skip }, async (t) => {
   for (const viewport of [{ width: 320, height: 800 }, { width: 375, height: 812 }, { width: 390, height: 844 }, { width: 1280, height: 900 }]) {
-    const { page, errors } = await openAdmin(t, { ...U('a', { createdAt: FAKE_NOW - 86400000 }) }, {}, { viewport });
+    const { page, errors } = await openAdmin(t, { ...U('a', { createdAt: FAKE_NOW - 86400000 }) }, {}, { viewport, view: 'outcomes' });
     await page.waitForSelector('#win-share');
     await page.emulateMedia({ reducedMotion: 'reduce' });
     for (const [label, q, total] of [

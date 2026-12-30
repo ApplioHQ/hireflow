@@ -102,64 +102,65 @@
   </section>
 
   <section class="band view" id="growth" data-view tabindex="-1" hidden>
-    <div class="band-hd"><h2>Growth</h2></div>
+    <div class="band-hd"><h2>Growth</h2><span class="band-note">Where users come from and who they are</span></div>
   <div class="view-sec" id="acquisition" tabindex="-1">
-    <div class="band-hd"><h2>Acquisition</h2></div>
-
-    <div class="dash-grid">
-      <div class="section-card">
-        <div class="section-hd"><div><h2>Traffic Channels</h2><span class="section-sub">First-touch attribution</span></div><span class="chip" id="acq-channel-chip" style="background:rgba(109,77,252,.2);font-size:12px"></span></div>
-        <div class="section-bd" id="channel-bars"></div>
-      </div>
-      <div class="section-card">
-        <div class="section-hd"><div><h2>Signup Sources</h2><span class="section-sub">Self-reported</span></div><span class="chip" id="acq-source-chip" style="background:rgba(138,115,248,.2);font-size:12px"></span></div>
-        <div class="section-bd" id="attribution-bars"></div>
-      </div>
-    </div>
-
-    <div class="section-card" style="margin-top:18px;">
-      <div class="section-hd"><div><h2>Users by Country</h2><span class="section-sub" id="geo-sub">All time, each user's most recent country. Full list in the table below.</span></div></div>
-      <div class="section-bd">
-        <div id="geo-map-wrap" style="position:relative;"></div>
-      </div>
-    </div>
-
-    <div class="section-card">
-      <div class="section-hd"><div><h2>Onboarding Selections</h2><div class="section-sub" id="onb-sub">What users pick when they sign up</div></div></div>
-      <div class="section-bd">
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:22px 28px;">
-          <div><div class="onb-col-hd">What best describes you?</div><div id="onb-category-bars"></div></div>
-          <div><div class="onb-col-hd">Where did you hear about us?</div><div id="onb-source-bars"></div></div>
-          <div><div class="onb-col-hd">Job-search stage</div><div id="onb-stage-bars"></div></div>
-          <div><div class="onb-col-hd">Biggest challenge</div><div id="onb-challenge-bars"></div></div>
-          <div><div class="onb-col-hd">Seniority level</div><div id="onb-seniority-bars"></div></div>
-          <div><div class="onb-col-hd">Location</div><div id="onb-location-bars"></div></div>
-          <div><div class="onb-col-hd">Template chosen</div><div id="onb-template-bars"></div></div>
-          <div><div class="onb-col-hd">How they heard about Applio</div><div id="onb-heard-bars"></div></div>
-        </div>
-      </div>
+    <h3 class="gr-sub">Where users come from</h3>
+    <div class="gr-grid">
+      <section class="gr-tile gr-map" aria-labelledby="geo-h">
+        <div class="gr-hd"><div><h4 id="geo-h">Users by country</h4><p class="gr-note" id="geo-sub">All time, each user's most recent country. Full list in the table below.</p></div></div>
+        <div id="geo-map-wrap"><p class="gr-empty">Loading country data...</p></div>
+      </section>
+      <section class="gr-tile gr-third" aria-labelledby="ch-h" style="--tile-acc:#6d9dfc">
+        <div class="gr-hd"><div><h4 id="ch-h">Traffic channels</h4><p class="gr-note">First touch, captured automatically at signup</p></div><span class="chip" id="acq-channel-chip"></span></div>
+        <div class="gr-seg" role="group" aria-label="Traffic channels period" data-gr-period="channels"></div>
+        <div class="gr-cover" id="acq-channel-cover"></div>
+        <div id="channel-bars"><p class="gr-empty">Loading...</p></div>
+      </section>
+      <section class="gr-tile gr-third" aria-labelledby="src-h" style="--tile-acc:#8a73f8">
+        <div class="gr-hd"><div><h4 id="src-h">Signup sources</h4><p class="gr-note">Self-reported on the signup form</p></div><span class="chip" id="acq-source-chip"></span></div>
+        <div class="gr-seg" role="group" aria-label="Signup sources period" data-gr-period="sources"></div>
+        <div class="gr-cover" id="acq-source-cover"></div>
+        <div id="attribution-bars"><p class="gr-empty">Loading...</p></div>
+      </section>
+      <section class="gr-tile gr-third" aria-labelledby="heard-h" style="--tile-acc:#10b981">
+        <div class="gr-hd"><div><h4 id="heard-h">Heard about Applio</h4><p class="gr-note">Older onboarding question, asked 2026-08-25 to 2026-11-19</p></div><span class="chip" id="onb-heard-chip"></span></div>
+        <details class="cav gr-cav"><summary>How this differs from signup sources</summary><div class="cav-body">This is the onboarding question "How did you hear about Applio?", stored with the onboarding answers. Signup sources come from a separate question on the signup form, stored on the account. The two are asked at different times, can disagree, and are not merged. First-touch channel is captured automatically and is not expected to match either.</div></details>
+        <div id="onb-heard-bars"><p class="gr-empty">Loading...</p></div>
+      </section>
     </div>
   </div>
   <div class="view-sec" id="profile-onboarding" tabindex="-1">
-    <div class="band-hd"><h2>Profile Onboarding</h2><span class="band-note">Profile toggles are not consent records</span></div>
-    <div class="section-card">
-      <div class="section-hd"><div><h2>Profile Completion</h2><div class="section-sub" id="profile-onb-sub">Users who have filled in their company, role, and profile toggles</div></div></div>
-      <div class="section-bd" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;">
-        <div class="mini-stat" style="--ms-accent:#6d4dfc"><div class="ms-label">Has Company</div><div class="ms-num" id="pob-has-company" data-pending>-</div><div class="ms-sub" id="pob-has-company-pct"></div></div>
-        <div class="mini-stat" style="--ms-accent:#8a73f8"><div class="ms-label">Has Role</div><div class="ms-num" id="pob-has-role" data-pending>-</div><div class="ms-sub" id="pob-has-role-pct"></div></div>
-        <div class="mini-stat" style="--ms-accent:#10b981"><div class="ms-label">Company aggregate opt-in</div><div class="ms-num" id="pob-optin" data-pending>-</div><div class="ms-sub" id="pob-optin-pct"></div></div>
-        <div class="mini-stat" style="--ms-accent:#FFB37A"><div class="ms-label">Win follow-up email toggle</div><div class="ms-num" id="pob-email" data-pending>-</div><div class="ms-sub" id="pob-email-pct"></div></div>
-      </div>
-    </div>
-    <div class="dash-grid">
-      <div class="section-card">
-        <div class="section-hd"><div><h2>Top Companies</h2></div></div>
-        <div class="section-bd" id="pob-companies-bars"></div>
-      </div>
-      <div class="section-card">
-        <div class="section-hd"><div><h2>Top Roles</h2></div></div>
-        <div class="section-bd" id="pob-roles-bars"></div>
-      </div>
+    <h3 class="gr-sub">Who they are</h3>
+    <div class="gr-grid">
+      <section class="gr-tile gr-third gr-onb-sum" aria-labelledby="onb-h" style="--tile-acc:#c4b5fd">
+        <div class="gr-hd"><div><h4 id="onb-h">Onboarding answers</h4><p class="gr-note">What users pick when they sign up</p></div></div>
+        <div class="gr-stat" id="onb-rate" aria-live="off"><span class="gr-big">-</span></div>
+        <div class="gr-note" id="onb-sub">Loading...</div>
+      </section>
+      <section class="gr-tile gr-third" aria-labelledby="onb-cat-h" style="--tile-acc:#6d4dfc"><div class="gr-hd"><h4 id="onb-cat-h">What best describes you?</h4></div><div id="onb-category-bars"></div></section>
+      <section class="gr-tile gr-third" aria-labelledby="onb-stage-h" style="--tile-acc:#f59e0b"><div class="gr-hd"><h4 id="onb-stage-h">Job-search stage</h4></div><div id="onb-stage-bars"></div></section>
+      <section class="gr-tile gr-third" aria-labelledby="onb-ch-h" style="--tile-acc:#ef4444"><div class="gr-hd"><div><h4 id="onb-ch-h">Biggest challenge</h4><p class="gr-note">Older question, asked 2026-08-25 to 2026-11-19</p></div></div><div id="onb-challenge-bars"></div></section>
+      <section class="gr-tile gr-third" aria-labelledby="onb-sen-h" style="--tile-acc:#06b6d4"><div class="gr-hd"><h4 id="onb-sen-h">Seniority level</h4></div><div id="onb-seniority-bars"></div></section>
+      <section class="gr-tile gr-third" aria-labelledby="onb-loc-h" style="--tile-acc:#a78bfa"><div class="gr-hd"><div><h4 id="onb-loc-h">Location</h4><p class="gr-note">Free text typed in onboarding, not the map country</p></div></div><div id="onb-location-bars"></div></section>
+      <section class="gr-tile gr-third" aria-labelledby="onb-tpl-h" style="--tile-acc:#f472b6"><div class="gr-hd"><h4 id="onb-tpl-h">Template chosen</h4></div><div id="onb-template-bars"></div></section>
+      <section class="gr-tile gr-two-thirds" aria-labelledby="pob-h" style="--tile-acc:#FFB37A">
+        <div class="gr-hd"><div><h4 id="pob-h">Profile completion</h4><span class="gr-badge">Profile toggles are not consent records</span></div></div>
+        <div class="gr-note" id="profile-onb-sub">Users who have filled in their company, role, and profile toggles</div>
+        <div class="gr-kpis">
+          <div class="gr-kpi" style="--ms-accent:#6d4dfc"><div class="ms-label">Has company</div><div class="ms-num" id="pob-has-company" data-pending>-</div><div class="ms-sub" id="pob-has-company-pct"></div></div>
+          <div class="gr-kpi" style="--ms-accent:#8a73f8"><div class="ms-label">Has role</div><div class="ms-num" id="pob-has-role" data-pending>-</div><div class="ms-sub" id="pob-has-role-pct"></div></div>
+          <div class="gr-kpi" style="--ms-accent:#10b981"><div class="ms-label">Company aggregate opt-in</div><div class="ms-num" id="pob-optin" data-pending>-</div><div class="ms-sub" id="pob-optin-pct"></div></div>
+          <div class="gr-kpi" style="--ms-accent:#FFB37A"><div class="ms-label">Win follow-up email toggle</div><div class="ms-num" id="pob-email" data-pending>-</div><div class="ms-sub" id="pob-email-pct"></div></div>
+        </div>
+      </section>
+      <section class="gr-tile gr-half" aria-labelledby="pob-co-h" style="--tile-acc:#6d4dfc">
+        <div class="gr-hd"><div><h4 id="pob-co-h">Top companies</h4><p class="gr-note">From profiles, lowercased</p></div></div>
+        <div id="pob-companies-bars"></div><div class="gr-supp" id="pob-companies-note"></div>
+      </section>
+      <section class="gr-tile gr-half" aria-labelledby="pob-ro-h" style="--tile-acc:#8a73f8">
+        <div class="gr-hd"><div><h4 id="pob-ro-h">Top roles</h4><p class="gr-note">Account role, else target role, else current role</p></div></div>
+        <div id="pob-roles-bars"></div><div class="gr-supp" id="pob-roles-note"></div>
+      </section>
     </div>
   </div>
   </section>

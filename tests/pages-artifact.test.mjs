@@ -19,6 +19,16 @@ const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: '
 test('isPublished: dev dot-paths out, .well-known in', () => {
   for (const p of ['.claude/launch.json', '.agents/x/SKILL.md', '.gitignore', '.nojekyll', 'mcp/.gitignore', 'a/.b/c.html', '.well-known/.hidden'])
     assert.equal(isPublished(p), false, p);
+});
+
+test('isPublished: worker source, tests, scripts, tooling and repo docs stay out', () => {
+  for (const p of ['worker/worker.js', 'worker/wrangler.toml', 'tests/qa-regression.html', 'scripts/build-pages-site.mjs', 'brag-output/x.mp4', 'mcp/index.js', 'chrome-extension/manifest.json', 'mockups/admin.html', '_archive-root-worker/worker.js', 'CLAUDE.md', 'handoff.md', 'STRIPE_SETUP.md', 'README.md', 'package.json', 'package-lock.json', 'skills-lock.json', 'wrangler.jsonc', 'guides/notes.md'])
+    assert.equal(isPublished(p), false, p);
+  for (const p of ['robots.txt', 'llms.txt', 'manifest.json', 'sw.js', 'auth.js', 'admin.html', 'CNAME', 'js/worker-client.js', 'guides/scripts.html', 'salary/tests/index.html'])
+    assert.equal(isPublished(p), true, p);
+});
+
+test('isPublished: pages and assets in', () => {
   for (const p of ['index.html', '.well-known/security.txt', 'guides/a.html', 'js/editor.js', 'a.b/c.html'])
     assert.equal(isPublished(p), true, p);
 });
@@ -77,4 +87,19 @@ test('workflow publishes the filtered folder and keeps .well-known', () => {
 
 test('build refuses a non-empty output directory', () => {
   assert.throws(() => buildSite(ROOT, OUT), /must be empty/);
+});
+
+test('worker source, dev notes and tests are not in the artifact', () => {
+  for (const p of ['worker', 'tests', 'scripts', 'CLAUDE.md', 'handoff.md', 'STRIPE_SETUP.md', 'package.json'])
+    assert.ok(!existsSync(join(OUT, p)), p);
+});
+
+test('every local script, stylesheet and image a published page loads is in the artifact', () => {
+  const missing = new Set();
+  for (const f of result.included.filter(f => f.endsWith('.html'))) {
+    const html = readFileSync(join(OUT, f), 'utf8');
+    for (const m of html.matchAll(/(?:src|href)="(\/[^"?#]+\.(?:js|css|png|jpe?g|svg|webp|ico|json|woff2?|mp4|webm))(?:[?#][^"]*)?"/gi))
+      if (!existsSync(join(OUT, decodeURIComponent(m[1].slice(1))))) missing.add(f + ' -> ' + m[1]);
+  }
+  assert.deepEqual([...missing], []);
 });

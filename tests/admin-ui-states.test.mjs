@@ -361,7 +361,7 @@ test('delete feedback: completed with lost audit, partial with lost audit, then 
     { status: 200, body: { ok: true, email: 'x', deleted: ['user'], steps: [], retained: [], auditKey: 'a', auditRecorded: true } },
   ];
   const ctl = { '/admin/users/delete': { respond: () => queue.shift() } };
-  const { page, errors, calls } = await openAdmin(t, cohortSeed(), ctl);
+  const { page, errors, calls } = await openAdmin(t, cohortSeed(), ctl, { view: 'users' });
   await page.waitForSelector('#user-dir-body [data-delete-index]', { timeout: 15000 });
   const toasts = [];
   await page.exposeFunction('__toastSeen', (m) => toasts.push(m));
@@ -794,12 +794,15 @@ test('Users by country: hover-free table, scope and coverage; unavailable, empty
 
 test('narrow layout: coverage, cohort and directory tables become labeled row cards; ARIA associations, keyboard sort, focus and delete safeguards', { skip }, async (t) => {
   const seed = { ...rolloutSeed(), ...U('zed', { createdAt: FAKE_NOW - 5 * 86400000, name: 'Zed' }), ...U('amy', { createdAt: FAKE_NOW - 2 * 86400000, name: 'Amy' }) };
-  const { page, errors, calls } = await openAdmin(t, seed, {}, { viewport: { width: 390, height: 844 } });
-  await page.waitForSelector('#q-coverage tbody tr th');
+  const { page, errors, calls } = await openAdmin(t, seed, {}, { viewport: { width: 390, height: 844 }, view: 'users' });
   await page.waitForSelector('#user-dir-body tr td button[data-delete-index]');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0);
+  await showView(page, 'quality');
+  await page.waitForSelector('#q-coverage tbody tr th');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0);
 
   for (const id of ['q-coverage', 'q-cohorts', 'user-dir-table']) {
+    await showView(page, id === 'user-dir-table' ? 'users' : 'quality');   // one view is displayed at a time
     const info = await page.$eval('#' + id, (tb) => {
       const heads = [...tb.tHead.rows[0].cells].map(c => c.textContent.replace(/[\u2195\u2191\u2193]/g, '').trim());
       const row = tb.tBodies[0].rows[0];
@@ -817,6 +820,7 @@ test('narrow layout: coverage, cohort and directory tables become labeled row ca
     }
   }
   // Coverage: every column (value plus caveat) visible in the first card; no tall blank row.
+  await showView(page, 'quality');
   const cov = await page.$eval('#q-coverage tbody tr', tr => ({ text: tr.innerText.replace(/\s+/g, ' '), h: tr.getBoundingClientRect().height }));
   assert.match(cov.text, /2026-09-15 code date 12 3 at least 25% rollout, write loss/);
   assert.ok(cov.h < 520, 'card height ' + cov.h);
@@ -842,6 +846,7 @@ test('narrow layout: coverage, cohort and directory tables become labeled row ca
   assert.match(covSnap, /- cell "12"/);
   assert.doesNotMatch(covSnap, /cell "Eligible users 12"/);
   assert.match(covSnap, /- cell "/);
+  await showView(page, 'users');
   const dirSnap = await page.locator('#user-dir-table').ariaSnapshot();
   for (const h of ['Email', 'Name', 'Joined', 'Actions']) assert.match(dirSnap, new RegExp('columnheader "' + h + '[^"]*"'), 'directory header ' + h);
   assert.match(dirSnap, /row "a\*\*\*@example\.test Amy [^"]*Delete account for a\*\*\*@example\.test"/, 'row and its action share one row (emails masked by default)');
@@ -852,12 +857,14 @@ test('narrow layout: coverage, cohort and directory tables become labeled row ca
   // data row exposes, in order, as many cell/rowheader nodes as there are column
   // headers, and the header row exposes every header (sortable or not).
   const cdp = await page.context().newCDPSession(page);
-  const { nodes } = await cdp.send('Accessibility.getFullAXTree');
-  const byId = new Map(nodes.map(n => [n.nodeId, n]));
-  const role = (n) => n && n.role && n.role.value;
-  const kids = (n) => (n.childIds || []).map(id => byId.get(id)).filter(Boolean).flatMap(c => c.ignored || role(c) === 'generic' || role(c) === 'none' ? kids(c) : [c]);
-  const axTable = (name) => nodes.find(n => role(n) === 'table' && n.name && n.name.value === name);
   for (const [name, expectHeads] of [['Coverage of each tracked field', ['Field', 'Cohort start', 'Eligible users', 'With data', 'Coverage']], ['User directory', null]]) {
+    // Hidden views are not in the AX tree: display the table's view, then read the tree.
+    await showView(page, expectHeads ? 'quality' : 'users');
+    const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+    const byId = new Map(nodes.map(n => [n.nodeId, n]));
+    const role = (n) => n && n.role && n.role.value;
+    const kids = (n) => (n.childIds || []).map(id => byId.get(id)).filter(Boolean).flatMap(c => c.ignored || role(c) === 'generic' || role(c) === 'none' ? kids(c) : [c]);
+    const axTable = (name) => nodes.find(n => role(n) === 'table' && n.name && n.name.value === name);
     const tbl = axTable(name) || nodes.find(n => role(n) === 'table' && kids(n).some(g => kids(g).some(r => kids(r).some(c => c.name && /^Email/.test(c.name.value)))));
     assert.ok(tbl, 'AX table ' + name);
     const rows = kids(tbl).flatMap(g => role(g) === 'rowgroup' ? kids(g) : [g]).filter(r => role(r) === 'row');
@@ -1036,7 +1043,7 @@ for (const motion of ['normal', 'reduce']) {
   test(`tall cards reveal (${motion} motion): a directory taller than 12.5 viewports renders visibly and is keyboard usable; a normal card too`, { skip }, async (t) => {
     const seed = {};
     for (let i = 0; i < 60; i++) Object.assign(seed, U('user' + String(i).padStart(2, '0'), { createdAt: FAKE_NOW - (i + 1) * 3600000, name: 'User ' + i, geo: { country: 'US', city: 'Austin' } }));
-    const { page, errors } = await openAdmin(t, seed, {}, { viewport: { width: 390, height: 600 }, normalMotion: motion === 'normal' });
+    const { page, errors } = await openAdmin(t, seed, {}, { viewport: { width: 390, height: 600 }, normalMotion: motion === 'normal', view: 'users' });
     if (motion === 'reduce') await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.waitForSelector('#user-dir-body tr td button[data-delete-index]');
     const card = page.locator('.section-card', { has: page.locator('#user-dir-table') });
@@ -1069,6 +1076,7 @@ for (const motion of ['normal', 'reduce']) {
     assert.equal(await page.evaluate(() => document.activeElement.hasAttribute('data-delete-index')), true, 'Tab lands back on the row action');
     assert.match(await del.evaluate(b => getComputedStyle(b).outlineStyle), /solid/);
     // A normal-size card further down also reveals.
+    await showView(page, 'outcomes');
     const fb = page.locator('.section-card', { has: page.locator('#fb-body') });
     await fb.scrollIntoViewIfNeeded(); await page.waitForTimeout(motion === 'normal' ? 1200 : 100);
     assert.equal(await fb.evaluate(el => el.classList.contains('vis') && getComputedStyle(el).opacity), '1');
@@ -1380,7 +1388,7 @@ test('signup scope and growth chart: dated current accounts only, undated/unread
 test('directory load states: empty vs populated, older/malformed unreadable count, malformed users, failure then retry, filter vs global skipped count', { skip }, async (t) => {
   let resp = { status: 200, body: { users: [], total: 0, unreadable: 0 } };
   const ctl = { '/admin/users': { respond: () => resp } };
-  const { page, errors } = await openAdmin(t, {}, ctl);
+  const { page, errors } = await openAdmin(t, {}, ctl, { view: 'users' });
   const users = [{ email: 'ann@example.test', createdAt: FAKE_NOW - 86400000 }, { email: 'bob@example.test', createdAt: FAKE_NOW - 2 * 86400000 }];
   const load = async (r) => { resp = r; await page.evaluate(() => refresh()); await page.waitForFunction(() => !/Refreshing/.test(document.getElementById('asof').textContent)); };
   const count = () => page.textContent('#user-dir-count');
@@ -2154,7 +2162,7 @@ test('user directory controls at 1280 and 390: search (incl. no results), sort d
   seed['user:nullls@example.test'] = { email: 'nullls@example.test', name: 'Null Ls', createdAt: FAKE_NOW - 5 * 86400000, lastSeen: null };
   seed['user:isots@example.test'] = { email: 'isots@example.test', name: 'Iso Ts', createdAt: '2027-01-10T00:00:00Z', lastSeen: '2027-01-19T00:00:00Z' };   // ISO strings: unknown, like any non-number
   for (const w of [1280, 390]) {
-    const { page, errors, calls } = await openAdmin(t, seed, {}, { viewport: { width: w, height: 900 }, clock: true });
+    const { page, errors, calls } = await openAdmin(t, seed, {}, { viewport: { width: w, height: 900 }, clock: true, view: 'users' });
     await page.waitForFunction(() => /of 126 users/.test(document.getElementById('user-dir-count').textContent), null, { timeout: 15000 });
     const st = () => page.evaluate(() => ({ count: document.getElementById('user-dir-count').textContent, pageTxt: document.getElementById('user-page').textContent,
       rows: [...document.querySelectorAll('#user-dir-body tr')].map(r => r.cells[0].textContent), more: document.getElementById('user-more-btn').disabled, less: document.getElementById('user-less-btn').disabled,
@@ -2259,7 +2267,7 @@ test('directory identity collision in the UI: corrupt row A (showing the email o
   const digest = (k) => createHash('sha256').update('delete-ref:' + k).digest('hex').slice(0, 16);
   const seed = { 'user:coll-a@example.test': { email: 'coll-b@example.test', name: 'Source A', createdAt: FAKE_NOW - 2 * 86400000 },
     'user:coll-b@example.test': { email: 'coll-b@example.test', name: 'Target B', createdAt: FAKE_NOW - 86400000 } };
-  const { page, errors, calls } = await openAdmin(t, seed, {});
+  const { page, errors, calls } = await openAdmin(t, seed, {}, { view: 'users' });
   await page.waitForFunction(() => document.querySelectorAll('#user-dir-body tr').length === 2, null, { timeout: 15000 });
   const rows = await page.evaluate(() => [...document.querySelectorAll('#user-dir-body tr')].map(r => ({ name: r.cells[1].textContent, del: !!r.querySelector('button[data-delete-index]'), note: r.cells[8].textContent })));
   const A = rows.find(r => r.name === 'Source A'), B = rows.find(r => r.name === 'Target B');
@@ -2289,7 +2297,7 @@ for (const [lbl, extra, note] of [
     const body = { users: [shapeUser(extra)], total: 1, unreadable: 0 };
     const wire = JSON.parse(JSON.stringify(body)).users[0];
     assert.equal('deleteRef' in wire, 'deleteRef' in extra, 'deleteRef presence survives JSON'); assert.equal('deletable' in wire, 'deletable' in extra, 'deletable presence survives JSON');
-    const { page, errors, calls } = await openAdmin(t, {}, { '/admin/users': { respond: () => ({ status: 200, body }) } });
+    const { page, errors, calls } = await openAdmin(t, {}, { '/admin/users': { respond: () => ({ status: 200, body }) } }, { view: 'users' });
     await page.waitForSelector('#user-dir-body tr');
     assert.deepEqual(await page.evaluate(() => ['deleteRef' in ALL_USERS[0], 'deletable' in ALL_USERS[0]]), ['deleteRef' in extra, 'deletable' in extra], 'the page received the shape as sent');
     assert.equal(await page.locator('#user-dir-body button[data-delete-index]').count(), 0, 'no Delete rendered');
@@ -2308,7 +2316,7 @@ test('delete dialog forwards the exact ref the list response gave for the clicke
   const body = { users: [shapeUser({ deletable: true, deleteRef: sentinel }), { email: 'two@example.test', name: 'Two', createdAt: FAKE_NOW - 2 * 86400000, deletable: true, deleteRef: '0123456789abcdef' }], total: 2, unreadable: 0 };
   const sent = [];
   const { page, errors } = await openAdmin(t, {}, { '/admin/users': { respond: () => ({ status: 200, body }) },
-    '/admin/users/delete': { respond: () => ({ status: 409, body: { error: 'This row does not match that account. Reload the directory and try again.' } }) } });
+    '/admin/users/delete': { respond: () => ({ status: 409, body: { error: 'This row does not match that account. Reload the directory and try again.' } }) } }, { view: 'users' });
   page.on('request', r => { if (r.url().endsWith('/admin/users/delete')) sent.push(JSON.parse(r.postData())); });
   await page.waitForFunction(() => document.querySelectorAll('#user-dir-body button[data-delete-index]').length === 2, null, { timeout: 15000 });
   await page.click('#user-dir-body tr:has(td:text-is("One")) button[data-delete-index]');
@@ -2323,7 +2331,7 @@ test('delete dialog against the real worker: the clicked row ref succeeds and de
   const { createHash } = await import('node:crypto');
   const digest = (k) => createHash('sha256').update('delete-ref:' + k).digest('hex').slice(0, 16);
   const seed = { ...U('one', { createdAt: FAKE_NOW - 86400000, name: 'One' }), ...U('two', { createdAt: FAKE_NOW - 2 * 86400000, name: 'Two' }) };
-  const { page, errors, env } = await openAdmin(t, seed, {});
+  const { page, errors, env } = await openAdmin(t, seed, {}, { view: 'users' });
   await page.waitForFunction(() => document.querySelectorAll('#user-dir-body button[data-delete-index]').length === 2, null, { timeout: 15000 });
   const sent = [];
   page.on('request', r => { if (r.url().endsWith('/admin/users/delete')) sent.push(JSON.parse(r.postData())); });

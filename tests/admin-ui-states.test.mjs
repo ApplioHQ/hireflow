@@ -1884,12 +1884,14 @@ test('Engagement at 320/390 (normal and reduced motion): text-heavy cards stack,
   }
 });
 
-test('sticky nav never covers the target heading or a focused control (nav links, KPI Details, Tab) at 1280, 390 and 320', { skip }, async (t) => {
+test('the sticky view bar never covers the target heading or a focused control (nav links, KPI Details, Tab) at 1280, 390 and 320', { skip }, async (t) => {
   for (const w of [1280, 390, 320]) {
     const { page, errors } = await openAdmin(t, cohortSeed(), {}, { viewport: { width: w, height: 800 } });
     await page.emulateMedia({ reducedMotion: 'reduce' });   // instant scroll; smooth scroll lands at the same offset
     await page.waitForSelector('#kpi-list .kpi');
-    const navBottom = () => page.evaluate(() => document.getElementById('admin-nav').getBoundingClientRect().bottom);
+    // What can cover content: the view bar when it sticks across the top (narrow screens). Beside the desktop sidebar nothing does.
+    const coverBottom = () => { const b = document.getElementById('adm-side'), r = b.getBoundingClientRect(); return r.width >= innerWidth - 1 && getComputedStyle(b).position === 'sticky' ? r.bottom : 0; };
+    const navBottom = () => page.evaluate(coverBottom);
     for (const id of ['quality', 'engagement', 'users', 'system']) {
       await page.focus(`#admin-nav a[href="#${id}"]`); await page.keyboard.press('Enter'); await page.waitForTimeout(400);
       const top = await page.evaluate((id) => document.querySelector('#' + id + ' h2').getBoundingClientRect().top, id);
@@ -1903,10 +1905,10 @@ test('sticky nav never covers the target heading or a focused control (nav links
       else { await page.focus('#admin-nav a[href="#engagement"]'); await page.keyboard.press('Enter'); }
       await page.waitForTimeout(400);
       await page.waitForFunction(() => document.querySelector('#retention-grid > *'));
-      const g = await page.evaluate(() => { const nb = document.getElementById('admin-nav').getBoundingClientRect().bottom, vh = innerHeight;
+      const g = await page.evaluate((nb) => { const vh = innerHeight;
         const vis = (e) => { const r = e.getBoundingClientRect(), h = document.elementFromPoint(r.left + Math.min(20, r.width / 2), r.top + Math.min(12, r.height / 2));
-          return { top: r.top, bottom: r.bottom, hit: !!h && (e === h || e.contains(h)), inNav: !!h && !!h.closest('#admin-nav') }; };
-        return { nb, vh, h2: vis(document.querySelector('#engagement h2')), m1: vis(document.querySelector('#retention-grid > *')), hash: location.hash }; });
+          return { top: r.top, bottom: r.bottom, hit: !!h && (e === h || e.contains(h)), inNav: !!h && !!h.closest('#adm-side') }; };
+        return { nb, vh, h2: vis(document.querySelector('#engagement h2')), m1: vis(document.querySelector('#retention-grid > *')), hash: location.hash }; }, await navBottom());
       const tag = `${w}px ${how} -> #engagement`;
       assert.equal(g.hash, '#engagement', tag);
       assert.ok(g.h2.top >= g.nb - 1 && g.h2.hit && !g.h2.inNav, tag + ': heading visible below the nav ' + JSON.stringify(g));
@@ -1917,11 +1919,12 @@ test('sticky nav never covers the target heading or a focused control (nav links
     await page.focus('#kpi-list .kpi:nth-child(5) .kpi-link'); await page.keyboard.press('Enter'); await page.waitForTimeout(400);
     assert.ok(await page.evaluate(() => document.querySelector('#engagement h2').getBoundingClientRect().top) >= await navBottom() - 1, w + 'px KPI Details -> engagement heading not covered');
     // Tab through controls further down: each newly focused element stays below the nav.
-    await page.evaluate(() => window.scrollTo(0, document.getElementById('users').offsetTop + 400)); await page.waitForTimeout(200);
+    await showView(page, 'users');
+    await page.evaluate(() => window.scrollTo(0, document.getElementById('user-search').getBoundingClientRect().top + scrollY - 300)); await page.waitForTimeout(200);
     await page.focus('#user-search');
     for (let i = 0; i < 6; i++) {
       await page.keyboard.press('Shift+Tab'); await page.waitForTimeout(150);
-      const f = await page.evaluate(() => { const e = document.activeElement, r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, inNav: !!e.closest('#admin-nav'), tag: e.tagName + (e.id ? '#' + e.id : '') }; });
+      const f = await page.evaluate(() => { const e = document.activeElement, r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, inNav: !!e.closest('#adm-side'), tag: e.tagName + (e.id ? '#' + e.id : '') }; });
       if (f.inNav) break;
       assert.ok(f.top >= await navBottom() - 1, `${w}px Shift+Tab focus ${f.tag} top ${f.top} not under the sticky nav`);
     }

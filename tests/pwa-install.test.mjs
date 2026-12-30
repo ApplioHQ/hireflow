@@ -56,7 +56,7 @@ after(async () => {
 const DESKTOP = { width: 1440, height: 900 }, MOBILE = { width: 390, height: 844 };
 const IOS_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 
-async function open(t, { path, signedIn, ios = false, dismissed = false }) {
+async function open(t, { path, signedIn, ios = false, dismissed = false, firstVisit = false }) {
   const ctx = await browser.newContext({ viewport: ios ? MOBILE : DESKTOP, serviceWorkers: 'block', ...(ios ? { userAgent: IOS_UA, hasTouch: true, isMobile: true } : {}) });
   await ctx.route('**/*', r => {
     const u = new URL(r.request().url());
@@ -64,11 +64,12 @@ async function open(t, { path, signedIn, ios = false, dismissed = false }) {
     if (u.hostname.endsWith('.workers.dev')) { apiCalls.push(r.request().method() + ' ' + u.pathname); return r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }); }
     blocked.add(u.origin); return r.abort();
   });
-  await ctx.addInitScript(([si, dis, ios]) => {
+  await ctx.addInitScript(([si, dis, ios, fv]) => {
     if (!sessionStorage.getItem('__seeded')) {
       if (si) { localStorage.setItem('hf_token', 'synthetic-test-token'); localStorage.setItem('hf_email', 'tester@example.test'); }
       if (dis) localStorage.setItem('applio_pwa_install_dismissed', '1');
-      localStorage.setItem('hf_whatsnew_seen', '2026-10c'); ['hf_welcome', 'hf_onboarded', 'hf_walkthrough_done'].forEach(k => localStorage.setItem(k, '1'));
+      if (!fv) localStorage.setItem('hf_whatsnew_seen', '2026-10c');
+      ['hf_welcome', 'hf_onboarded', 'hf_walkthrough_done'].forEach(k => localStorage.setItem(k, '1'));
       sessionStorage.setItem('__seeded', '1');
     }
     // Stand-in for Chrome's install event (iOS never fires one): fired once the page has loaded.
@@ -80,7 +81,7 @@ async function open(t, { path, signedIn, ios = false, dismissed = false }) {
       e.userChoice = Promise.resolve({ outcome: 'accepted' });
       window.dispatchEvent(e);
     }, 100));
-  }, [signedIn, dismissed, ios]);
+  }, [signedIn, dismissed, ios, firstVisit]);
   const page = await ctx.newPage();
   await page.goto(BASE + path, { waitUntil: 'load' });
   t.after(async () => { await ctx.close(); });
@@ -156,3 +157,21 @@ test('iOS: Share hint only for signed-in users on app pages', { skip }, async t 
   assert.equal(await banner(dash).count(), 1, 'hint on dashboard');
   assert.match(await banner(dash).innerText(), /Add to Home Screen/);
 });
+
+for (const ios of [false, true]) {
+  test(`first visit (${ios ? 'iOS' : 'Android'}): install card waits for "What's new" to close, then sits above the dock`, { skip }, async t => {
+    const page = await open(t, { path: '/dashboard.html', signedIn: true, ios, firstVisit: true });
+    const wn = page.locator('#wn-overlay');
+    await wn.waitFor({ state: 'visible', timeout: 5000 });
+    await page.waitForTimeout(WAIT + 1500);
+    assert.equal(await banner(page).count(), 0, 'no install card on top of the open dialog');
+    await page.locator('[data-wn-close]').click();
+    await wn.waitFor({ state: 'detached', timeout: 3000 });
+    await banner(page).waitFor({ state: 'visible', timeout: 4000 });
+    await page.waitForTimeout(600);
+    const card = await banner(page).boundingBox();
+    const dock = await page.locator('.app-dock:not([hidden])').boundingBox().catch(() => null);
+    if (dock && dock.height) assert.ok(card.y + card.height <= dock.y + 1, `card bottom ${card.y + card.height} above dock top ${dock.y}`);
+    else assert.ok(card.y + card.height <= page.viewportSize().height - 15, 'card clears the bottom edge');
+  });
+}

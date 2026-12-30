@@ -1,58 +1,56 @@
 function setupNav(){
+  // View router. Each top-level view is a [data-view] section; one is shown at a time.
+  // A hash names a view, or any element inside one (old section links such as #acquisition
+  // or #sentry keep working: they open the view that holds them and scroll it into place).
   var nav=document.getElementById('admin-nav');if(!nav)return;
   var links=Array.prototype.slice.call(nav.querySelectorAll('a'));
-  var bands=links.map(function(link){return document.querySelector(link.hash);});
-  var current=-1,pinned=null,settleTimer=0,capTimer=0;
-  function update(){
-    var index=0;
-    if(pinned)index=bands.indexOf(pinned);
-    else{
-      bands.forEach(function(band,i){if(band.getBoundingClientRect().top<=90)index=i;});
-      if(window.scrollY+innerHeight>=document.documentElement.scrollHeight-2)index=bands.length-1;
-    }
-    if(index===current)return;
-    current=index;
-    links.forEach(function(link,i){
-      link.classList.toggle('active',i===index);
-      if(i===index)link.setAttribute('aria-current','location');
-      else link.removeAttribute('aria-current');
+  if(typeof ICON==='function')links.forEach(function(a){if(a.dataset.ico&&!a.querySelector('.nav-ico'))a.insertAdjacentHTML('afterbegin',ICON(a.dataset.ico,'nav-ico'));});
+  var views=Array.prototype.slice.call(document.querySelectorAll('[data-view]'));
+  var current=null;
+  function targetFor(hash){
+    var id=null;try{id=hash.length>1?decodeURIComponent(hash.slice(1)):null;}catch(_){id=null;}
+    var el=id&&document.getElementById(id);
+    var view=el&&el.closest('[data-view]');
+    return view?{view:view,el:el}:null;
+  }
+  function show(view){
+    if(view===current)return false;
+    current=view;
+    views.forEach(function(v){v.hidden=v!==view;});
+    links.forEach(function(link){
+      var on=link.hash==='#'+view.id;
+      link.classList.toggle('active',on);
+      if(on)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');
     });
-    var active=links[index];
-    var left=active.getBoundingClientRect().left-nav.getBoundingClientRect().left;
-    if(left<0||left+active.offsetWidth>nav.clientWidth)nav.scrollLeft+=left-20;
+    remember('view',view.id);
+    // Charts measure their container; a view that was hidden measured 0 wide.
+    window.dispatchEvent(new CustomEvent('admin:view',{detail:view.id}));
+    return true;
   }
-  // Sections fill in after the browser's single fragment jump (and a reload restores the old, shorter
-  // page's offset), so keep a targeted section at the top until loading settles or the user scrolls.
-  function hold(){if(pinned)pinned.scrollIntoView({block:'start',behavior:'instant'});}
-  function release(){
-    if(!pinned)return;
-    pinned=null;clearTimeout(settleTimer);clearTimeout(capTimer);update();
+  function land(t,focus){
+    var changed=show(t.view);
+    if(t.el===t.view)window.scrollTo({top:0,behavior:'instant'});
+    else t.el.scrollIntoView({block:'start',behavior:'instant'});
+    if(focus)t.el.focus({preventScroll:true});
+    return changed;
   }
-  function settle(){clearTimeout(settleTimer);settleTimer=setTimeout(function(){if(_refreshing)settle();else release();},1200);}
-  function pin(band){
-    if(!band)return;
-    pinned=band;hold();update();settle();
-    clearTimeout(capTimer);capTimer=setTimeout(release,30000);
-  }
-  function bandForHash(){
-    for(var i=0;i<links.length;i++)if(location.hash.length>1&&links[i].hash===location.hash)return bands[i];
-    return null;
-  }
-  ['wheel','touchstart','keydown','pointerdown'].forEach(function(type){window.addEventListener(type,release,{capture:true,passive:true});});
-  // A new hash is pinned by hashchange, after the browser's own jump (history, :target and focus stay
-  // native, and the previous entry keeps its own scroll offset). Re-clicking the current hash fires no hashchange.
-  links.forEach(function(link,i){link.addEventListener('click',function(){
-    if(location.hash===link.hash)setTimeout(function(){pin(bands[i]);},0);
+  links.forEach(function(link){link.addEventListener('click',function(e){
+    if(e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+    var t=targetFor(link.hash);if(!t)return;
+    e.preventDefault();
+    if(location.hash!==link.hash)history.pushState(null,'',link.hash);
+    land(t,true);
   });});
-  // Back/Forward or an edited hash replaces any earlier hold; a hash with no section restores natively.
-  window.addEventListener('hashchange',function(){release();pin(bandForHash());});
-  window.addEventListener('scroll',update,{passive:true});
-  window.addEventListener('resize',update);
-  // The sections' container, not body: body is viewport-height here and the content overflows it.
-  if(window.ResizeObserver)new ResizeObserver(function(){if(pinned){hold();settle();}update();}).observe(nav.closest('main')||document.body);
-  bands.forEach(function(band){band.tabIndex=-1;});
-  pin(bandForHash());
-  update();
+  window.addEventListener('hashchange',function(){var t=targetFor(location.hash);if(t)land(t,true);});
+  window.addEventListener('popstate',function(){var t=targetFor(location.hash);if(t)land(t,false);});
+  views.forEach(function(v){v.tabIndex=-1;});
+  var start=targetFor(location.hash);
+  if(!start){var saved=document.getElementById(preference('view','overview'));start={view:saved&&saved.hasAttribute('data-view')?saved:views[0]};start.el=start.view;}
+  if('scrollRestoration' in history)history.scrollRestoration='manual';
+  land(start,false);
+  // Content fills in after loading; keep a deep-linked section in place until it settles.
+  if(start.el!==start.view){var tries=0,iv=setInterval(function(){if(++tries>20||!_refreshing&&tries>3){clearInterval(iv);}start.el.scrollIntoView({block:'start',behavior:'instant'});},250);
+    ['wheel','touchstart','keydown','pointerdown'].forEach(function(type){window.addEventListener(type,function(){clearInterval(iv);},{capture:true,passive:true,once:true});});}
 }
 
 /* ================================================================
@@ -165,12 +163,14 @@ async function init(){
     clearTimeout(resizeTimer);
     resizeTimer=setTimeout(function(){
       var width=document.getElementById('nw').clientWidth;
+      if(!width)return;
       if(!LAST_ANALYTICS||width===chartWidth)return;
       chartWidth=width;
       renderUserGrowth(LAST_ANALYTICS);
       renderTraffic(LAST_ANALYTICS);
     },150);
   });
+  window.addEventListener('admin:view',function(){window.dispatchEvent(new Event('resize'));});
   // Entrance observer for section cards
   var sio=new IntersectionObserver(function(entries){entries.forEach(function(e){if(e.isIntersecting){e.target.classList.add('vis');sio.unobserve(e.target);}});},{threshold:0,rootMargin:'0px 0px -40px 0px'});   // threshold 0: a ratio can never be met by cards taller than the viewport
   document.querySelectorAll('.section-card').forEach(function(el){sio.observe(el);});

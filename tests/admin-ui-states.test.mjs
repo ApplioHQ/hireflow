@@ -135,8 +135,13 @@ async function openAdmin(t, seed, ctl, opts = {}) {
   await page.addInitScript(tk => { localStorage.setItem('hf_token', tk); }, token);
   if (opts.initScript) await page.addInitScript(opts.initScript);
   if (opts.clock) await page.clock.install({ time: FAKE_NOW });   // browser clock in step with the worker's
-  await page.goto(pathToFileURL(join(ROOT, 'admin.html')).href);
+  await page.goto(pathToFileURL(join(ROOT, 'admin.html')).href + (opts.view ? '#' + opts.view : ''));
   return { page, errors, calls, env };
+}
+// The console shows one view at a time. Open one the way a user does (its sidebar link) and wait until it is displayed.
+async function showView(page, id) {
+  await page.evaluate(v => { const a = document.querySelector('#admin-nav a[href="#' + v + '"]'); if (a) a.click(); else location.hash = '#' + v; }, id);
+  await page.waitForFunction(v => { const el = document.getElementById(v); return !!el && !el.hidden && !!el.closest('[data-view]') && !el.closest('[data-view]').hidden; }, id);
 }
 const skip = exe ? false : 'no local Chromium; set PDF_CHROMIUM';
 // Optional screenshots for a visual check: ADMIN_SHOTS=<dir>.

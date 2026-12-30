@@ -128,9 +128,10 @@ function setupStackTables(){
 }
 /* Tables that still scroll sideways show a visible cue and edge shading. */
 function _syncNavH(){
-  var nav=document.querySelector('.ab .admin-nav');if(!nav)return;
-  var set=function(){document.documentElement.style.setProperty('--nav-h',Math.ceil(nav.getBoundingClientRect().height)+'px');};
-  set();if(window.ResizeObserver)new ResizeObserver(set).observe(nav);
+  // Height of whatever sticks to the top of the viewport: the view bar on narrow screens, nothing beside the sidebar.
+  var side=document.getElementById('adm-side');if(!side)return;
+  var set=function(){document.documentElement.style.setProperty('--nav-h',(innerWidth>1000?0:Math.ceil(side.getBoundingClientRect().height))+'px');};
+  set();window.addEventListener('resize',set);if(window.ResizeObserver)new ResizeObserver(set).observe(side);
 }
 function setupScrollCues(){
   _syncNavH();

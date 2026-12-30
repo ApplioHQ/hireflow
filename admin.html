@@ -19,6 +19,13 @@
 <link rel="stylesheet" href="css/styles.css">
 <script src="js/theme.js"></script>
 <link rel="stylesheet" href="css/admin.css">
+<link rel="stylesheet" href="css/admin/overview.css">
+<link rel="stylesheet" href="css/admin/growth.css">
+<link rel="stylesheet" href="css/admin/engagement.css">
+<link rel="stylesheet" href="css/admin/outcomes.css">
+<link rel="stylesheet" href="css/admin/users.css">
+<link rel="stylesheet" href="css/admin/system.css">
+<link rel="stylesheet" href="css/admin/quality.css">
 <link rel="manifest" href="/manifest.json">
 <link rel="canonical" href="https://appliohq.com/admin">
 </head>
@@ -38,7 +45,19 @@
   </div>
 </header>
 
-<main class="ab">
+<div class="adm-shell">
+<aside class="adm-side" id="adm-side">
+  <nav class="admin-nav" id="admin-nav" aria-label="Admin views">
+    <a href="#overview" data-ico="grid"><span class="nav-label">Overview</span></a>
+    <a href="#growth" data-ico="chart"><span class="nav-label">Growth</span></a>
+    <a href="#engagement" data-ico="bolt"><span class="nav-label">Engagement</span></a>
+    <a href="#outcomes" data-ico="chat"><span class="nav-label">Outcomes &amp; feedback</span></a>
+    <a href="#users" data-ico="team"><span class="nav-label">Users</span></a>
+    <a href="#system" data-ico="gauge"><span class="nav-label">System</span></a>
+    <a href="#quality" data-ico="clipboard"><span class="nav-label">Data quality</span></a>
+  </nav>
+</aside>
+<main class="ab adm-main">
   <div class="role-banner">
     <span class="role-name" id="banner-role">Loading...</span>
     <span id="banner-msg" style="margin-left:8px;color:var(--t3);"></span>
@@ -55,22 +74,11 @@
   </div>
 
   <div id="refresh-error" role="alert"></div>
-  <nav class="admin-nav" id="admin-nav" aria-label="Admin sections">
-    <a href="#overview" class="active">Overview</a>
-    <a href="#quality">Data quality</a>
-    <a href="#acquisition">Acquisition</a>
-    <a href="#profile-onboarding">Profile</a>
-    <a href="#daily">Daily</a>
-    <a href="#engagement">Engagement</a>
-    <a href="#outcomes">Outcomes</a>
-    <a href="#content">Content</a>
-    <a href="#sentry">Sentry</a>
-    <a href="#users">Users</a>
-    <a href="#system">System</a>
-  </nav>
+
 
   <!-- ==================== OVERVIEW (Bento Grid) ==================== -->
-  <section class="band" id="overview">
+  <div class="views">
+  <section class="band view" id="overview" data-view tabindex="-1">
     <div class="band-hd"><h2>Overview</h2></div>
 
     <section class="kpi-strip" id="kpi-strip" aria-labelledby="kpi-h"><h3 id="kpi-h" class="sr-only">Key figures</h3>
@@ -93,45 +101,9 @@
     </div>
   </section>
 
-  <!-- ==================== ACQUISITION ==================== -->
-  <!-- ==================== DATA QUALITY ==================== -->
-  <section class="band" id="quality">
-    <div class="band-hd"><h2>Data quality &amp; cohorts</h2><span class="band-note" id="q-defs">Definitions, coverage and what is unknown</span></div>
-    <div class="section-card">
-      <div class="section-hd"><div><h2>Coverage</h2><div class="section-sub" id="cov-sub"><span class="cav-sum">Share of each field's cohort with data. "At least" = lower bound; blank = unknown, not zero.</span><details class="cav" id="cov-details"><summary>Details</summary><div class="cav-body"><p><b>code date</b>: no verified deploy date, so the cohort starts at the writer's git code date. <b>verified deploy</b>: the cohort starts the day after it.</p><p><b>rollout</b>: the cohort may include users created before the deploy, who could not be recorded. <b>write loss</b>: the field is saved onto the account after signup, so a concurrent account write can drop it. Either one makes coverage a lower bound.</p><dl class="q-dl" id="cov-notes"></dl></div></details></div></div>
-        <button class="btn btn-ghost btn-sm q-csv" type="button" data-csv="coverage">Download CSV</button></div>
-      <div class="section-bd table-scroll pg-sticky" tabindex="0" role="region" aria-label="Data coverage">
-        <table class="user-table q-table" id="q-coverage"><caption class="sr-only">Coverage of each tracked field</caption>
-          <thead><tr><th scope="col">Field</th><th scope="col">Cohort start</th><th scope="col" class="num">Eligible users</th><th scope="col" class="num">With data</th><th scope="col" class="num">Coverage</th></tr></thead>
-          <tbody><tr><td colspan="5">Loading...</td></tr></tbody></table>
-      </div>
-      <p class="q-note" id="q-onb-cohort" style="padding:0 24px 20px"></p>
-    </div>
-    <div class="section-card">
-      <div class="section-hd"><div><h2>Weekly signup cohorts</h2><span class="section-sub" id="q-cohort-sub">Weeks start Monday.</span></div>
-        <button class="btn btn-ghost btn-sm q-csv" type="button" data-csv="cohorts">Download CSV</button></div>
-      <div class="section-bd table-scroll pg-sticky" tabindex="0" role="region" aria-label="Weekly signup cohorts">
-        <table class="user-table q-table" id="q-cohorts"><caption class="sr-only">Signups, activation, export and day-7 return by signup week</caption>
-          <thead><tr><th scope="col">Week of</th><th scope="col" class="num">Signups</th><th scope="col" class="num">Used AI or exported, any time</th><th scope="col" class="num">Exported, any time</th><th scope="col" class="num">Recorded activation, days 0-7</th><th scope="col" class="num">Returned, days 1-7</th></tr></thead>
-          <tbody><tr><td colspan="6">Loading...</td></tr></tbody></table>
-      </div>
-        <div class="q-note" id="q-cohort-note" style="padding:12px 24px 20px">Any-time columns have no window, so older weeks have had longer. Day-based columns count only users whose day 7 has passed.</div>
-    </div>
-    <div class="q-grid">
-      <div class="section-card"><div class="section-hd"><div><h2>Acquisition sources</h2><span class="section-sub" id="q-acq-sub">Users created since first-touch capture</span></div></div>
-        <div class="section-bd"><table class="user-table q-table" id="q-acq"><caption class="sr-only">Which acquisition source is known per user</caption>
-          <thead><tr><th scope="col">Known source</th><th scope="col" class="num">All eligible</th><th scope="col" class="num">Last 30 days</th></tr></thead><tbody></tbody></table>
-          <p class="q-note">First-touch is automatic; self-report is optional. They measure different things.</p></div></div>
-      <div class="section-card"><div class="section-hd"><div><h2>Outcome responses</h2><span class="section-sub" id="q-out-sub">Opt-in, asked after export</span></div></div>
-        <div class="section-bd"><dl class="q-dl" id="q-out"></dl><div class="q-note" id="q-out-note"></div></div></div>
-      <div class="section-card"><div class="section-hd"><div><h2>Signup category &amp; stage</h2><span class="section-sub">Reporting labels; stored answers unchanged</span></div></div>
-        <div class="section-bd"><dl class="q-dl" id="q-tax"></dl></div></div>
-      <div class="section-card"><div class="section-hd"><div><h2>Exports &amp; consent</h2><span class="section-sub">Aggregate counters</span></div></div>
-        <div class="section-bd"><dl class="q-dl" id="q-exp"></dl></div></div>
-    </div>
-  </section>
-
-  <section class="band" id="acquisition">
+  <section class="band view" id="growth" data-view tabindex="-1" hidden>
+    <div class="band-hd"><h2>Growth</h2></div>
+  <div class="view-sec" id="acquisition" tabindex="-1">
     <div class="band-hd"><h2>Acquisition</h2></div>
 
     <div class="dash-grid">
@@ -167,10 +139,8 @@
         </div>
       </div>
     </div>
-  </section>
-
-  <!-- ==================== PROFILE ONBOARDING ==================== -->
-  <section class="band" id="profile-onboarding">
+  </div>
+  <div class="view-sec" id="profile-onboarding" tabindex="-1">
     <div class="band-hd"><h2>Profile Onboarding</h2><span class="band-note">Profile toggles are not consent records</span></div>
     <div class="section-card">
       <div class="section-hd"><div><h2>Profile Completion</h2><div class="section-sub" id="profile-onb-sub">Users who have filled in their company, role, and profile toggles</div></div></div>
@@ -191,25 +161,10 @@
         <div class="section-bd" id="pob-roles-bars"></div>
       </div>
     </div>
+  </div>
   </section>
 
-  <!-- ==================== DAILY BREAKDOWN ==================== -->
-  <section class="band" id="daily">
-    <div class="band-hd"><h2>Daily Breakdown</h2></div>
-    <div class="section-card">
-      <div class="section-hd"><div><h2 id="daily-title">Last 30 days</h2><span class="section-sub" id="daily-sub">Loading…</span></div><a href="#period" style="color:#c4b5fd;font-size:13px">Change period</a></div>
-      <div class="q-note" id="daily-note" style="padding:0 24px 12px"></div>
-      <div class="section-bd table-scroll pg-sticky" tabindex="0" role="region" aria-label="Daily metrics">
-        <table class="user-table" id="daily-table">
-          <thead><tr><th>Date</th><th style="text-align:right;">New users</th><th style="text-align:right;">Visitors</th><th style="text-align:right;">AI uses</th><th style="text-align:right;">Exports</th></tr></thead>
-          <tbody id="daily-tbody"><tr><td colspan="5" style="color:var(--t3);">Loading...</td></tr></tbody>
-        </table>
-      </div>
-    </div>
-  </section>
-
-  <!-- ==================== ENGAGEMENT ==================== -->
-  <section class="band" id="engagement">
+  <section class="band view" id="engagement" data-view tabindex="-1" hidden>
     <div class="band-hd"><h2>Engagement &amp; Retention</h2></div>
     <div class="section-card">
       <div class="section-hd"><div><h2>Retention &amp; Engagement</h2></div></div>
@@ -229,11 +184,30 @@
       <div class="section-hd"><div><h2>Exports</h2></div></div>
       <div class="section-bd" id="exports-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;"></div>
     </div>
+    <div class="view-sec" id="daily" tabindex="-1">
+    <div class="band-hd"><h2>Daily Breakdown</h2></div>
+    <div class="section-card">
+      <div class="section-hd"><div><h2 id="daily-title">Last 30 days</h2><span class="section-sub" id="daily-sub">Loading…</span></div><a href="#period" style="color:#c4b5fd;font-size:13px">Change period</a></div>
+      <div class="q-note" id="daily-note" style="padding:0 24px 12px"></div>
+      <div class="section-bd table-scroll pg-sticky" tabindex="0" role="region" aria-label="Daily metrics">
+        <table class="user-table" id="daily-table">
+          <thead><tr><th>Date</th><th style="text-align:right;">New users</th><th style="text-align:right;">Visitors</th><th style="text-align:right;">AI uses</th><th style="text-align:right;">Exports</th></tr></thead>
+          <tbody id="daily-tbody"><tr><td colspan="5" style="color:var(--t3);">Loading...</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="view-sec" id="content" tabindex="-1">
+    <div class="band-hd"><h2>Content</h2></div>
+    <div class="section-card">
+      <div class="section-hd"><div><h2>Template Picks</h2></div></div>
+      <div class="section-bd" id="template-bars"></div>
+    </div>
+  </div>
   </section>
 
-  <!-- ==================== OUTCOMES ==================== -->
-  <section class="band" id="outcomes">
-    <div class="band-hd"><h2>Outcomes</h2></div>
+  <section class="band view" id="outcomes" data-view tabindex="-1" hidden>
+    <div class="band-hd"><h2>Outcomes &amp; feedback</h2></div>
     <div class="section-card">
       <div class="section-hd"><div><h2>Interviews &amp; Offers</h2><span class="section-sub">Opt-in answers after an export; not a count of all outcomes</span></div></div>
       <div class="section-bd" id="outcomes-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;"></div>
@@ -246,49 +220,22 @@
       <div class="section-hd"><div><h2>Testimonials</h2><div class="sub" id="tst-count">Shared after a reported win</div></div></div>
       <div class="section-bd" id="testimonials-body" style="max-height:60vh;overflow-y:auto;">Loading...</div>
     </div>
-  </section>
-
-  <!-- ==================== CONTENT ==================== -->
-  <section class="band" id="content">
-    <div class="band-hd"><h2>Content</h2></div>
-    <div class="section-card">
-      <div class="section-hd"><div><h2>Template Picks</h2></div></div>
-      <div class="section-bd" id="template-bars"></div>
-    </div>
-  </section>
-
-  <!-- ==================== SENTRY ==================== -->
-  <section class="band" id="sentry">
-    <div class="band-hd"><h2>Sentry</h2></div>
     <div class="section-card">
       <div class="section-hd">
-        <div><h2 id="sentry-overall-label" style="display:flex;align-items:center;gap:10px;">System Health <span id="sentry-overall-dot" style="width:10px;height:10px;border-radius:50%;background:#64748b;display:inline-block;"></span></h2>
-        <span class="section-sub" id="sentry-last-check">Last check: --</span></div>
-        <div style="display:flex;gap:8px;align-items:center;">
-          <span id="sentry-overall-pill" style="display:inline-flex;align-items:center;height:26px;padding:0 12px;border-radius:13px;font:700 12px 'Geist Mono',monospace;letter-spacing:.02em;background:rgba(100,116,139,.15);color:#94a3b8;border:1px solid rgba(100,116,139,.2);">--</span>
-          <button class="btn btn-ghost btn-sm" id="sentry-run-btn" onclick="runSentryNow()" style="color:#fff;border:1px solid var(--hair);border-radius:11px;padding:6px 14px;font-size:12.5px;font-weight:600;">Run check now</button>
+        <div><h2>User Feedback</h2><div class="sub" id="fb-count">Loading...</div></div>
+        <div class="seg" id="fb-filters" style="background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.1)">
+          <button data-f="all" aria-pressed="true" onclick="setFbFilter('all')" style="font-size:12.5px;padding:0 10px">All</button>
+          <button data-f="up" aria-pressed="false" onclick="setFbFilter('up')" style="font-size:12.5px;padding:0 10px">Positive</button>
+          <button data-f="down" aria-pressed="false" onclick="setFbFilter('down')" style="font-size:12.5px;padding:0 10px">Negative</button>
+          <button data-f="msg" aria-pressed="false" onclick="setFbFilter('msg')" style="font-size:12.5px;padding:0 10px">Messages</button>
         </div>
       </div>
-      <div class="section-bd">
-        <div id="sentry-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;"></div>
-        <details class="cav" id="sentry-rules"><summary>Status rules and freshness</summary><div class="cav-body">
-          <b>Healthy</b>: the probe succeeded in 2,000 ms or less. <b>Degraded</b>: slower than 2,000 ms, or the service answered with a warning (for example HTTP 429 quota used with a cached fallback, or a key not configured). <b>Down</b>: the probe failed. <b>Not configured</b>: an optional service is off and its fallback is in use; it does not degrade the overall status.
-          Overall: <b>Outage detected</b> if a critical service (KV, Resend, Google OAuth, Workers AI, static site) is down; <b>Degraded</b> if any probe is slow, warns or fails; otherwise <b>All systems go</b>.
-          Latency is one probe from the Worker to the service, not what users experience. Checks run every 5 minutes; a report older than 15 minutes (3 missed runs) is shown as <b>Status unknown</b>, never as healthy. A single warning reflects that probe only and is not proof of an ongoing outage; incident history below is kept separate.
-        </div></details>
-      </div>
-    </div>
-    <div class="section-card" style="margin-top:18px;">
-      <div class="section-hd"><div><h2>Incident history</h2><span class="section-sub" id="sentry-incident-count">Grouped by service, last 30 days. Separate from current health above.</span></div></div>
-      <div class="section-bd" id="sentry-incidents" style="max-height:50vh;overflow-y:auto;">
-        <div style="color:var(--t3);font-size:13px;">Loading...</div>
-      </div>
+      <div id="fb-body" style="padding:16px 20px;max-height:70vh;overflow-y:auto;">Loading...</div>
     </div>
   </section>
 
-  <!-- ==================== USERS ==================== -->
-  <section class="band" id="users">
-    <div class="band-hd"><h2>Users &amp; Feedback</h2></div>
+  <section class="band view" id="users" data-view tabindex="-1" hidden>
+    <div class="band-hd"><h2>Users</h2></div>
     <div class="section-card">
       <div class="section-hd"><div><h2>Users</h2><div class="sub" id="user-summary">Loading...</div></div></div>
       <div class="section-bd" id="user-stats-row" style="display:none;padding-top:0"></div>
@@ -323,23 +270,37 @@
           <button class="btn btn-ghost btn-sm" id="user-more-btn" onclick="changeUserPage(1)" style="font-size:12px;padding:6px 16px;border:1px solid var(--hair);border-radius:10px;color:var(--t2)">Next</button>
         </div>
     </div>
-    <div class="section-card">
-      <div class="section-hd">
-        <div><h2>User Feedback</h2><div class="sub" id="fb-count">Loading...</div></div>
-        <div class="seg" id="fb-filters" style="background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.1)">
-          <button data-f="all" aria-pressed="true" onclick="setFbFilter('all')" style="font-size:12.5px;padding:0 10px">All</button>
-          <button data-f="up" aria-pressed="false" onclick="setFbFilter('up')" style="font-size:12.5px;padding:0 10px">Positive</button>
-          <button data-f="down" aria-pressed="false" onclick="setFbFilter('down')" style="font-size:12.5px;padding:0 10px">Negative</button>
-          <button data-f="msg" aria-pressed="false" onclick="setFbFilter('msg')" style="font-size:12.5px;padding:0 10px">Messages</button>
-        </div>
-      </div>
-      <div id="fb-body" style="padding:16px 20px;max-height:70vh;overflow-y:auto;">Loading...</div>
-    </div>
   </section>
 
-  <!-- ==================== SYSTEM ==================== -->
-  <section class="band" id="system">
+  <section class="band view" id="system" data-view tabindex="-1" hidden>
     <div class="band-hd"><h2>System</h2></div>
+  <div class="view-sec" id="sentry" tabindex="-1">
+    <div class="band-hd"><h2>Sentry</h2></div>
+    <div class="section-card">
+      <div class="section-hd">
+        <div><h2 id="sentry-overall-label" style="display:flex;align-items:center;gap:10px;">System Health <span id="sentry-overall-dot" style="width:10px;height:10px;border-radius:50%;background:#64748b;display:inline-block;"></span></h2>
+        <span class="section-sub" id="sentry-last-check">Last check: --</span></div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <span id="sentry-overall-pill" style="display:inline-flex;align-items:center;height:26px;padding:0 12px;border-radius:13px;font:700 12px 'Geist Mono',monospace;letter-spacing:.02em;background:rgba(100,116,139,.15);color:#94a3b8;border:1px solid rgba(100,116,139,.2);">--</span>
+          <button class="btn btn-ghost btn-sm" id="sentry-run-btn" onclick="runSentryNow()" style="color:#fff;border:1px solid var(--hair);border-radius:11px;padding:6px 14px;font-size:12.5px;font-weight:600;">Run check now</button>
+        </div>
+      </div>
+      <div class="section-bd">
+        <div id="sentry-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;"></div>
+        <details class="cav" id="sentry-rules"><summary>Status rules and freshness</summary><div class="cav-body">
+          <b>Healthy</b>: the probe succeeded in 2,000 ms or less. <b>Degraded</b>: slower than 2,000 ms, or the service answered with a warning (for example HTTP 429 quota used with a cached fallback, or a key not configured). <b>Down</b>: the probe failed. <b>Not configured</b>: an optional service is off and its fallback is in use; it does not degrade the overall status.
+          Overall: <b>Outage detected</b> if a critical service (KV, Resend, Google OAuth, Workers AI, static site) is down; <b>Degraded</b> if any probe is slow, warns or fails; otherwise <b>All systems go</b>.
+          Latency is one probe from the Worker to the service, not what users experience. Checks run every 5 minutes; a report older than 15 minutes (3 missed runs) is shown as <b>Status unknown</b>, never as healthy. A single warning reflects that probe only and is not proof of an ongoing outage; incident history below is kept separate.
+        </div></details>
+      </div>
+    </div>
+    <div class="section-card" style="margin-top:18px;">
+      <div class="section-hd"><div><h2>Incident history</h2><span class="section-sub" id="sentry-incident-count">Grouped by service, last 30 days. Separate from current health above.</span></div></div>
+      <div class="section-bd" id="sentry-incidents" style="max-height:50vh;overflow-y:auto;">
+        <div style="color:var(--t3);font-size:13px;">Loading...</div>
+      </div>
+    </div>
+  </div>
     <div id="super-controls" style="display:none;">
       <div class="dash-grid">
         <div>
@@ -401,8 +362,47 @@
     </div>
   </section>
 
+  <section class="band view" id="quality" data-view tabindex="-1" hidden>
+    <div class="band-hd"><h2>Data quality &amp; cohorts</h2><span class="band-note" id="q-defs">Definitions, coverage and what is unknown</span></div>
+    <div class="section-card">
+      <div class="section-hd"><div><h2>Coverage</h2><div class="section-sub" id="cov-sub"><span class="cav-sum">Share of each field's cohort with data. "At least" = lower bound; blank = unknown, not zero.</span><details class="cav" id="cov-details"><summary>Details</summary><div class="cav-body"><p><b>code date</b>: no verified deploy date, so the cohort starts at the writer's git code date. <b>verified deploy</b>: the cohort starts the day after it.</p><p><b>rollout</b>: the cohort may include users created before the deploy, who could not be recorded. <b>write loss</b>: the field is saved onto the account after signup, so a concurrent account write can drop it. Either one makes coverage a lower bound.</p><dl class="q-dl" id="cov-notes"></dl></div></details></div></div>
+        <button class="btn btn-ghost btn-sm q-csv" type="button" data-csv="coverage">Download CSV</button></div>
+      <div class="section-bd table-scroll pg-sticky" tabindex="0" role="region" aria-label="Data coverage">
+        <table class="user-table q-table" id="q-coverage"><caption class="sr-only">Coverage of each tracked field</caption>
+          <thead><tr><th scope="col">Field</th><th scope="col">Cohort start</th><th scope="col" class="num">Eligible users</th><th scope="col" class="num">With data</th><th scope="col" class="num">Coverage</th></tr></thead>
+          <tbody><tr><td colspan="5">Loading...</td></tr></tbody></table>
+      </div>
+      <p class="q-note" id="q-onb-cohort" style="padding:0 24px 20px"></p>
+    </div>
+    <div class="section-card">
+      <div class="section-hd"><div><h2>Weekly signup cohorts</h2><span class="section-sub" id="q-cohort-sub">Weeks start Monday.</span></div>
+        <button class="btn btn-ghost btn-sm q-csv" type="button" data-csv="cohorts">Download CSV</button></div>
+      <div class="section-bd table-scroll pg-sticky" tabindex="0" role="region" aria-label="Weekly signup cohorts">
+        <table class="user-table q-table" id="q-cohorts"><caption class="sr-only">Signups, activation, export and day-7 return by signup week</caption>
+          <thead><tr><th scope="col">Week of</th><th scope="col" class="num">Signups</th><th scope="col" class="num">Used AI or exported, any time</th><th scope="col" class="num">Exported, any time</th><th scope="col" class="num">Recorded activation, days 0-7</th><th scope="col" class="num">Returned, days 1-7</th></tr></thead>
+          <tbody><tr><td colspan="6">Loading...</td></tr></tbody></table>
+      </div>
+        <div class="q-note" id="q-cohort-note" style="padding:12px 24px 20px">Any-time columns have no window, so older weeks have had longer. Day-based columns count only users whose day 7 has passed.</div>
+    </div>
+    <div class="q-grid">
+      <div class="section-card"><div class="section-hd"><div><h2>Acquisition sources</h2><span class="section-sub" id="q-acq-sub">Users created since first-touch capture</span></div></div>
+        <div class="section-bd"><table class="user-table q-table" id="q-acq"><caption class="sr-only">Which acquisition source is known per user</caption>
+          <thead><tr><th scope="col">Known source</th><th scope="col" class="num">All eligible</th><th scope="col" class="num">Last 30 days</th></tr></thead><tbody></tbody></table>
+          <p class="q-note">First-touch is automatic; self-report is optional. They measure different things.</p></div></div>
+      <div class="section-card"><div class="section-hd"><div><h2>Outcome responses</h2><span class="section-sub" id="q-out-sub">Opt-in, asked after export</span></div></div>
+        <div class="section-bd"><dl class="q-dl" id="q-out"></dl><div class="q-note" id="q-out-note"></div></div></div>
+      <div class="section-card"><div class="section-hd"><div><h2>Signup category &amp; stage</h2><span class="section-sub">Reporting labels; stored answers unchanged</span></div></div>
+        <div class="section-bd"><dl class="q-dl" id="q-tax"></dl></div></div>
+      <div class="section-card"><div class="section-hd"><div><h2>Exports &amp; consent</h2><span class="section-sub">Aggregate counters</span></div></div>
+        <div class="section-bd"><dl class="q-dl" id="q-exp"></dl></div></div>
+    </div>
+  </section>
+  </div>
+
+
   <div class="tip" id="tip"></div>
 </main>
+</div>
 
 <script src="js/config.js"></script>
 <script src="js/icons.js"></script>

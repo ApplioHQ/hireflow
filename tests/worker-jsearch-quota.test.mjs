@@ -435,3 +435,18 @@ test('malformed Adzuna fallback is rejected and recorded failed', async (t) => {
   assert.equal(fb.ok, false);
   assert.equal(fb.status, 502);
   });
+test('Adzuna requests use the documented content-type parameter (search fallback and salary histogram)', async (t) => {
+  const f = stubFetch(() => ({ status: 429, headers: QUOTA_GONE })); t.after(f.restore);
+  const e = await env();
+  const r = await call(e, '/job-search?q=Synthetic%20Engineer&location=Austin', { auth: false });
+  assert.equal(r.status, 200);
+  await call(e, '/ai/salary', { method: 'POST', body: { role: 'Synthetic Engineer', location: 'Austin, TX' } });
+  const adz = f.calls.filter(c => c.url.includes('api.adzuna.com') && !c.url.includes('/categories'));
+  assert.ok(adz.some(c => c.url.includes('/search/')), 'fallback search called Adzuna');
+  assert.ok(adz.some(c => c.url.includes('/histogram')), 'salary called the Adzuna histogram');
+  for (const c of adz) {
+    const q = new URL(c.url).searchParams;
+    assert.equal(q.get('content-type'), 'application/json', c.url.split('?')[0]);
+    assert.equal(q.has('content_type'), false, c.url.split('?')[0]);
+  }
+});

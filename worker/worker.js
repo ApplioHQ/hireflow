@@ -4463,7 +4463,7 @@ async function adzunaSalary(env, { role, location }) {
   if (!ADZUNA_COUNTRIES.has(country)) return null;
   const params = new URLSearchParams({
     app_id: appId, app_key: appKey,
-    what: role, content_type: "application/json"
+    what: role, "content-type": "application/json"
   });
   if (location) params.set("where", location);
   const url = `https://api.adzuna.com/v1/api/jobs/${country}/histogram?${params.toString()}`;
@@ -4748,7 +4748,7 @@ async function jobSearchAdzuna(env, { query, location, page }) {
     app_key: appKey,
     results_per_page: "20",
     what: query.slice(0, 200),
-    content_type: "application/json",
+    "content-type": "application/json",
     sort_by: "relevance",
   });
   if (location) params.set("where", location.slice(0, 200));

@@ -232,7 +232,9 @@ function stubFetch(statusFor) {
   globalThis.fetch = async (url) => {
     const u = String(url); calls.push(u);
     const st = statusFor(u);
-    return new Response(st === 200 ? '{"status":"REQUEST_SUCCEEDED"}' : 'x', { status: st });
+    // JSearch answers with its jobs-list shape; a 200 without one is treated as a failure.
+    const ok = u.includes('jsearch.p.rapidapi.com') ? '{"status":"OK","data":{"jobs":[]}}' : '{"status":"REQUEST_SUCCEEDED"}';
+    return new Response(st === 200 ? ok : 'x', { status: st });
   };
   return { calls, restore: () => { globalThis.fetch = real; } };
 }

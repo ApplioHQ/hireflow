@@ -3003,7 +3003,10 @@ async function sentryProbe(name, fn) {
     const result = await fn();
     const latencyMs = Date.now() - t0;
     const status = result.status || (latencyMs > SENTRY_SLOW_MS ? "warn" : "ok");
-    return { name, status, latencyMs, message: result.message || "Reachable", checkedAt: t0 };
+    const out = { name, status, latencyMs, message: result.message || "Reachable", checkedAt: t0 };
+    if ("fallback" in result) out.fallback = result.fallback;
+    if (result.limited) out.limited = true;
+    return out;
   } catch (e) {
     return { name, status: "fail", latencyMs: Date.now() - t0, message: e.message || "Unreachable", checkedAt: t0 };
   }
@@ -3089,19 +3092,180 @@ function probeBLSLive(env) {
   });
 }
 
-function probeJSearch(env) {
-  return sentryProbe("jsearch", async () => {
-    // Job search reads env.JSEARCH_KEY (see jobSearch); the probe must check the same secret.
-    if (!env.JSEARCH_KEY) {
+// JSearch (RapidAPI) has one shared quota for job search, salary and this probe.
+// The plan in use is small (BASIC: 200 requests a month, hard limit), and a probe
+// that searched every 5 minutes used it up within a day. So the probe spends no
+// quota of its own while real calls give evidence: job search and salary record
+// each JSearch outcome (with RapidAPI's quota headers) in KV, a 429 starts a
+// cooldown every path honors, and a live probe runs only when there is no usable
+// evidence.
+const JSEARCH_STATE_KEY = "jsearch:last";
+const JSEARCH_COOLDOWN_KEY = "jsearch:cooldown";
+const ADZUNA_FALLBACK_KEY = "jsearch:fallback:adzuna";
+const JSEARCH_RATE_COOLDOWN_S = 120;            // 429 with quota left: a short rate limit
+const JSEARCH_QUOTA_COOLDOWN_S = 6 * 3600;      // 429 with no usable reset header: re-try in 6h
+const JSEARCH_COOLDOWN_MAX_S = 31 * 86400;
+const SENTRY_JSEARCH_LIVE_PROBE_S = 7 * 86400;
+const SENTRY_JSEARCH_FAIL_RECHECK_S = 6 * 3600;
+const ADZUNA_FALLBACK_EVIDENCE_S = 24 * 3600;
+// In-isolate copies, so a KV outage (or a spent KV write quota) cannot turn every
+// request and every cron run into a JSearch call.
+let _jsMemCooldown = null;
+let _jsMemWriteFailAt = 0;   // last failed write of JSearch state in this isolate
+
+function _jsearchQuotaHeaders(r) {
+  const h = (n) => { const v = r && r.headers && r.headers.get(n); const x = v == null || v === "" ? NaN : Number(v); return Number.isFinite(x) && x >= 0 ? x : null; };
+  // Free-plan hard-limit headers first (hyphenated "x-rate-limit-"), then the plan headers.
+  const limit = h("x-rate-limit-rapid-free-plans-hard-limit-limit") ?? h("x-ratelimit-requests-limit");
+  const remaining = h("x-rate-limit-rapid-free-plans-hard-limit-remaining") ?? h("x-ratelimit-requests-remaining");
+  // Reset headers are seconds until the quota resets.
+  const resetS = h("x-rate-limit-rapid-free-plans-hard-limit-reset") ?? h("x-ratelimit-requests-reset");
+  // Retry-After is delay-seconds or an HTTP-date.
+  let retryAfterS = h("retry-after");
+  if (retryAfterS == null && r && r.headers) {
+    const d = Date.parse(r.headers.get("retry-after") || "");
+    if (Number.isFinite(d)) retryAfterS = Math.max(0, (d - Date.now()) / 1000);
+  }
+  return { limit, remaining, resetS, retryAfterS };
+}
+
+// Record one real JSearch response. ok defaults to r.ok; callers that parse the
+// body pass whether it held a jobs array, so a 200 with a bad body is a failure.
+// A 429 starts the shared cooldown: until it ends, job search uses Adzuna, salary
+// skips JSearch, and the probe reports the limit without spending a call.
+async function jsearchRecord(env, r, source, ok = r.ok) {
+  // An edge-cache hit spent no quota and carries the original call's headers.
+  if (r.headers && r.headers.get("cf-cache-status") === "HIT") return null;
+  const now = Date.now();
+  const q = _jsearchQuotaHeaders(r);
+  const state = { at: now, status: r.status, ok: !!ok, source, limit: q.limit, remaining: q.remaining, resetAt: q.resetS != null ? now + q.resetS * 1000 : null };
+  try { await env.HIREFLOW_KV.put(JSEARCH_STATE_KEY, JSON.stringify(state)); } catch { _jsMemWriteFailAt = now; }
+  if (r.status !== 429) return state;
+  // Quota exhausted when the headers say none is left; otherwise a rate limit.
+  const kind = q.remaining === 0 ? "quota" : (q.remaining != null ? "rate" : "unknown");
+  let waitS;
+  if (kind === "quota") waitS = Math.max(q.retryAfterS ?? 0, q.resetS ?? JSEARCH_QUOTA_COOLDOWN_S);  // a short Retry-After cannot shorten a spent quota
+  else if (kind === "rate") waitS = q.retryAfterS ?? JSEARCH_RATE_COOLDOWN_S;
+  else waitS = q.retryAfterS ?? q.resetS ?? JSEARCH_QUOTA_COOLDOWN_S;
+  waitS = Math.max(60, Math.min(JSEARCH_COOLDOWN_MAX_S, Math.ceil(waitS)));
+  const cd = { at: now, until: now + waitS * 1000, kind, limit: q.limit, remaining: q.remaining, source };
+  _jsMemCooldown = cd;
+  try { await env.HIREFLOW_KV.put(JSEARCH_COOLDOWN_KEY, JSON.stringify(cd), { expirationTtl: waitS }); } catch {}
+  return state;
+}
+
+// The active cooldown, or null. kvError is set when KV could not be read.
+async function _jsearchCooldownRead(env) {
+  const now = Date.now();
+  let cd = null, kvError = false;
+  try { cd = JSON.parse(await env.HIREFLOW_KV.get(JSEARCH_COOLDOWN_KEY) || "null"); } catch { kvError = true; }
+  if (!(cd && typeof cd.until === "number" && cd.until > now)) cd = null;
+  if (!cd && _jsMemCooldown && _jsMemCooldown.until > now) cd = _jsMemCooldown;
+  return { cd, kvError };
+}
+async function jsearchCooldown(env) { return (await _jsearchCooldownRead(env)).cd; }
+
+// Evidence that the Adzuna fallback search itself works, from real fallback
+// searches. Written at most every 10 minutes unless the outcome changes.
+async function adzunaFallbackRecord(env, ok, status) {
+  try {
+    const prev = JSON.parse(await env.HIREFLOW_KV.get(ADZUNA_FALLBACK_KEY) || "null");
+    if (prev && prev.ok === ok && Date.now() - prev.at < 600e3) return;
+    await env.HIREFLOW_KV.put(ADZUNA_FALLBACK_KEY, JSON.stringify({ at: Date.now(), ok, status }), { expirationTtl: 7 * 86400 });
+  } catch {}
+}
+
+const _utc = (t) => new Date(t).toISOString().slice(0, 16).replace("T", " ") + " UTC";
+
+function _jsearchLimitText(cd) {
+  const left = cd.limit != null && cd.remaining != null ? ` (${cd.remaining} of ${cd.limit} left)` : "";
+  const what = cd.kind === "quota" ? "monthly quota used up" : cd.kind === "rate" ? "rate limited" : "limit reached";
+  const mins = Math.max(1, Math.round((cd.until - Date.now()) / 60000));
+  const wait = mins >= 2880 ? `${Math.round(mins / 1440)} days` : mins >= 120 ? `${Math.round(mins / 60)}h` : `${mins} min`;
+  return `HTTP 429 since ${_utc(cd.at)}: ${what}${left}; JSearch skipped for ${wait}`;
+}
+
+// Limited results carry fallback ("adzuna" or null) and limited: true. They start as
+// fail; runSentryChecks settles them against evidence for the Adzuna fallback.
+async function probeJSearch(env) {
+  const t0 = Date.now();
+  // Job search reads env.JSEARCH_KEY (see jobSearch); the probe must check the same secret.
+  if (!env.JSEARCH_KEY) {
+    return sentryProbe("jsearch", async () => {
       if (env.ADZUNA_APP_ID && env.ADZUNA_APP_KEY) return { status: "unconfigured", message: "Not configured; job search uses Adzuna" };
       return { status: "warn", message: "Not configured, and no Adzuna fallback: job search unavailable" };
-    }
-    const r = await sentryFetch("https://jsearch.p.rapidapi.com/search-v2?query=test&num_pages=1", {
-      headers: { "x-rapidapi-key": env.JSEARCH_KEY, "x-rapidapi-host": "jsearch.p.rapidapi.com" },
     });
+  }
+  const fallback = env.ADZUNA_APP_ID && env.ADZUNA_APP_KEY ? "adzuna" : null;
+  const noFb = fallback ? "" : ". No Adzuna fallback configured: job search unavailable";
+  // A cached failure is re-observed on every run (checkedAt = this run), so streaks,
+  // alerts and incidents count it; evidenceAt keeps when it was seen.
+  const { cd, kvError } = await _jsearchCooldownRead(env);
+  if (cd) return { name: "jsearch", status: "fail", latencyMs: 0, checkedAt: t0, evidenceAt: cd.at, cached: true, limited: true, fallback, message: _jsearchLimitText(cd) + noFb };
+
+  let last = null, stateError = false;
+  try { last = JSON.parse(await env.HIREFLOW_KV.get(JSEARCH_STATE_KEY) || "null"); } catch { stateError = true; }
+  const age = last && typeof last.at === "number" ? t0 - last.at : Infinity;
+  if (last && last.ok && age < SENTRY_JSEARCH_LIVE_PROBE_S * 1000) {
+    const left = last.limit != null && last.remaining != null ? `; ${last.remaining} of ${last.limit} requests left` : "";
+    return { name: "jsearch", status: "ok", latencyMs: 0, checkedAt: last.at, cached: true, message: `Last real call OK (${_utc(last.at)})${left}` };
+  }
+  // A non-limit failure is replayed for up to 6h, then re-checked live. A 429 whose
+  // cooldown has ended is not replayed: the limit may be over, so it needs a fresh check.
+  if (last && !last.ok && last.status !== 429 && age < SENTRY_JSEARCH_FAIL_RECHECK_S * 1000) {
+    return { name: "jsearch", status: "fail", latencyMs: 0, checkedAt: t0, evidenceAt: last.at, cached: true, message: `Last call failed: ${last.status === 0 ? "no response (network error or timeout)" : "HTTP " + last.status + (last.status === 200 ? " with an unexpected body" : "")} (${_utc(last.at)})` };
+  }
+  // Never spend quota blind: if monitoring state cannot be read, or this isolate could
+  // not store it recently (KV writes failing), a live probe would repeat every run.
+  if (kvError || stateError || t0 - _jsMemWriteFailAt < SENTRY_JSEARCH_FAIL_RECHECK_S * 1000) {
+    return { name: "jsearch", status: "warn", latencyMs: 0, checkedAt: t0, message: "JSearch state unavailable (KV read or write failing); live probe skipped to protect the quota" };
+  }
+  return sentryProbe("jsearch", async () => {
+    let r;
+    try {
+      r = await sentryFetch("https://jsearch.p.rapidapi.com/search-v2?query=test&num_pages=1", {
+        headers: { "x-rapidapi-key": env.JSEARCH_KEY, "x-rapidapi-host": "jsearch.p.rapidapi.com" },
+      });
+    } catch (e) {
+      // A timeout may still have spent a request: store it so the next live try waits 6h.
+      try { await env.HIREFLOW_KV.put(JSEARCH_STATE_KEY, JSON.stringify({ at: Date.now(), status: 0, ok: false, source: "probe" })); } catch { _jsMemWriteFailAt = Date.now(); }
+      throw e;
+    }
+    let jobsOk = false;
+    if (r.ok) { const d = await r.json().catch(() => null); jobsOk = !!(d && d.data && (Array.isArray(d.data.jobs) || Array.isArray(d.data))); }
+    await jsearchRecord(env, r, "probe", jobsOk);
+    if (r.status === 429) {
+      const now = await jsearchCooldown(env);
+      return { status: "fail", limited: true, fallback, message: (now ? _jsearchLimitText(now) : "HTTP 429") + noFb };
+    }
     if (!r.ok) return { status: "fail", message: `HTTP ${r.status}` };
-    return { message: "Search endpoint OK" };
+    if (!jobsOk) return { status: "fail", message: "HTTP 200 with an unexpected body (no jobs list)" };
+    return { message: "Search endpoint OK (live probe)" };
   });
+}
+
+// JSearch limited with Adzuna configured: degraded (warn) when real fallback searches
+// worked; down (fail) when they failed. With no fallback search yet, the Adzuna API
+// check (categories endpoint, not a search) is reported as what it is.
+async function _settleJSearchFallback(env, results) {
+  const js = results.find(c => c.name === "jsearch");
+  if (!js || !js.limited || js.fallback !== "adzuna") { if (js) delete js.fallback; return; }
+  delete js.fallback;
+  let fb = null;
+  try { fb = JSON.parse(await env.HIREFLOW_KV.get(ADZUNA_FALLBACK_KEY) || "null"); } catch {}
+  if (fb && typeof fb.at === "number" && Date.now() - fb.at < ADZUNA_FALLBACK_EVIDENCE_S * 1000) {
+    if (fb.ok) { js.status = "warn"; js.message += `. Job search falls back to Adzuna: last fallback search response OK, possibly cached (${_utc(fb.at)}); salary skips JSearch`; }
+    else { js.status = "fail"; js.message += `. Adzuna fallback search failed: HTTP ${fb.status} (${_utc(fb.at)}): job search unavailable`; }
+    return;
+  }
+  const az = results.find(c => c.name === "adzuna");
+  if (az && (az.status === "ok" || az.status === "warn")) {
+    js.status = "warn";
+    js.message += `. Adzuna fallback configured; Adzuna API answered this run's categories check (${az.status}), but no fallback search has run yet, so fallback search is unverified`;
+  } else {
+    js.status = "fail";
+    js.message += `. Adzuna fallback configured but its check ${az ? "reported " + az.status + " (" + az.message + ")" : "did not run"}: job search likely unavailable`;
+  }
 }
 
 function probeBrowserRendering(env) {
@@ -3192,6 +3356,8 @@ async function runSentryChecks(env) {
     name: PROBES[i][0], status: "fail", latencyMs: 0, message: c.reason?.message || "Check crashed", checkedAt: t0,
   });
 
+  await _settleJSearchFallback(env, results);
+
   const overallStatus = _sentryOverall(results);
 
   const report = { overallStatus, checkedAt: t0, selfLatencyMs: Date.now() - t0, checks: results };
@@ -3203,6 +3369,9 @@ async function runSentryChecks(env) {
     // listing incident keys (a capped list() returns the oldest keys only).
     const openKey = `sentry:open:${c.name}`;
     if (c.status !== "fail") {
+      // Degraded by a provider limit is not recovery: an open incident stays open
+      // (shown as "open, now degraded") until a check passes.
+      if (c.limited) continue;
       await env.HIREFLOW_KV.delete(`sentry:consecutive_fail:${c.name}`);
       const openInc = await env.HIREFLOW_KV.get(openKey);
       if (openInc) {
@@ -4317,6 +4486,8 @@ async function adzunaSalary(env, { role, location }) {
 async function jsearchSalary(env, { role, location }) {
   const key = env.JSEARCH_KEY;
   if (!key) return null;
+  // During a JSearch limit, skip straight to the next salary source.
+  if (await jsearchCooldown(env)) return null;
   const country = inferAdzunaCountry(location);
   const q = (location ? `${role} in ${location}` : role).slice(0, 200);
   const params = new URLSearchParams({
@@ -4332,10 +4503,11 @@ async function jsearchSalary(env, { role, location }) {
       headers: { "x-rapidapi-key": key, "x-rapidapi-host": "jsearch.p.rapidapi.com" },
       cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": 86400, "300-599": 0 } }
     });
-    if (!r.ok) return null;
+    if (!r.ok) { await jsearchRecord(env, r, "salary"); return null; }
     const data = await r.json().catch(() => null);
     const jobs = (data && data.data && Array.isArray(data.data.jobs)) ? data.data.jobs
       : (data && Array.isArray(data.data)) ? data.data : null;
+    await jsearchRecord(env, r, "salary", !!jobs);
     if (!jobs || !jobs.length) return null;
 
     const salaries = [];
@@ -4479,8 +4651,10 @@ async function blsSalary(env, { role, location }) {
   } catch (_) { return null; }
 }
 
-// Job search. Prefers JSearch (RapidAPI, aggregates Google for Jobs → LinkedIn /
-// Indeed / Glassdoor / ZipRecruiter) when its key is set; falls back to Adzuna.
+// Job search. Prefers JSearch (RapidAPI, aggregates Google for Jobs -> LinkedIn /
+// Indeed / Glassdoor / ZipRecruiter) when its key is set; falls back to Adzuna
+// when JSearch is limited (429, shared cooldown) or unavailable, so a spent
+// JSearch quota does not take job search down.
 async function jobSearch(req, env) {
   const url = new URL(req.url);
   const query = (url.searchParams.get("q") || "").trim();
@@ -4488,8 +4662,25 @@ async function jobSearch(req, env) {
   const page = Math.max(1, Math.min(10, parseInt(url.searchParams.get("page")) || 1));
   if (!query) throw err(400, "Search query is required.");
 
-  if (env.JSEARCH_KEY) return await jobSearchJSearch(env, { query, location, page });
-  if (env.ADZUNA_APP_ID && env.ADZUNA_APP_KEY) return await jobSearchAdzuna(env, { query, location, page });
+  const adzuna = !!(env.ADZUNA_APP_ID && env.ADZUNA_APP_KEY);
+  if (env.JSEARCH_KEY) {
+    const cd = await jsearchCooldown(env);
+    if (!cd) {
+      try { return await jobSearchJSearch(env, { query, location, page }); }
+      catch (e) { if (!adzuna || !e.jsearchUnavailable) throw e; }
+    } else if (!adzuna) {
+      throw err(503, "Job search has reached its data provider's limit. Please try again later.");
+    }
+  }
+  if (adzuna) {
+    if (!env.JSEARCH_KEY) return await jobSearchAdzuna(env, { query, location, page });
+    // Fallback: record whether the Adzuna search itself worked (monitoring evidence).
+    try {
+      const res = await jobSearchAdzuna(env, { query, location, page });
+      await adzunaFallbackRecord(env, true, 200);
+      return res;
+    } catch (e) { await adzunaFallbackRecord(env, false, e.status || 0); throw e; }
+  }
   throw err(503, "Job search is temporarily unavailable.");
 }
 
@@ -4502,22 +4693,29 @@ async function jobSearchJSearch(env, { query, location, page }) {
   if (country) params.set("country", country);
   // JSearch v5's search endpoint is /search-v2 (/search 404s).
   const apiUrl = `https://jsearch.p.rapidapi.com/search-v2?${params.toString()}`;
-  const r = await fetch(apiUrl, {
-    headers: { "x-rapidapi-key": env.JSEARCH_KEY, "x-rapidapi-host": "jsearch.p.rapidapi.com" },
-    cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": 1800, "300-599": 0 } },
-  });
+  // A thrown fetch or a provider error is marked jsearchUnavailable so jobSearch can use Adzuna.
+  const unavailable = (status, message) => { const e = err(status, message); e.jsearchUnavailable = true; return e; };
+  let r;
+  try {
+    r = await fetch(apiUrl, {
+      headers: { "x-rapidapi-key": env.JSEARCH_KEY, "x-rapidapi-host": "jsearch.p.rapidapi.com" },
+      cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": 1800, "300-599": 0 } },
+    });
+  } catch { throw unavailable(502, "Job search failed. Try again."); }
   if (!r.ok) {
+    await jsearchRecord(env, r, "job-search");
     const body = await r.text().catch(() => "");
     console.warn("JSearch job-search failed:", r.status, body.slice(0, 300));
-    if (r.status === 401 || r.status === 403) throw err(503, "Job search is temporarily unavailable.");
-    if (r.status === 429) throw err(503, "Job search is busy right now. Please try again in a minute.");
-    throw err(502, "Job search failed. Try again.");
+    if (r.status === 401 || r.status === 403) throw unavailable(503, "Job search is temporarily unavailable.");
+    if (r.status === 429) throw unavailable(503, "Job search has reached its data provider's limit. Please try again later.");
+    throw unavailable(502, "Job search failed. Try again.");
   }
   const data = await r.json().catch(() => null);
   // v5 shape: { status, data: { jobs: [...] } }
   const jobs = (data && data.data && Array.isArray(data.data.jobs)) ? data.data.jobs
     : (data && Array.isArray(data.data)) ? data.data : null;
-  if (!jobs) throw err(502, "Invalid response from job search.");
+  await jsearchRecord(env, r, "job-search", !!jobs);
+  if (!jobs) throw unavailable(502, "Invalid response from job search.");
   const results = jobs.map(j => ({
     title: j.job_title || "",
     company: j.employer_name || "",
@@ -4538,6 +4736,7 @@ async function jobSearchJSearch(env, { query, location, page }) {
     page,
     pages: results.length >= 10 ? Math.min(10, page + 1) : page,   // JSearch gives no total; allow "next" while pages are full
     country: (country || "us").toUpperCase(),
+    source: "jsearch",
   };
 }
 
@@ -4565,7 +4764,7 @@ async function jobSearchAdzuna(env, { query, location, page }) {
     throw err(502, "Job search failed. Try again.");
   }
   const data = await r.json().catch(() => null);
-  if (!data) throw err(502, "Invalid response from job search.");
+  if (!data || !Array.isArray(data.results)) throw err(502, "Invalid response from job search.");
 
   const currency = ADZUNA_CURRENCY[country] || "USD";
   const results = (data.results || []).map(j => ({
@@ -4589,6 +4788,7 @@ async function jobSearchAdzuna(env, { query, location, page }) {
     page,
     pages: Math.min(10, Math.ceil((data.count || 0) / 20)),
     country: country.toUpperCase(),
+    source: "adzuna",
   };
 }
 

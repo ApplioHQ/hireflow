@@ -481,8 +481,11 @@ function _render(d){
     + '</div></div>';
   html += '<div class="sw-pill-row">'
     + '<span class="sw-pill '+confCls+'">'+conf+' confidence</span>';
-  if (d.source === 'adzuna') {
+  // Live sources get a data pill; only the AI fallback is labeled an estimate.
+  if (d.source === 'adzuna' || d.source === 'jsearch') {
     html += '<span class="sw-pill sw-pill-muted"><span class="ico ico-sm" style="display:inline-flex;">'+_svgDatabase+'</span> '+(Number(d.sampleSize)||0).toLocaleString()+' listings</span>';
+  } else if (d.source === 'bls') {
+    html += '<span class="sw-pill sw-pill-muted"><span class="ico ico-sm" style="display:inline-flex;">'+_svgDatabase+'</span> BLS wage data</span>';
   } else {
     html += '<span class="sw-pill sw-pill-muted">AI estimate</span>';
   }
@@ -636,6 +639,10 @@ function _render(d){
     + '<div class="sw-disc-body" id="sw-disc-body">';
   if (d.source === 'adzuna') {
     html += 'Aggregated from '+(Number(d.sampleSize)||0).toLocaleString()+' job listings (Adzuna API, last 90 days) cross-referenced with AI compensation models.';
+  } else if (d.source === 'jsearch') {
+    html += 'Aggregated from '+(Number(d.sampleSize)||0).toLocaleString()+' live job listings (JSearch: Google for Jobs, LinkedIn, Indeed, Glassdoor) posted in the last month. Advertised base pay only.';
+  } else if (d.source === 'bls') {
+    html += 'From U.S. Bureau of Labor Statistics occupational wage data (OEWS) for this occupation'+(d.bls && d.bls.area === 'national' ? ', using national figures.' : ' and area.');
   } else {
     html += 'AI-generated estimate based on compensation models trained on public salary data.';
   }

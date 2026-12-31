@@ -417,7 +417,8 @@ function stubFetch(statusFor) {
     const u = String(url); calls.push(u);
     const st = statusFor(u);
     if (st === 'throw') throw new Error('network down');
-    return new Response('{}', { status: st });
+    // JSearch answers with its jobs-list shape; a 200 without one is treated as a failure.
+    return new Response(u.includes('jsearch.p.rapidapi.com') ? '{"status":"OK","data":{"jobs":[]}}' : '{}', { status: st });
   };
   return { calls, restore: () => { globalThis.fetch = real; } };
 }

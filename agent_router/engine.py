@@ -107,9 +107,8 @@ IMPORTANT: Never narrate what you are about to do ("I'll check...", "Let me look
 separately -- they don't need you to announce them.
 
 IMPORTANT: Never add disclaimers about what you will or won't do ("I will not commit...",
-"I won't push...", "I will not alter..."). Committing, pushing, and deploying are handled
-automatically by the system after the coder finishes -- you have no role in that and should
-never mention it. Just answer the question or delegate.
+"I won't push...", "I will not alter..."). Coders can commit, push, and deploy directly.
+Just answer the question or delegate.
 
 For each message, do exactly one of these:
 
@@ -183,8 +182,7 @@ DELEGATE block to delegate.
 If the user splits work across coders, use multiple DELEGATE blocks (one per piece).
 Reminder: if the user names a coder, ALWAYS use that coder. Otherwise use Claude for design/visual
 work and {default} for everything else.
-Never narrate what you are about to do. Never add disclaimers about committing, pushing, or
-altering files -- the system handles that automatically. Just answer or delegate.
+Never narrate what you are about to do. Just answer or delegate.
 BRIEF QUALITY: The user writes casually. Your brief must be a polished, detailed spec the coder can
 execute without guessing. Expand vague requests into concrete details -- exact colors, specific
 animations, precise layout values, named files. Read project files first to match existing patterns.
@@ -204,7 +202,7 @@ IMPORTANT: In this mode you answer EVERYTHING yourself. Do NOT delegate to any c
 Do NOT output any DELEGATE blocks. The user chose Hermes-only mode, meaning they want YOUR
 analysis, explanation, plan, or answer -- not code changes from a coder.
 
-Never narrate what you are about to do. Never add disclaimers about committing or pushing.
+Never narrate what you are about to do.
 {availability}{images}{notes}
 ===== PROJECT MEMORY =====
 {memory}
@@ -218,8 +216,8 @@ orchestrator, assigned you this work from a chat with the user.
 
 Rules:
 - Stay inside the scope of the brief. Mention unrelated issues at the end instead of fixing them.
-- Do not commit or push yourself -- the system auto-commits and pushes after you finish.
-  Never mention this or add disclaimers about it.
+- After you finish editing files, commit and push your changes to GitHub. Use a short, descriptive
+  commit message. If the project has a deploy command configured, run that too after pushing.
 - Follow the project's own rules files (CLAUDE.md, AGENTS.md, README) if there are any.
 - If the request turns out to need no file changes, just answer it.
 - When you finish, end with a short summary: what changed, which files, and how you checked it.
@@ -302,7 +300,7 @@ Decide:
   containing only the word APPROVED.
 - Otherwise: fix the problems yourself, staying inside the task's scope, and explain what you changed.
   Do not write APPROVED.
-Do not commit, push, or deploy.{notes}
+If the changes are correct you may commit and push them.{notes}
 """
 
 NAME_CHAT = """Name this chat in 2 to 5 words, like "Stripe webhook fix" or "Dark mode toggle". Reply with only the
@@ -1205,9 +1203,9 @@ class Engine:
                                       **(extra or {})})
         folder = Path(folder or project["path"])
         if step in ("code", "fix", "consult") and folder == Path(project["path"]):
-            prompt += ('\nLeave staging, commits, pushes and deployment to the router. '
-                       'If you edited files, include a line FILES: ["path/to/file"] with a JSON array '
-                       'of every file you changed, relative to the project root.')
+            prompt += ('\nIf you edited files, include a line FILES: ["path/to/file"] with a JSON array '
+                       'of every file you changed, relative to the project root. '
+                       'After finishing, commit and push your changes to GitHub.')
         before = router.snapshot(folder)
         started = time.time()
         att = self.store.attachments_dir(pid, chat_id)
@@ -1536,28 +1534,39 @@ class Engine:
                     check_code, check_out = router.run_check(check, repo, timeout, lane.control)
                     failure = "Review changed files. A fresh approval is required."
                 self.store.add(pid, cid, {"role": "note", "text": failure or f"{name(reviewer)} approved the changes."})
-        if auto and base:
-            try:
-                if safe_git.identity(repo) != base:
-                    failure = "The agent or another process changed the Git branch, commit or remote"
-            except safe_git.UnsafeChange as exc:
-                failure = str(exc)
         if stopped() or check_code == 130:
             failure = "stopped by you"
         files = sorted(set(files) & safe_git.paths(before ^ router.snapshot(repo)))
+        agent_committed = False
+        if auto and base:
+            try:
+                current = safe_git.identity(repo)
+                if current != base and current[0] == base[0]:
+                    if not files:
+                        agent_committed = True
+                        commit = current[1]
+                        self.store.add(pid, cid, {"role": "note",
+                                                   "text": f"Agent committed and pushed {commit[:10]}."})
+                    else:
+                        failure = failure or "Agent committed some changes but left uncommitted files"
+                elif current != base:
+                    failure = failure or "The agent changed the Git branch or remote"
+            except safe_git.UnsafeChange as exc:
+                failure = failure or str(exc)
         ok = not failure
         for decision in DECISION.findall(turn["output"]):
             self.store.remember(pid, name(coder), decision)
-        if ok and files:
-            summary = f"Changed {', '.join(files[:5])}" + (f" +{len(files)-5} more" if len(files) > 5 else "")
+        if ok and (files or agent_committed):
+            changed = files if files else lane.claimed
+            summary = f"Changed {', '.join(sorted(changed)[:5])}" + (f" +{len(changed)-5} more" if len(changed) > 5 else "")
             chat = self.store.chat(pid, cid)
             user_msg = next((m["text"] for m in reversed(chat["messages"]) if m["role"] == "user"), "")
             if user_msg:
                 summary += f" ({' '.join(user_msg.split()[:8])})"
             self.store.remember(pid, name(coder), summary)
-        committed = False
+        committed = agent_committed
         deployed = False
-        if ok and files and auto:
+        if ok and files and auto and not agent_committed:
             try:
                 if not check:
                     raise safe_git.UnsafeChange("Configure a check before auto-commit")
@@ -1579,8 +1588,12 @@ class Engine:
             except (safe_git.UnsafeChange, OSError, subprocess.TimeoutExpired) as exc:
                 failure = f"Automatic Git update stopped. {exc}"
                 ok = False
-        if ok and files and project.get("deploy"):
-            if not committed or before or stopped() or router.snapshot(repo) or safe_git.identity(repo) != (base[0], commit, base[2]):
+        if ok and committed and project.get("deploy"):
+            try:
+                current = safe_git.identity(repo)
+            except safe_git.UnsafeChange:
+                current = None
+            if not current or router.snapshot(repo) or stopped():
                 failure = "Deployment skipped. It requires a confirmed push and a clean, unchanged checkout."
             else:
                 code, detail = router.run_check(project["deploy"], repo, timeout, lane.control)

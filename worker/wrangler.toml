@@ -33,6 +33,37 @@ binding = "AI"
 binding = "HIREFLOW_KV"
 id = "84f236c3086b4ca7809be72b6969ea62"
 
+# Per-IP abuse limits (Workers Rate Limiting: counted outside KV, so no KV writes).
+# Generous on purpose: normal use never gets near them. See checkRateLimit in worker.js.
+# RL_JOBS guards /job-search and the MCP search_jobs tool, which spend JSearch quota.
+[[ratelimits]]
+name = "RL_GLOBAL"
+namespace_id = "1101"
+  [ratelimits.simple]
+  limit = 120
+  period = 60
+
+[[ratelimits]]
+name = "RL_AUTH"
+namespace_id = "1102"
+  [ratelimits.simple]
+  limit = 10
+  period = 60
+
+[[ratelimits]]
+name = "RL_AI"
+namespace_id = "1103"
+  [ratelimits.simple]
+  limit = 20
+  period = 60
+
+[[ratelimits]]
+name = "RL_JOBS"
+namespace_id = "1104"
+  [ratelimits.simple]
+  limit = 10
+  period = 60
+
 # Weekly "log your win" nudge, fires Fridays 16:00 UTC. The scheduled handler is a
 # NO-OP until env.RESEND_API_KEY is set (see runWeeklyWinNudge), so this is inert
 # and costs ~nothing until email is deliberately activated.
@@ -69,6 +100,35 @@ binding = "AI"
 [[env.staging.kv_namespaces]]
 binding = "HIREFLOW_KV"
 id = "d89e0b29df9e4a30be0eb7f099d0cfc1"
+
+# Separate rate-limit namespaces so staging tests never share prod counters.
+[[env.staging.ratelimits]]
+name = "RL_GLOBAL"
+namespace_id = "2101"
+  [env.staging.ratelimits.simple]
+  limit = 120
+  period = 60
+
+[[env.staging.ratelimits]]
+name = "RL_AUTH"
+namespace_id = "2102"
+  [env.staging.ratelimits.simple]
+  limit = 10
+  period = 60
+
+[[env.staging.ratelimits]]
+name = "RL_AI"
+namespace_id = "2103"
+  [env.staging.ratelimits.simple]
+  limit = 20
+  period = 60
+
+[[env.staging.ratelimits]]
+name = "RL_JOBS"
+namespace_id = "2104"
+  [env.staging.ratelimits.simple]
+  limit = 10
+  period = 60
 
 [env.staging.vars]
 ALLOWED_ORIGIN = "*"

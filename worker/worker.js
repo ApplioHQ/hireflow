@@ -53,31 +53,26 @@ async function aiBurstCheck(env, email) {
   await env.HIREFLOW_KV.put(key, String(used + 1), { expirationTtl: 120 }).catch(() => {});
 }
 
-// ===== IP-based rate limiting (DDoS / abuse protection) =====
-// Uses KV with TTL for sliding windows. Two tiers:
-//   - Global: max requests per IP per minute across all endpoints
-//   - Auth:   stricter limit on auth endpoints to prevent credential stuffing
-const RATE_GLOBAL_PER_MIN = 120;
-const RATE_AUTH_PER_MIN = 10;
-const RATE_AI_PER_MIN = 20;
+// ===== IP-based rate limiting (abuse protection only) =====
+// Workers Rate Limiting bindings declared in wrangler.toml, all per IP per 60s:
+//   RL_GLOBAL 120 (every route, /mcp included), RL_AUTH 10 (/auth/*),
+//   RL_AI 20 (/ai/*), RL_JOBS 10 (/job-search and MCP search_jobs: each can
+//   spend the shared JSearch quota). Counters live in Cloudflare's rate-limit
+//   service, not KV, so limiting costs no KV writes. Limits are approximate and
+//   per location. Fail-open when a binding is missing or errors.
+const RATE_LIMIT_PERIOD_S = 60;
+const MCP_MAX_BATCH = 20;
 
-async function checkRateLimit(ip, bucket, limit, windowSec, env) {
-  if (!env.KV) return null;
-  const key = `rl:${bucket}:${ip}`;
-  const now = Math.floor(Date.now() / 1000);
-  let rec;
-  try { rec = await env.KV.get(key, "json"); } catch { rec = null; }
-  if (!rec || now - rec.ts > windowSec) rec = { ts: now, c: 0 };
-  rec.c++;
-  if (rec.c > limit) {
-    const retry = windowSec - (now - rec.ts);
-    return new Response(JSON.stringify({ error: "Too many requests" }), {
-      status: 429,
-      headers: { "Content-Type": "application/json", "Retry-After": String(retry) },
-    });
-  }
-  try { await env.KV.put(key, JSON.stringify(rec), { expirationTtl: windowSec + 5 }); } catch {}
-  return null;
+async function checkRateLimit(limiter, ip) {
+  if (!limiter) return false;
+  try { return !(await limiter.limit({ key: ip })).success; } catch { return false; }
+}
+
+function rateLimited(cors) {
+  return new Response(JSON.stringify({ error: "Too many requests. Please wait a minute and try again.", retryAfter: RATE_LIMIT_PERIOD_S }), {
+    status: 429,
+    headers: { ...cors, "Content-Type": "application/json", "Retry-After": String(RATE_LIMIT_PERIOD_S) },
+  });
 }
 
 export default {
@@ -88,27 +83,17 @@ export default {
 
     // Remote MCP server (Streamable HTTP). Public API for Claude/ChatGPT connectors:
     // does its own permissive CORS + optional bearer auth, so it sits ahead of the
-    // generic OPTIONS/rate-limit/auth handling below.
+    // generic OPTIONS/rate-limit/auth handling below. It applies the global limit itself.
     if (path === "/mcp") return handleMcp(req, env);
 
     if (req.method === "OPTIONS") return new Response(null, { headers: cors });
 
     // --- Rate limiting ---
-    const ip = req.headers.get("CF-Connecting-IP") || req.headers.get("X-Real-IP") || "unknown";
-
-    // Global per-IP limit
-    const globalBlock = await checkRateLimit(ip, "g", RATE_GLOBAL_PER_MIN, 60, env);
-    if (globalBlock) return withCors(globalBlock, cors);
-
-    // Stricter limits on sensitive endpoints
-    if (path.startsWith("/auth/")) {
-      const authBlock = await checkRateLimit(ip, "a", RATE_AUTH_PER_MIN, 60, env);
-      if (authBlock) return withCors(authBlock, cors);
-    }
-    if (path.startsWith("/ai/")) {
-      const aiBlock = await checkRateLimit(ip, "ai", RATE_AI_PER_MIN, 60, env);
-      if (aiBlock) return withCors(aiBlock, cors);
-    }
+    const ip = _clientIp(req) || "unknown";
+    if (await checkRateLimit(env.RL_GLOBAL, ip)) return rateLimited(cors);
+    if (path.startsWith("/auth/") && await checkRateLimit(env.RL_AUTH, ip)) return rateLimited(cors);
+    if (path.startsWith("/ai/") && await checkRateLimit(env.RL_AI, ip)) return rateLimited(cors);
+    if (path === "/job-search" && await checkRateLimit(env.RL_JOBS, ip)) return rateLimited(cors);
 
     // Stripe webhook gets raw body, handle before JSON parsing
     if (path === "/stripe/webhook") {
@@ -6515,7 +6500,8 @@ const MCP_TOOLS = [
       location: { type: "string", description: "City, state, or country, e.g. 'New York' or 'Remote'" },
       page: { type: "number", description: "Page number, 1-10 (default 1)" },
     }, required: ["query"] },
-    run: async (a, { env }) => {
+    run: async (a, { env, ip }) => {
+      if (await checkRateLimit(env.RL_JOBS, ip)) throw err(429, "Too many job searches. Please wait a minute and try again.");
       const params = new URLSearchParams({ q: String(a.query || "") });
       if (a.location) params.set("location", String(a.location));
       if (a.page) params.set("page", String(a.page));
@@ -6638,6 +6624,13 @@ async function handleMcp(req, env) {
   }
   if (req.method !== "POST") return mcpHttp(mcpErr(null, -32600, "Use POST for JSON-RPC."), 405);
 
+  const ip = _clientIp(req) || "unknown";
+  if (await checkRateLimit(env.RL_GLOBAL, ip)) {
+    const r = mcpHttp(mcpErr(null, -32000, "Too many requests. Please wait a minute and try again."), 429);
+    r.headers.set("Retry-After", String(RATE_LIMIT_PERIOD_S));
+    return r;
+  }
+
   const url = new URL(req.url);
   const qToken = url.searchParams.get("token");
   const authHeader = req.headers.get("Authorization") || (qToken ? "Bearer " + qToken : "");
@@ -6671,7 +6664,7 @@ async function handleMcp(req, env) {
         return mcpResult(id, { content: [{ type: "text", text: "This tool needs your Applio account. Add your Applio token to the connector (Authorization: Bearer <token>, or add ?token=<token> to the connector URL). Get your token and setup steps at " + _MCP_CONNECT + " ." }] });
       }
       try {
-        const text = await tool.run(args, { env, authHeader });
+        const text = await tool.run(args, { env, authHeader, ip });
         return mcpResult(id, { content: [{ type: "text", text: String(text) }] });
       } catch (e) {
         const msgText = (e && e.status === 401) ? "Your Applio token is missing or invalid. Re-copy it from " + _MCP_CONNECT + " ."
@@ -6683,6 +6676,7 @@ async function handleMcp(req, env) {
   };
 
   if (Array.isArray(msg)) {
+    if (msg.length > MCP_MAX_BATCH) return mcpHttp(mcpErr(null, -32600, `Batch too large: send at most ${MCP_MAX_BATCH} messages per request.`));
     const out = [];
     for (const m of msg) { const r = await handleOne(m); if (r) out.push(r); }
     return out.length ? mcpHttp(out) : new Response(null, { status: 202, headers: MCP_CORS });

@@ -37,10 +37,10 @@ async function sign(payload) {
   return body + '.' + b64(await crypto.subtle.sign('HMAC', key, enc.encode(body)));
 }
 
-// Production bindings (worker/wrangler.toml) are HIREFLOW_KV + AI only; there
-// is no env.KV, so the per-IP limiter is inactive there. Tests that exercise
-// that limiter opt in with { ipKV: true }.
-function makeEnv(userOverrides = {}, kvSeed = {}, { ipKV = false } = {}) {
+// The per-IP limiters are Workers Rate Limiting bindings (RL_* in worker/wrangler.toml).
+// Tests leave them unbound (the worker fails open) unless they opt in with
+// { ipLimit: true }, which binds a fake RL_AI with the same contract and limit.
+function makeEnv(userOverrides = {}, kvSeed = {}, { ipLimit = false } = {}) {
   const email = 'qa-fixture@example.test';
   const user = { email, created: Date.now(), ...userOverrides };
   const env = {
@@ -54,7 +54,10 @@ function makeEnv(userOverrides = {}, kvSeed = {}, { ipKV = false } = {}) {
       return { response: LETTER };
     } },
   };
-  if (ipKV) env.KV = memKV();
+  if (ipLimit) {
+    const counts = new Map();
+    env.RL_AI = { async limit({ key }) { const n = (counts.get(key) || 0) + 1; counts.set(key, n); return { success: n <= 20 }; } };
+  }
   return { env, email };
 }
 
@@ -167,8 +170,8 @@ test('abuse guard is per account: another account is unaffected by one account\'
   } finally { clock.restore(); }
 });
 
-test('per-IP limiter logic (20/min) works when its env.KV binding exists', async () => {
-  const { env, email } = makeEnv({}, {}, { ipKV: true });
+test('per-IP limiter logic (20/min) works when its RL_AI binding exists', async () => {
+  const { env, email } = makeEnv({}, {}, { ipLimit: true });
   const token = await sign({ email, exp: Math.floor(Date.now() / 1000) + 3600 });
   const statuses = [];
   for (let i = 0; i < 21; i++) statuses.push((await callCoverLetter(env, token, '198.51.100.9')).status);

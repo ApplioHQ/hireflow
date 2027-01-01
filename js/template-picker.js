@@ -6,6 +6,8 @@
   try {
     if (localStorage.getItem('hf_token')) return;
     if (localStorage.getItem('hf_tpl_picked')) return;
+    // Arriving from a template page with ?tpl=: the editor applies that choice itself.
+    if (/[?&]tpl=/.test(location.search) || window._editorUrlTpl) return;
     var r = null;
     try { r = JSON.parse(localStorage.getItem('hf_resume') || 'null'); } catch (e) {}
     if (r && r.personal && (r.personal.fullName || r.personal.email)) return;
@@ -24,6 +26,16 @@
   if (!featured.length) featured = defs.slice(0, 8);
 
   function esc(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+  // Guests can use these without an account (mirrors ANON_FREE_TEMPLATES in editor.js).
+  var OPEN = (typeof ANON_FREE_TEMPLATES !== 'undefined') ? ANON_FREE_TEMPLATES : ['harvard', 'modern'];
+  function isOpen(id) { return OPEN.indexOf(id) !== -1; }
+  function card(t) {
+    return '<div class="tplp-card" data-tpl="' + esc(t.id) + '" role="button" tabindex="0" aria-label="' + esc(t.name) + (isOpen(t.id) ? ', no account needed' : ', needs a free account') + '">'
+      + '<div class="tplp-thumb">' + (thumbs[t.id] || '') + '</div>'
+      + '<div class="tplp-name">' + esc(t.name) + '</div>'
+      + '<div class="tplp-tag' + (isOpen(t.id) ? ' tplp-open' : '') + '">' + (isOpen(t.id) ? 'No account needed' : 'Free account') + '</div>'
+      + '</div>';
+  }
 
   var css = document.createElement('style');
   css.id = 'tplp-css';
@@ -50,6 +62,9 @@
     + '.tplp-thumb{aspect-ratio:8.5/11;overflow:hidden;border-radius:6px;background:rgba(255,255,255,.03);margin-bottom:6px;}'
     + '.tplp-thumb svg{width:100%;height:100%;}'
     + '.tplp-name{font-size:11px;font-weight:600;color:#9a9aa2;}'
+    + '.tplp-tag{font-size:10px;font-weight:600;color:#9a9aa2;margin-top:2px;}'
+    + '.tplp-tag.tplp-open{color:#7ee2a8;}'
+    + '.tplp-card:focus-visible{outline:2px solid #8370ff;outline-offset:2px;}'
     + '.tplp-btn{display:inline-flex;align-items:center;gap:8px;background:#6d4dfc;color:#fff;border:none;border-radius:12px;padding:14px 32px;font-size:15px;font-weight:700;font-family:inherit;cursor:pointer;transition:all .2s;}'
     + '.tplp-btn:hover{background:#8370ff;transform:translateY(-1px);box-shadow:0 8px 24px rgba(109,77,252,.3);}'
     + '.tplp-btn:disabled{opacity:.35;cursor:default;transform:none;box-shadow:none;}'
@@ -64,19 +79,8 @@
     + '@media(max-width:768px){.tplp-grid{grid-template-columns:repeat(2,1fr);}.tplp-inner{padding:32px 20px 0;}.tplp-actions{margin:0 -20px;padding-left:20px;padding-right:20px;}}';
   document.head.appendChild(css);
 
-  var allGrid = defs.map(function (t) {
-    return '<div class="tplp-card" data-tpl="' + esc(t.id) + '">'
-      + '<div class="tplp-thumb">' + (thumbs[t.id] || '') + '</div>'
-      + '<div class="tplp-name">' + esc(t.name) + '</div>'
-      + '</div>';
-  }).join('');
-
-  var featuredGrid = featured.map(function (t) {
-    return '<div class="tplp-card" data-tpl="' + esc(t.id) + '">'
-      + '<div class="tplp-thumb">' + (thumbs[t.id] || '') + '</div>'
-      + '<div class="tplp-name">' + esc(t.name) + '</div>'
-      + '</div>';
-  }).join('');
+  var allGrid = defs.map(card).join('');
+  var featuredGrid = featured.map(card).join('');
 
   var overlay = document.createElement('div');
   overlay.id = 'tplp-overlay';
@@ -84,9 +88,9 @@
     + '<div class="tplp-bg"><div class="tplp-orb tplp-o1"></div><div class="tplp-orb tplp-o2"></div><div class="tplp-dots"></div></div>'
     + '<div class="tplp-inner">'
     +   '<h2 class="tplp-h">Pick a template to start</h2>'
-    +   '<p class="tplp-sub">All 31 templates are free with a free account. You can change anytime.</p>'
+    +   '<p class="tplp-sub">Harvard and Modern work right away, no account needed. The other ' + (defs.length - OPEN.length) + ' are free with a free account (no credit card). You can change anytime.</p>'
     +   '<div class="tplp-grid" id="tplp-featured">' + featuredGrid + '</div>'
-    +   '<button class="tplp-browse" id="tplp-browse-btn">Browse all 31 templates</button>'
+    +   '<button class="tplp-browse" id="tplp-browse-btn">Browse all ' + defs.length + ' templates</button>'
     +   '<div class="tplp-grid tplp-all" id="tplp-all">' + allGrid + '</div>'
     +   '<div class="tplp-actions">'
     +     '<button class="tplp-btn" id="tplp-go" disabled>Start building <span style="margin-left:4px">&rarr;</span></button>'
@@ -118,7 +122,10 @@
       c.classList.toggle('sel', c.getAttribute('data-tpl') === id);
     });
     var btn = document.getElementById('tplp-go');
-    if (btn) btn.disabled = false;
+    if (btn) {
+      btn.disabled = false;
+      btn.firstChild.nodeValue = isOpen(id) ? 'Start building ' : 'Sign up free to use it ';
+    }
   }
 
   function dismiss() {
@@ -131,6 +138,11 @@
       selectTemplate(selected);
     }
   }
+
+  overlay.addEventListener('keydown', function (e) {
+    var card = e.target.closest ? e.target.closest('.tplp-card') : null;
+    if (card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick(card.getAttribute('data-tpl')); }
+  });
 
   overlay.addEventListener('click', function (e) {
     var card = e.target.closest ? e.target.closest('.tplp-card') : null;

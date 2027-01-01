@@ -5,7 +5,7 @@
 //   Auth:    POST /auth/signup, POST /auth/login
 //   User:    GET  /me                                  → { email, plan, downloadsUsed, downloadLimit }
 //   Resume:  GET  /resume,  POST /resume
-//   AI:      POST /ai/{improve,skills,tailor,ats,analyze,parse,interview}  (free for everyone)
+//   AI:      POST /ai/{improve,skills,tailor,ats,analyze,parse,interview,interview-kit}  (free for everyone)
 //   Legacy:  POST /stripe/checkout, /stripe/portal -> 410 (nothing to buy)
 //            POST /stripe/webhook -> signature-checked acknowledgement, never changes accounts
 //   Usage:   POST /downloads/increment                                  -> { ok, downloadsUsed, allowed }
@@ -26,7 +26,7 @@ Never use em dashes; use commas, periods, or parentheses instead.`;
 
 // AI endpoints that require Premium/Lifetime
 // Note: "parse" (resume import) is intentionally NOT here, importing is free for everyone.
-const PRO_AI = new Set(["tailor", "ats", "analyze", "interview", "skills", "improve", "assistant", "autopilot", "letter", "modernize", "salary", "linkedin"]);
+const PRO_AI = new Set(["tailor", "ats", "analyze", "interview", "interview-kit", "skills", "improve", "assistant", "autopilot", "letter", "modernize", "salary", "linkedin"]);
 // Free users get a few real tries of each PRO AI feature before the paywall, so they
 // actually experience the AI (the biggest driver of activation + paid conversion).
 // Tracked per feature on the user record; the daily cap still applies on top.
@@ -173,7 +173,10 @@ export default {
       if (path === "/admin/testimonials")              return json(await adminListTestimonials(req, env), 200, cors);
       if (path === "/jobs" && req.method === "GET")  return json(await getJobs(req, env), 200, cors);
       if (path === "/jobs" && req.method === "POST") return json(await saveJobs(req, env), 200, cors);
-      if (path === "/downloads/increment")     return json(await incrementDownload(req, env), 200, cors);
+      if (path === "/mcp/token" && req.method === "GET")  return json(await mcpTokenStatus(req, env), 200, cors);
+      if (path === "/mcp/token" && req.method === "POST") return json(await mcpTokenCreate(req, env), 200, cors);
+      if (path === "/mcp/token/revoke" && req.method === "POST") return json(await mcpTokenRevoke(req, env), 200, cors);
+      if (path === "/downloads/increment")    return json(await incrementDownload(req, env), 200, cors);
       if (path === "/stripe/checkout")         return json(await createCheckout(req, env), 200, cors);
       if (path === "/stripe/portal")           return json(await createPortal(req, env), 200, cors);
       if (path === "/feedback" && req.method === "POST")     return json(await saveFeedback(req, env), 200, cors);
@@ -308,6 +311,8 @@ async function authenticate(req, env) {
   const h = req.headers.get("Authorization") || "";
   const token = h.replace(/^Bearer\s+/i, "");
   const payload = await verifyToken(token, env.JWT_SECRET);
+  // Purpose tokens (MCP connector, password reset) are never a session.
+  if (payload.purpose) throw err(401, "Invalid token");
   // Immediately revoke admin sessions if super disabled the ADMIN tier
   if (payload.role === "admin") {
     const adminDisabled = await env.HIREFLOW_KV.get("system:admin_disabled");
@@ -1523,7 +1528,7 @@ async function _readPrefixJSON(env, prefix, keepKey, keyList, limit) {
 }
 
 const ANALYTICS_AI_ACTIONS = ["tailor", "ats", "analyze", "improve", "cover-letter", "letter", "interview",
-  "interview-feedback", "assistant", "autopilot", "skills", "skill-gap", "salary", "win", "parse",
+  "interview-feedback", "interview-kit", "assistant", "autopilot", "skills", "skill-gap", "salary", "win", "parse",
   "linkedin", "modernize"];
 const ANALYTICS_FEATURE_NAMES = [
   "template_select", "section_visit", "version_restore", "version_save",
@@ -3854,6 +3859,7 @@ async function aiDispatch(env, action, body) {
     case "parse":     return aiParse(env, body);
     case "interview": return aiInterview(env, body);
     case "interview-feedback": return aiInterviewFeedback(env, body);
+    case "interview-kit": return aiInterviewKit(env, body);
     case "cover-letter": return aiCoverLetter(env, body);
     case "letter":       return aiLetter(env, body);
     case "assistant": return aiAssistant(env, body);
@@ -4661,7 +4667,68 @@ async function jobSearch(req, env) {
   const location = (url.searchParams.get("location") || "").trim();
   const page = Math.max(1, Math.min(10, parseInt(url.searchParams.get("page")) || 1));
   if (!query) throw err(400, "Search query is required.");
+  const f = jobSearchFilters(url.searchParams);
+  return applyJobFilters(await jobSearchRaw(env, { query, location, page, f }), f);
+}
 
+// Optional filters. days: posted within N days (default 30, "any" = no limit).
+// distance: km from location. salary_min: annual pay floor. remote=1. sort=date.
+function jobSearchFilters(sp) {
+  const d = sp.get("days");
+  const days = d === "any" ? 0 : ([1, 3, 7, 30].includes(Number(d)) ? Number(d) : 30);
+  return {
+    days,
+    distance: Math.max(0, Math.min(200, parseInt(sp.get("distance")) || 0)),
+    salaryMin: Math.max(0, Math.min(10000000, parseInt(sp.get("salary_min")) || 0)),
+    remote: sp.get("remote") === "1",
+    sort: sp.get("sort") === "date" ? "date" : "relevance",
+  };
+}
+
+const _PAY_PER_YEAR = { YEAR: 1, MONTH: 12, WEEK: 52, DAY: 260, HOUR: 2080 };
+const _REMOTE_RX = /\bremote\b|work from home|\bwfh\b/i;
+
+// Adzuna applies days, distance, salary_min and sort itself (see jobSearchAdzuna).
+// JSearch always runs one fixed, edge-cached query (last month) so a filter change
+// never spends its small quota; its results are filtered here instead. filters
+// reports how each active filter was applied: provider, local, keyword (text match
+// only, no structured signal) or unsupported (not applied).
+function applyJobFilters(res, f) {
+  const az = res.source === "adzuna";
+  const applied = {};
+  let list = res.results;
+  const before = list.length;
+  if (f.days) {
+    const cutoff = Date.now() - (f.days + 1) * 86400000;
+    list = list.filter(j => { const t = Date.parse(j.created); return isNaN(t) || t >= cutoff; });
+    applied.days = az || f.days === 30 ? "provider" : "local";
+  } else {
+    applied.days = az ? "provider" : "unsupported";
+  }
+  if (f.distance) applied.distance = az ? "provider" : "unsupported";
+  if (f.salaryMin) {
+    if (az) applied.salary_min = "provider";
+    else {
+      applied.salary_min = "local";
+      list = list.filter(j => {
+        const per = _PAY_PER_YEAR[String(j.salary_period || "YEAR").toUpperCase()] || 1;
+        const top = Math.max(Number(j.salary_max) || 0, Number(j.salary_min) || 0);
+        return top * per >= f.salaryMin;
+      });
+    }
+  }
+  if (f.remote) {
+    if (az) { applied.remote = "keyword"; list = list.filter(j => _REMOTE_RX.test([j.title, j.location, j.description].join(" "))); }
+    else { applied.remote = "local"; list = list.filter(j => j.remote === true); }
+  }
+  if (f.sort === "date") {
+    applied.sort = az ? "provider" : "local";
+    if (!az) list = list.slice().sort((a, b) => (Date.parse(b.created) || 0) - (Date.parse(a.created) || 0));
+  }
+  return { ...res, results: list, filtered_out: before - list.length, filters: applied };
+}
+
+async function jobSearchRaw(env, { query, location, page, f }) {
   const adzuna = !!(env.ADZUNA_APP_ID && env.ADZUNA_APP_KEY);
   if (env.JSEARCH_KEY) {
     const cd = await jsearchCooldown(env);
@@ -4673,10 +4740,10 @@ async function jobSearch(req, env) {
     }
   }
   if (adzuna) {
-    if (!env.JSEARCH_KEY) return await jobSearchAdzuna(env, { query, location, page });
+    if (!env.JSEARCH_KEY) return await jobSearchAdzuna(env, { query, location, page, f });
     // Fallback: record whether the Adzuna search itself worked (monitoring evidence).
     try {
-      const res = await jobSearchAdzuna(env, { query, location, page });
+      const res = await jobSearchAdzuna(env, { query, location, page, f });
       await adzunaFallbackRecord(env, true, 200);
       return res;
     } catch (e) { await adzunaFallbackRecord(env, false, e.status || 0); throw e; }
@@ -4725,10 +4792,15 @@ async function jobSearchJSearch(env, { query, location, page }) {
     salary_min: j.job_min_salary || null,
     salary_max: j.job_max_salary || null,
     currency: j.job_salary_currency || "USD",
-    created: j.job_posted_at_datetime_utc || "",
+    salary_period: j.job_salary_period || null,
+    salary_source: (j.job_min_salary || j.job_max_salary) ? "listed" : null,
+    created: j.job_posted_at_datetime_utc || (j.job_posted_at_timestamp ? new Date(j.job_posted_at_timestamp * 1000).toISOString() : ""),
     category: j.job_is_remote ? "Remote" : "",
     contract_type: "",
     contract_time: j.job_employment_type || "",
+    remote: typeof j.job_is_remote === "boolean" ? j.job_is_remote : null,
+    publisher: j.job_publisher || "",
+    source: "jsearch",
   }));
   return {
     results,
@@ -4740,7 +4812,7 @@ async function jobSearchJSearch(env, { query, location, page }) {
   };
 }
 
-async function jobSearchAdzuna(env, { query, location, page }) {
+async function jobSearchAdzuna(env, { query, location, page, f = {} }) {
   const appId = env.ADZUNA_APP_ID, appKey = env.ADZUNA_APP_KEY;
   const country = inferAdzunaCountry(location);
   const params = new URLSearchParams({
@@ -4749,9 +4821,14 @@ async function jobSearchAdzuna(env, { query, location, page }) {
     results_per_page: "20",
     what: query.slice(0, 200),
     "content-type": "application/json",
-    sort_by: "relevance",
+    sort_by: f.sort === "date" ? "date" : "relevance",
   });
   if (location) params.set("where", location.slice(0, 200));
+  // Without max_days_old Adzuna returns ads of any age; relevance sort can surface
+  // year-old listings. Default is 30 days (see jobSearchFilters).
+  if (f.days) params.set("max_days_old", String(f.days));
+  if (f.distance && location) params.set("distance", String(f.distance));
+  if (f.salaryMin) params.set("salary_min", String(f.salaryMin));
 
   const apiUrl = `https://api.adzuna.com/v1/api/jobs/${country}/search/${page}?${params.toString()}`;
   // Cache only successful responses so a credentials fix takes effect immediately.
@@ -4776,10 +4853,16 @@ async function jobSearchAdzuna(env, { query, location, page }) {
     salary_min: j.salary_min || null,
     salary_max: j.salary_max || null,
     currency,
+    salary_period: null,
+    // salary_is_predicted "1": Adzuna's own estimate, not pay from the ad.
+    salary_source: (j.salary_min || j.salary_max) ? (String(j.salary_is_predicted) === "1" ? "estimated" : "listed") : null,
     created: j.created || "",
     category: (j.category && j.category.label) || "",
     contract_type: j.contract_type || "",
     contract_time: j.contract_time || "",
+    remote: null,
+    publisher: "",
+    source: "adzuna",
   }));
 
   return {
@@ -5908,6 +5991,104 @@ Rules:
   return { score: j.score ?? 50, feedback: parts.join("\n"), breakdown: j.breakdown || null };
 }
 
+// ============ Interview prep kit (company brief, STAR stories, drafted answers) ============
+// Replace any number the source text doesn't contain with "[metric]", so a model
+// that invents a figure can't put it in the user's mouth.
+function _scrubUngroundedNumbers(text, sourceText) {
+  const known = new Set((String(sourceText || "").match(/\d[\d,]*(?:\.\d+)?/g) || []).map(n => n.replace(/,/g, "")));
+  return String(text || "").replace(/(?<![A-Za-z\d])\$?\d[\d,]*(?:\.\d+)?(?:\s?%|\s?percent\b|[kKmMxX]\b)?/g, (m) => {
+    const core = (m.match(/\d[\d,]*(?:\.\d+)?/) || [""])[0].replace(/,/g, "").replace(/\.$/, "");
+    return known.has(core) ? m : "[metric]";
+  });
+}
+
+async function aiInterviewKit(env, { role, company, jobDescription, companyNotes, resume, questions }) {
+  const jd = String(jobDescription || "").slice(0, 3500);
+  const notes = String(companyNotes || "").slice(0, 1500);
+  const r = resume && typeof resume === "object" ? resume : {};
+  const exp = (Array.isArray(r.experience) ? r.experience : []).filter(e => e && (e.title || e.company || e.description));
+  const proj = (Array.isArray(r.projects) ? r.projects : []).filter(p => p && (p.name || p.description));
+  const hasBriefSource = !!(jd.trim() || notes.trim());
+  const hasStorySource = exp.length > 0 || proj.length > 0;
+  const qs = (Array.isArray(questions) ? questions : []).map(q => String(q || "").trim().slice(0, 300)).filter(Boolean).slice(0, 5);
+  const resumeText = JSON.stringify({ personal: { summary: r.personal && r.personal.summary }, experience: exp, projects: proj, education: r.education, skills: r.skills }).slice(0, 6000);
+
+  const cacheKey = [role, company, jd, notes, resumeText, qs.join("\n")].map(s => String(s || "")).join("\u0000");
+  const cached = await aiCacheGet(env, "interview-kit", cacheKey);
+  if (cached) return cached;
+
+  const sys = GROUNDING + "\n\n" + `You are an interview coach helping one candidate prepare. Output STRICT JSON only:
+{
+  "brief": ${hasBriefSource ? `{
+    "summary": "<2-3 sentences: what this role and team appear to need, based ONLY on the job description and the candidate's notes>",
+    "priorities": ["<a requirement or priority stated in the job description>", "..."],
+    "talkingPoints": ["<how a specific resume item maps to one of those priorities>", "..."],
+    "questionsToAsk": ["<a thoughtful question the candidate could ask the interviewer>", "..."]
+  }` : "null"},
+  "stories": [
+    { "title": "<short label>", "sourceRole": "<exact title and company from the resume this story comes from>",
+      "situation": "...", "task": "...", "action": "...", "result": "...",
+      "usefulFor": "<which kind of question this story answers>" }
+  ],
+  "answers": [ { "question": "<the question>", "answer": "<a first-person draft answer, 90-160 words>" } ]
+}
+
+Rules:
+- brief: use ONLY the job description and the candidate's notes. Never state facts about the company (history, size, funding, products, culture, news, competitors) unless that exact fact is in the job description or notes. You have not researched the company. 3-5 items per list.
+- stories: ${hasStorySource ? "2-4 STAR stories, each built from ONE real experience or project in the resume. Copy facts from the resume; do not add tools, team sizes, stakeholders, or outcomes it doesn't state. Where a detail a strong answer needs is missing, write a bracketed placeholder for the candidate to fill in, like [metric], [timeframe], [team size], or [specific outcome]. Never invent a number." : "return an empty array: the resume has no experience or projects to draw from."}
+- answers: ${qs.length ? "one draft per question listed by the user, in the same order, reusing the stories." : "pick 3 likely questions for this role and draft one answer each."} Use only resume facts; use bracketed placeholders for anything missing. Plain, natural first person. No clichés.
+- Never use em dashes. No markdown, no code fences, no preamble.`;
+
+  const userMsg = [
+    `Role: ${String(role || "(not specified)").slice(0, 200)}`,
+    `Company: ${String(company || "(not specified)").slice(0, 120)}`,
+    `\nJob description:\n${jd || "(none provided)"}`,
+    `\nCandidate's own notes about the company:\n${notes || "(none provided)"}`,
+    `\nCandidate resume (the ONLY source for stories and answers):\n${resumeText}`,
+    qs.length ? `\nQuestions to draft answers for:\n${qs.map((q, i) => `${i + 1}. ${q}`).join("\n")}` : "",
+  ].filter(Boolean).join("\n");
+
+  const { obj: j } = await runAIJSON(env, sys, userMsg, { model: SMART_MODEL, max_tokens: 2400, temperature: 0.3 });
+  if (!j || typeof j !== "object") throw err(502, "The AI returned an unreadable prep kit. Try again.");
+
+  const str = (v, n) => typeof v === "string" ? v.trim().slice(0, n) : "";
+  const list = (v, n, max) => (Array.isArray(v) ? v : []).map(x => str(x, n)).filter(Boolean).slice(0, max);
+  const briefSrc = [role, company, jd, notes].join("\n");
+  const scrubB = (s) => _scrubUngroundedNumbers(s, briefSrc);
+  // Stories and answers may cite numbers from the resume (and from a question the user asked).
+  const scrubR = (s) => _scrubUngroundedNumbers(s, resumeText + "\n" + qs.join("\n"));
+
+  let brief = null;
+  if (hasBriefSource && j.brief && typeof j.brief === "object") {
+    brief = {
+      summary: scrubB(str(j.brief.summary, 700)),
+      priorities: list(j.brief.priorities, 240, 5).map(scrubB),
+      talkingPoints: list(j.brief.talkingPoints, 300, 5).map(scrubB),
+      questionsToAsk: list(j.brief.questionsToAsk, 240, 5).map(scrubB),
+    };
+  }
+  const stories = !hasStorySource ? [] : (Array.isArray(j.stories) ? j.stories : []).filter(s => s && typeof s === "object").slice(0, 4).map(s => ({
+    title: scrubR(str(s.title, 120)),
+    sourceRole: str(s.sourceRole, 160),
+    situation: scrubR(str(s.situation, 600)),
+    task: scrubR(str(s.task, 600)),
+    action: scrubR(str(s.action, 900)),
+    result: scrubR(str(s.result, 600)),
+    usefulFor: str(s.usefulFor, 200),
+  })).filter(s => s.situation || s.action);
+  const answers = (Array.isArray(j.answers) ? j.answers : []).filter(a => a && typeof a === "object").slice(0, 5).map(a => ({
+    question: str(a.question, 300),
+    answer: scrubR(str(a.answer, 1600)),
+  })).filter(a => a.question && a.answer);
+
+  const out = {
+    brief, stories, answers,
+    sources: { jobDescription: !!jd.trim(), companyNotes: !!notes.trim(), resumeExperience: hasStorySource },
+  };
+  await aiCachePut(env, "interview-kit", cacheKey, out, 3600);
+  return out;
+}
+
 // ============ Cover letter generator ============
 async function aiCoverLetter(env, { role, company, jobDescription, tone, highlights, resume, length }) {
   const toneMap = {
@@ -5923,7 +6104,7 @@ async function aiCoverLetter(env, { role, company, jobDescription, tone, highlig
     detailed: "360-450 words, 4-5 paragraphs",
   };
   const lengthDesc = lengthMap[length] || lengthMap.standard;
-  const name = (resume && (resume.name || (resume.personal && resume.personal.name))) || "";
+  const name = (resume && (resume.name || (resume.personal && (resume.personal.fullName || resume.personal.name)))) || "";
 
   const sys = GROUNDING + "\n\n" + `You are an expert cover-letter writer. Write a complete, ready-to-send cover letter for the candidate, grounded ONLY in their real resume, never invent employers, titles, degrees, or metrics that aren't supported by the resume.
 
@@ -6028,7 +6209,7 @@ async function aiLetter(env, { letterType, recipient, senderName, tone, details,
   };
   const toneDesc = toneMap[tone] || toneMap.professional;
   const name = senderName ||
-    (resume && (resume.name || (resume.personal && resume.personal.name))) || "";
+    (resume && (resume.name || (resume.personal && (resume.personal.fullName || resume.personal.name)))) || "";
 
   const sys = GROUNDING + "\n\n" +
 `You are an expert letter writer. Write a complete, ready-to-send ${spec.label.toLowerCase()}.
@@ -6560,7 +6741,129 @@ function safeJSON(s) {
 // scoring, keyword extraction, templates) need no auth. The account tools (tailor,
 // cover letter, interview prep, coach) activate when an Applio bearer token is
 // supplied, via the Authorization header or ?token= on the connector URL.
+//
+// Tokens accepted on /mcp:
+//   - Connector token (purpose "mcp"), made on /connect. Scopes: "ai" always, plus
+//     "tracker:read" and "tracker:write" only if the user ticked them. One per user,
+//     revocable (the KV record's jti must match), rejected by authenticate() so it
+//     never works as a session on the rest of the API.
+//   - Legacy sign-in token (older connector URLs): AI tools only, no tracker access.
 // ============================================================================
+
+const MCP_TOKEN_TTL_S = 86400 * 90;
+const MCP_SCOPES = ["ai", "tracker:read", "tracker:write"];
+
+async function mcpTokenStatus(req, env) {
+  const payload = await authenticate(req, env);
+  const rec = await env.HIREFLOW_KV.get(`mcptok:${payload.email.toLowerCase()}`, "json");
+  if (!rec) return { active: false };
+  return { active: true, scopes: rec.scopes, createdAt: rec.createdAt, expiresAt: rec.expiresAt };
+}
+
+// Makes a new connector token (replacing any earlier one). Tracker scopes are opt-in.
+async function mcpTokenCreate(req, env) {
+  const payload = await authenticate(req, env);
+  if (payload.role === "admin" || payload.role === "super") throw err(403, "Connector tokens are for personal accounts.");
+  const email = payload.email.toLowerCase();
+  if (!await getUser(env, email)) throw err(404, "User not found");
+  const body = await req.json().catch(() => ({}));
+  const scopes = ["ai"];
+  if (body.tracker_read === true || body.tracker_write === true) scopes.push("tracker:read");
+  if (body.tracker_write === true) scopes.push("tracker:write");
+  const now = Date.now();
+  const exp = Math.floor(now / 1000) + MCP_TOKEN_TTL_S;
+  const jti = crypto.randomUUID();
+  const token = await signToken({ email, purpose: "mcp", jti, scope: scopes, exp }, env.JWT_SECRET);
+  await env.HIREFLOW_KV.put(`mcptok:${email}`, JSON.stringify({ jti, scopes, createdAt: now, expiresAt: exp * 1000 }), { expirationTtl: MCP_TOKEN_TTL_S });
+  return { token, scopes, createdAt: now, expiresAt: exp * 1000 };
+}
+
+async function mcpTokenRevoke(req, env) {
+  const payload = await authenticate(req, env);
+  await env.HIREFLOW_KV.delete(`mcptok:${payload.email.toLowerCase()}`);
+  return { ok: true };
+}
+
+// Resolves the /mcp bearer to { kind, email, scopes } or { error }. null = no token.
+async function _mcpAuth(authHeader, env) {
+  const token = String(authHeader || "").replace(/^Bearer\s+/i, "");
+  if (!token) return null;
+  let p;
+  try { p = await verifyToken(token, env.JWT_SECRET); } catch { return { error: "invalid" }; }
+  if (p.purpose === "mcp") {
+    const email = String(p.email || "").toLowerCase();
+    const rec = email ? await env.HIREFLOW_KV.get(`mcptok:${email}`, "json") : null;
+    if (!rec || rec.jti !== p.jti) return { error: "invalid" };
+    if (!await getUser(env, email)) return { error: "invalid" };
+    return { kind: "connector", email, scopes: (rec.scopes || []).filter(s => MCP_SCOPES.includes(s)) };
+  }
+  if (p.purpose) return { error: "invalid" };
+  return { kind: "session", email: String(p.email || "").toLowerCase(), scopes: ["ai"] };
+}
+
+// ---- Tracker access for MCP: same KV doc as /jobs (jobs:<email>, { jobs, updatedAt }).
+// Read-modify-write keeps every existing key on the doc and on each job record.
+const MCP_JOB_STATUSES = ["Saved", "Applied", "Interviewing", "Offer", "Rejected"];
+const MCP_NOTES_MAX = 4000;
+const _MCP_TRACKER = "https://appliohq.com/jobs";
+
+async function _mcpReadJobs(env, email) {
+  const raw = await env.HIREFLOW_KV.get(`jobs:${email}`);
+  if (!raw) return null;
+  let doc; try { doc = JSON.parse(raw); } catch { return null; }
+  if (!doc || !Array.isArray(doc.jobs)) return null;
+  return doc;
+}
+async function _mcpWriteJobs(env, email, doc) {
+  doc.updatedAt = Math.max(Date.now(), (Number(doc.updatedAt) || 0) + 1);
+  const str = JSON.stringify(doc);
+  if (str.length > 200000) throw err(413, "Your tracker is full. Remove some old jobs at " + _MCP_TRACKER + " and try again.");
+  await env.HIREFLOW_KV.put(`jobs:${email}`, str);
+}
+// Writes need a tracker that has synced at least once, so a cloud write can never
+// replace jobs that only exist in a browser that has not synced yet.
+async function _mcpJobsForWrite(env, email) {
+  const doc = await _mcpReadJobs(env, email);
+  if (!doc) throw err(409, "Your Applio tracker has not synced yet. Open " + _MCP_TRACKER + " once while signed in, then try again.");
+  return doc;
+}
+function _mcpStr(v, name, max, required) {
+  const s = v == null ? "" : String(v).trim();
+  if (required && !s) throw err(400, name + " is required.");
+  if (s.length > max) throw err(400, name + " must be " + max + " characters or fewer.");
+  return s;
+}
+function _mcpUrl(v) {
+  const s = _mcpStr(v, "url", 2000, false);
+  if (!s) return "";
+  let u; try { u = new URL(s); } catch { throw err(400, "url must be a full http or https link."); }
+  if (u.protocol !== "http:" && u.protocol !== "https:") throw err(400, "url must be a full http or https link.");
+  return u.href;
+}
+function _mcpStatus(v, fallback) {
+  if (v == null || v === "") { if (fallback) return fallback; throw err(400, "status is required."); }
+  const s = MCP_JOB_STATUSES.find(x => x.toLowerCase() === String(v).trim().toLowerCase());
+  if (!s) throw err(400, "status must be one of: " + MCP_JOB_STATUSES.join(", ") + ".");
+  return s;
+}
+function _mcpFindJob(doc, id) {
+  const key = _mcpStr(id, "job_id", 40, true);
+  const job = doc.jobs.find(j => j && String(j.id) === key);
+  if (!job) throw err(404, "No job with id " + key + " in your tracker. Use list_jobs to see ids.");
+  return job;
+}
+function _mcpJobLine(j) {
+  const day = (ms) => (ms ? new Date(ms).toISOString().slice(0, 10) : "");
+  let l = `- [${j.id}] ${j.title || "Untitled"} at ${j.company || "Unknown"} | ${j.status || "Saved"}`;
+  if (j.location) l += ` | ${j.location}`;
+  if (j.addedAt) l += ` | added ${day(j.addedAt)}`;
+  if (j.statusAt && j.statusAt !== j.addedAt) l += ` | status since ${day(j.statusAt)}`;
+  if (j.url) l += `\n  Link: ${j.url}`;
+  return l;
+}
+async function _mcpWriteLimit(env, email) {
+  if (await checkRateLimit(env.RL_AI, "mcp-tracker:" + email)) throw err(429, "Too many tracker changes. Please wait a minute and try again.");
+}
 
 const MCP_CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -6676,7 +6979,14 @@ const MCP_TEMPLATES = [
 ];
 
 // Call an internal /ai/{action} handler with a synthetic authenticated request.
-async function _mcpCallAi(action, body, authHeader, env) {
+// A connector token is not a session, so it is swapped for a 60-second in-process
+// session for the same account (never returned to the client).
+async function _mcpCallAi(action, body, c) {
+  let authHeader = c.authHeader;
+  if (c.auth && c.auth.kind === "connector") {
+    authHeader = "Bearer " + await signToken({ email: c.auth.email, exp: Math.floor(Date.now() / 1000) + 60 }, c.env.JWT_SECRET);
+  }
+  const env = c.env;
   const r = new Request("https://applio/ai/" + action, {
     method: "POST",
     headers: { "Authorization": authHeader, "Content-Type": "application/json" },
@@ -6737,6 +7047,7 @@ const MCP_TOOLS = [
       }
       if (s.wins.length) out.push("What's working:\n- " + s.wins.join("\n- "));
       if (s.issues.length) out.push("How to improve:\n- " + s.issues.join("\n- "));
+      out.push("This score is a heuristic estimate from keyword, formatting and content checks. It is not a guarantee that any ATS will accept the resume.");
       out.push("Build or fix your resume free at https://appliohq.com");
       return out.join("\n\n");
     },
@@ -6770,7 +7081,7 @@ const MCP_TOOLS = [
       resume: { type: "string", description: "The full resume text" },
       job_description: { type: "string", description: "The job description to tailor for" },
     }, required: ["resume", "job_description"] },
-    run: (a, c) => _mcpCallAi("tailor", { resume: a.resume, jd: a.job_description }, c.authHeader, c.env),
+    run: (a, c) => _mcpCallAi("tailor", { resume: a.resume, jd: a.job_description }, c),
   },
   {
     name: "generate_cover_letter",
@@ -6781,7 +7092,7 @@ const MCP_TOOLS = [
       job_description: { type: "string", description: "The job description" },
       company: { type: "string", description: "Company name (optional)" },
     }, required: ["resume", "job_description"] },
-    run: (a, c) => _mcpCallAi("letter", { resume: a.resume, jd: a.job_description, company: a.company || "" }, c.authHeader, c.env),
+    run: (a, c) => _mcpCallAi("letter", { resume: a.resume, jd: a.job_description, company: a.company || "" }, c),
   },
   {
     name: "improve_bullets",
@@ -6791,7 +7102,7 @@ const MCP_TOOLS = [
       bullets: { type: "string", description: "Resume bullet points to improve, one per line" },
       role: { type: "string", description: "Target job title for context (optional)" },
     }, required: ["bullets"] },
-    run: (a, c) => _mcpCallAi("improve", { text: a.bullets, section: "experience", target: "experience", role: a.role || "" }, c.authHeader, c.env),
+    run: (a, c) => _mcpCallAi("improve", { text: a.bullets, section: "experience", target: "experience", role: a.role || "" }, c),
   },
   {
     name: "interview_prep",
@@ -6802,7 +7113,7 @@ const MCP_TOOLS = [
       job_description: { type: "string", description: "The job description (optional)" },
       resume: { type: "string", description: "Candidate resume for personalized questions (optional)" },
     }, required: ["role"] },
-    run: (a, c) => _mcpCallAi("interview", { role: a.role, jd: a.job_description || "", resume: a.resume || "" }, c.authHeader, c.env),
+    run: (a, c) => _mcpCallAi("interview", { role: a.role, jd: a.job_description || "", resume: a.resume || "" }, c),
   },
   {
     name: "career_coach",
@@ -6812,9 +7123,114 @@ const MCP_TOOLS = [
       message: { type: "string", description: "Your career question" },
       resume: { type: "string", description: "Resume for context (optional)" },
     }, required: ["message"] },
-    run: (a, c) => _mcpCallAi("assistant", { message: a.message, resume: a.resume || "" }, c.authHeader, c.env),
+    run: (a, c) => _mcpCallAi("assistant", { message: a.message, resume: a.resume || "" }, c),
+  },
+  {
+    name: "list_jobs",
+    description: "List the jobs in your own Applio job tracker, newest first, with each job's id, status, and dates. Needs a connector token with tracker access (made at appliohq.com/connect).",
+    scope: "tracker:read",
+    annotations: { title: "List my tracked jobs", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    inputSchema: { type: "object", properties: {
+      status: { type: "string", enum: MCP_JOB_STATUSES, description: "Only jobs with this status (optional)" },
+      limit: { type: "number", description: "How many to return, 1-50 (default 20)" },
+    } },
+    run: async (a, c) => {
+      const doc = await _mcpReadJobs(c.env, c.auth.email);
+      const all = doc ? doc.jobs.filter(j => j && typeof j === "object") : [];
+      const status = a.status ? _mcpStatus(a.status) : "";
+      const list = status ? all.filter(j => (j.status || "Saved") === status) : all;
+      if (!list.length) return status ? `No ${status} jobs in your tracker.` : "Your tracker is empty. Use save_job to add one.";
+      const limit = Math.max(1, Math.min(50, Math.floor(Number(a.limit) || 20)));
+      const shown = list.slice(0, limit);
+      return `${list.length} job${list.length === 1 ? "" : "s"}${status ? " with status " + status : ""} in your tracker` +
+        (shown.length < list.length ? ` (showing ${shown.length})` : "") + ":\n" + shown.map(_mcpJobLine).join("\n") +
+        `\n\nOpen your tracker: ${_MCP_TRACKER}`;
+    },
+  },
+  {
+    name: "save_job",
+    description: "Save a job to your own Applio job tracker. If the same link, or the same title and company, is already saved, the existing entry is returned instead of a duplicate. Needs a connector token with permission to save and update jobs.",
+    scope: "tracker:write",
+    annotations: { title: "Save a job to my tracker", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    inputSchema: { type: "object", properties: {
+      title: { type: "string", description: "Job title (max 200 characters)" },
+      company: { type: "string", description: "Company name (max 200 characters)" },
+      url: { type: "string", description: "Link to the posting, http or https (optional)" },
+      location: { type: "string", description: "Location (optional, max 200 characters)" },
+      notes: { type: "string", description: "Notes (optional, max 2000 characters)" },
+      status: { type: "string", enum: MCP_JOB_STATUSES, description: "Starting status (default Saved)" },
+    }, required: ["title", "company"] },
+    run: async (a, c) => {
+      const title = _mcpStr(a.title, "title", 200, true);
+      const company = _mcpStr(a.company, "company", 200, true);
+      const url = _mcpUrl(a.url);
+      const location = _mcpStr(a.location, "location", 200, false);
+      const notesIn = _mcpStr(a.notes, "notes", 2000, false);
+      const status = _mcpStatus(a.status, "Saved");
+      await _mcpWriteLimit(c.env, c.auth.email);
+      const doc = await _mcpJobsForWrite(c.env, c.auth.email);
+      const lc = (s) => String(s || "").trim().toLowerCase();
+      const dup = doc.jobs.find(j => j && ((url && j.url === url) || (lc(j.title) === lc(title) && lc(j.company) === lc(company))));
+      if (dup) return "Already in your tracker, nothing changed:\n" + _mcpJobLine(dup);
+      // The tracker shows links inside notes today, so the link goes there too.
+      const notes = url && !notesIn.includes(url) ? (notesIn ? notesIn + "\n" + url : url) : notesIn;
+      const now = Date.now();
+      const maxId = doc.jobs.reduce((m, j) => Math.max(m, Number(j && j.id) || 0), 0);
+      const job = { id: Math.max(now, maxId + 1), addedAt: now, statusAt: now, title, company, location, status, notes };
+      if (url) job.url = url;
+      job.source = "mcp";
+      doc.jobs.unshift(job);
+      await _mcpWriteJobs(c.env, c.auth.email, doc);
+      return "Saved to your tracker:\n" + _mcpJobLine(job) + `\n\nOpen your tracker: ${_MCP_TRACKER}`;
+    },
+  },
+  {
+    name: "update_job_status",
+    description: "Change the status of a job in your own Applio tracker (Saved, Applied, Interviewing, Offer, Rejected). Returns the status before and after. Confirm the change with the user first. Needs a connector token with permission to save and update jobs.",
+    scope: "tracker:write",
+    annotations: { title: "Change a tracked job's status", readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    inputSchema: { type: "object", properties: {
+      job_id: { type: ["string", "number"], description: "The job's id from list_jobs or save_job" },
+      status: { type: "string", enum: MCP_JOB_STATUSES, description: "The new status" },
+    }, required: ["job_id", "status"] },
+    run: async (a, c) => {
+      const status = _mcpStatus(a.status);
+      await _mcpWriteLimit(c.env, c.auth.email);
+      const doc = await _mcpJobsForWrite(c.env, c.auth.email);
+      const job = _mcpFindJob(doc, a.job_id);
+      const before = job.status || "Saved";
+      if (before === status) return `No change: ${job.title} at ${job.company} is already ${status}.`;
+      job.status = status;
+      job.statusAt = Date.now();
+      await _mcpWriteJobs(c.env, c.auth.email, doc);
+      return `Status changed for ${job.title} at ${job.company}: ${before} -> ${status}.`;
+    },
+  },
+  {
+    name: "add_job_note",
+    description: "Add a dated note to a job in your own Applio tracker. Existing notes are kept; the new note is added at the end. Needs a connector token with permission to save and update jobs.",
+    scope: "tracker:write",
+    annotations: { title: "Add a note to a tracked job", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    inputSchema: { type: "object", properties: {
+      job_id: { type: ["string", "number"], description: "The job's id from list_jobs or save_job" },
+      note: { type: "string", description: "The note to add (max 1000 characters)" },
+    }, required: ["job_id", "note"] },
+    run: async (a, c) => {
+      const note = _mcpStr(a.note, "note", 1000, true);
+      await _mcpWriteLimit(c.env, c.auth.email);
+      const doc = await _mcpJobsForWrite(c.env, c.auth.email);
+      const job = _mcpFindJob(doc, a.job_id);
+      const line = `[${new Date().toISOString().slice(0, 10)}] ${note}`;
+      const prev = job.notes == null ? "" : String(job.notes);
+      const next = prev ? prev + "\n" + line : line;
+      if (next.length > MCP_NOTES_MAX) throw err(400, "This job's notes are full. Shorten them at " + _MCP_TRACKER + " first.");
+      job.notes = next;
+      await _mcpWriteJobs(c.env, c.auth.email, doc);
+      return `Note added to ${job.title} at ${job.company}:\n${line}`;
+    },
   },
 ];
+const MCP_READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true };
 
 async function handleMcp(req, env) {
   if (req.method === "OPTIONS") return new Response(null, { headers: MCP_CORS });
@@ -6847,24 +7263,40 @@ async function handleMcp(req, env) {
         protocolVersion: pv,
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "Applio", version: "1.0.0" },
-        instructions: "Applio is a free AI resume toolkit. Use search_jobs to find openings, ats_score to check a resume against a job, extract_job_keywords to tailor, and list_resume_templates to recommend a layout. Account tools (tailor_resume, generate_cover_letter, improve_bullets, interview_prep, career_coach) need an Applio token.",
+        instructions: "Applio is a free AI resume toolkit for job seekers. Use search_jobs to find openings, ats_score to check a resume against a job (a heuristic estimate, not a guarantee), extract_job_keywords to tailor, and list_resume_templates to recommend a layout. Account tools (tailor_resume, generate_cover_letter, improve_bullets, interview_prep, career_coach) need an Applio token. Tracker tools (list_jobs, save_job, update_job_status, add_job_note) work only on the user's own tracker and only if they granted tracker access when making their connector token; confirm status changes with the user before calling update_job_status.",
       });
     }
     if (typeof method === "string" && method.startsWith("notifications/")) return null; // notifications get no response
     if (method === "ping") return mcpResult(id, {});
     if (method === "tools/list") {
-      return mcpResult(id, { tools: MCP_TOOLS.map(t => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })) });
+      return mcpResult(id, { tools: MCP_TOOLS.map(t => ({ name: t.name, description: t.description, inputSchema: t.inputSchema,
+        annotations: t.annotations || { ...MCP_READ_ONLY, openWorldHint: t.name === "search_jobs" } })) });
     }
     if (method === "tools/call") {
       const name = m.params && m.params.name;
-      const args = (m.params && m.params.arguments) || {};
+      const rawArgs = m.params && m.params.arguments;
+      const args = rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs) ? rawArgs : {};
       const tool = MCP_TOOLS.find(t => t.name === name);
       if (!tool) return mcpErr(id, -32602, "Unknown tool: " + name);
-      if (tool.needsAuth && !authHeader) {
-        return mcpResult(id, { content: [{ type: "text", text: "This tool needs your Applio account. Add your Applio token to the connector (Authorization: Bearer <token>, or add ?token=<token> to the connector URL). Get your token and setup steps at " + _MCP_CONNECT + " ." }] });
+      const scope = tool.scope || (tool.needsAuth ? "ai" : null);
+      if (scope && !authHeader) {
+        return mcpResult(id, { content: [{ type: "text", text: scope === "ai"
+          ? "This tool needs your Applio account. Add your Applio token to the connector (Authorization: Bearer <token>, or add ?token=<token> to the connector URL). Get your token and setup steps at " + _MCP_CONNECT + " ."
+          : "This tool works on your own Applio job tracker. Make a connector URL with tracker access at " + _MCP_CONNECT + " and use it for this connector." }] });
+      }
+      let auth = null;
+      if (scope) {
+        auth = await _mcpAuth(authHeader, env);
+        if (!auth || auth.error) {
+          return mcpResult(id, { content: [{ type: "text", text: "Your Applio token is missing, invalid, expired, or was revoked. Make a new connector URL at " + _MCP_CONNECT + " ." }], isError: true });
+        }
+        if (!auth.scopes.includes(scope)) {
+          const what = scope === "tracker:write" ? "save and update jobs in your tracker" : "view your tracker";
+          return mcpResult(id, { content: [{ type: "text", text: "This connector was not given permission to " + what + ". To allow it, make a new connector URL at " + _MCP_CONNECT + " with that box ticked, and replace the URL in your connector settings." }], isError: true });
+        }
       }
       try {
-        const text = await tool.run(args, { env, authHeader, ip });
+        const text = await tool.run(args, { env, authHeader, auth, ip });
         return mcpResult(id, { content: [{ type: "text", text: String(text) }] });
       } catch (e) {
         const msgText = (e && e.status === 401) ? "Your Applio token is missing or invalid. Re-copy it from " + _MCP_CONNECT + " ."

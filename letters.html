@@ -35,7 +35,7 @@
     "Multiple letter types (cover, resignation, reference, networking, follow-up)",
     "AI writes letter from your resume and context",
     "Tone customization",
-    "Export to PDF, copy to clipboard"
+    "Export to PDF in a design that matches your resume template, copy to clipboard"
   ],
   "offers": {
     "@type": "Offer",
@@ -188,6 +188,7 @@
 <script src="js/notify.js"></script>
 <script src="js/plan.js"></script>
 <script src="js/health-badge.js"></script>
+<script src="js/letter-designs.js"></script>
 <script>
 const API = window.HIREFLOW_CONFIG.API_URL;
 const TOKEN = localStorage.getItem('hf_token');
@@ -286,6 +287,8 @@ function _renderLetter(text){
   document.getElementById('cl-actions').style.display = 'flex';
   document.getElementById('cl-body').innerHTML =
     '<div class="cl-paper" id="cl-paper" contenteditable="true" spellcheck="true">' + esc(text) + '</div>';
+  if (window.LetterDesigns) LetterDesigns.mount({ actions: document.getElementById('cl-actions'), getResume: _resume,
+    getText: function(){ var el = document.getElementById('cl-paper'); return el ? el.innerText : lastLetter; } });
 }
 
 async function generate(){
@@ -357,12 +360,12 @@ document.addEventListener('click', function(e){
   await loadCurrentUser();
   document.getElementById('cl-title').innerHTML = ICON('doc') + ' <span>Letter Writer</span>';
   document.getElementById('cl-copy').innerHTML = ICON('check','ico ico-sm') + ' <span>Copy</span>';
-  document.getElementById('cl-download').innerHTML = ICON('download','ico ico-sm') + ' <span>Download</span>';
+  document.getElementById('cl-download').innerHTML = ICON('download','ico ico-sm') + ' <span>Download .txt</span>';
   document.getElementById('cl-regen').innerHTML = ICON('bolt','ico ico-sm') + ' <span>Regenerate</span>';
   // Pre-fill the sender's name from the resume if we have it.
   try {
     const rz = _resume();
-    const nm = rz && (rz.name || (rz.personal && rz.personal.name));
+    const nm = rz && (rz.name || (rz.personal && (rz.personal.fullName || rz.personal.name)));
     if (nm) document.getElementById('cl-name').value = nm;
   } catch (e) {}
   _syncType();

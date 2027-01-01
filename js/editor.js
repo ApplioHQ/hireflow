@@ -659,7 +659,8 @@ function renderTemplateSection() {
         <h2>${ICON('doc')} Templates</h2>
         <span class="pill">${TEMPLATE_DEFS.length} templates</span>
       </div>
-      <p class="muted-text" style="font-size:13px; margin-bottom:18px;">Choose a style, grouped by what you're applying for. Colors and fonts are in Customize.</p>
+      <p class="muted-text" style="font-size:13px; margin-bottom:${IS_ANON ? '8' : '18'}px;">Choose a style, grouped by what you're applying for. Colors and fonts are in Customize.</p>
+      ${IS_ANON ? '<p class="small-text muted-text tpl-anon-note" style="margin-bottom:18px;">Without an account you can use Harvard and Modern. The other ' + (TEMPLATE_DEFS.length - ANON_FREE_TEMPLATES.length) + ' templates, saving, and PDF download need a free account (no credit card).</p>' : ''}
       ${(typeof TEMPLATE_CATEGORIES !== 'undefined' ? TEMPLATE_CATEGORIES : [null]).map(cat => {
         const items = TEMPLATE_DEFS.filter(t => (cat ? t.cat === cat : true));
         if (!items.length) return '';
@@ -683,7 +684,12 @@ function renderTemplateSection() {
     </div>`;
 }
 function selectTemplate(id) {
-  if (_tplLocked(id)) { _promptSignup('unlock all ' + TEMPLATE_DEFS.length + ' templates'); return; }
+  if (_tplLocked(id)) {
+    // Remember the pick so it is applied right after signup instead of being lost.
+    try { localStorage.setItem('hf_signup_tpl', id); } catch (_) {}
+    _promptSignup('use this template (all ' + TEMPLATE_DEFS.length + ' templates are free with an account)');
+    return;
+  }
   resume.template = id; save(); renderMain();
   track('template_select', { variant: id });
 }
@@ -6702,13 +6708,26 @@ async function _hydrateFromCloud() {
   _ensureCustomSections();
   hydrate();
   renderCustomNav();
-  // Apply template from signup flow (?tpl= param persisted through login)
-  var _signupTpl = localStorage.getItem('hf_signup_tpl');
+  // Apply a chosen template: editor?tpl=<id> from a template page, or hf_signup_tpl
+  // persisted through signup. A guest-locked choice stays pending until they sign up.
+  var _urlTpl = null;
+  try { _urlTpl = new URLSearchParams(location.search).get('tpl'); } catch (_) {}
+  var _signupTpl = _urlTpl || localStorage.getItem('hf_signup_tpl');
+  if (_urlTpl) {
+    window._editorUrlTpl = _urlTpl;   // template-picker.js may run after the URL is cleaned
+    try { var _tq = new URLSearchParams(location.search); _tq.delete('tpl'); var _tqs = _tq.toString(); history.replaceState(null, '', 'editor' + (_tqs ? '?' + _tqs : '')); } catch (_) {}
+  }
   if (_signupTpl) {
-    localStorage.removeItem('hf_signup_tpl');
-    if (TEMPLATE_DEFS.some(function (t) { return t.id === _signupTpl; }) && !_tplLocked(_signupTpl)) {
+    var _tplDef = TEMPLATE_DEFS.find(function (t) { return t.id === _signupTpl; });
+    if (_tplDef && !_tplLocked(_signupTpl)) {
+      localStorage.removeItem('hf_signup_tpl');
       resume.template = _signupTpl;
       save();
+    } else if (_tplDef) {
+      try { localStorage.setItem('hf_signup_tpl', _signupTpl); } catch (_) {}
+      if (_urlTpl && typeof toast === 'function') toast(_tplDef.name + ' needs a free account. We will apply it when you sign up; meanwhile you can build in Harvard or Modern.', { type: 'info', duration: 6000 });
+    } else {
+      localStorage.removeItem('hf_signup_tpl');
     }
   }
   renderMain();

@@ -74,7 +74,7 @@ function _afterAuthDest(role, fallback) {
   if (role === 'admin' || role === 'super') return 'admin';
   let after = '';
   try { after = localStorage.getItem('hf_after_signup') || ''; localStorage.removeItem('hf_after_signup'); } catch (e) {}
-  if (after === 'export') return 'export';
+  if (after === 'export' || after === 'cover-letter') return after;
   if (localStorage.getItem('hf_pending_import')) return 'editor';
   return fallback;
 }

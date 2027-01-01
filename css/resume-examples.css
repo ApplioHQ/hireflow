@@ -345,6 +345,8 @@ html.light-mode .rx-fact { color: var(--muted); background: var(--bg-2); border-
   pointer-events: none;
   z-index: 2;
 }
+.rx-acct { font-size: 13px; color: rgba(255,255,255,.72); margin: 10px 0 0; max-width: 460px; line-height: 1.5; }
+html.light-mode .rx-acct { color: var(--muted); }
 .rx-live {
   position: absolute;
   top: 12px;
@@ -566,3 +568,17 @@ html.light-mode .rx-fact { color: var(--muted); background: var(--bg-2); border-
   .pn-nav { flex-direction: column; }
   .pn-link { max-width: 100%; }
 }
+
+/* Experience-level tag on level-specific examples (entry level, senior) */
+.rx-level { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #c7d2fe; background: rgba(99,102,241,.18); border: 1px solid rgba(99,102,241,.35); border-radius: 999px; padding: 2px 9px; margin-right: 8px; vertical-align: 1px; }
+html.light-mode .rx-level { color: var(--accent-text, #4f46e5); background: rgba(99,102,241,.1); }
+.rx-sample-note { margin-top: 10px; }
+/* Examples index: browse by experience level */
+.ex-levels { margin-top: 28px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.ex-level-card { border: 1px solid var(--border); border-radius: 15px; background: var(--bg-1); padding: 16px 18px; }
+.ex-level-card h2 { font-size: 16px; font-weight: 800; margin: 0 0 4px; }
+.ex-level-card p { font-size: 13px; color: var(--muted); margin: 0 0 10px; }
+.ex-level-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.ex-level-links a { font-size: 13px; font-weight: 600; color: var(--text); border: 1px solid var(--border); border-radius: 999px; padding: 6px 11px; text-decoration: none; }
+.ex-level-links a:hover { border-color: var(--accent); }
+@media (max-width: 700px) { .ex-levels { grid-template-columns: 1fr; } }

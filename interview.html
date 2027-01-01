@@ -73,7 +73,25 @@
   .ip-jd-toggle svg { width: 14px; height: 14px; transition: transform var(--dur) var(--ease); }
   .ip-jd-toggle.open svg { transform: rotate(180deg); }
   .ip-jd-area { max-height: 0; overflow: hidden; transition: max-height .3s var(--ease-out); }
-  .ip-jd-area.open { max-height: 200px; }
+  .ip-jd-area.open { max-height: 640px; }
+  .ip-jd-area:not(.open) { visibility: hidden; }
+  .ip-jd-hint { font-size: 12px; color: var(--muted); margin: 6px 0 0; line-height: 1.5; }
+  .ip-anon-note { font-size: 12.5px; color: var(--muted); margin: 10px 0 0; }
+  /* Prep kit */
+  .ip-kit-sec { margin-top: 22px; }
+  .ip-kit-sec:first-of-type { margin-top: 6px; }
+  .ip-kit-sec h3 { font-size: 15px; font-weight: 700; margin: 0 0 6px; display: flex; align-items: center; gap: 8px; }
+  .ip-kit-label { display: inline-block; font-size: 11.5px; font-weight: 600; color: var(--warning-text); background: var(--warning-soft); border-radius: var(--r-full); padding: 3px 10px; margin: 0 0 10px; line-height: 1.45; }
+  .ip-kit-card { background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-md); padding: 14px 16px; margin-bottom: 10px; font-size: 13.5px; line-height: 1.6; }
+  .ip-kit-card h4 { font-size: 13.5px; font-weight: 700; margin: 0 0 2px; }
+  .ip-kit-card .ip-kit-src { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+  .ip-kit-card dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; }
+  .ip-kit-card dt { font-weight: 700; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; padding-top: 2px; }
+  .ip-kit-card dd { margin: 0; }
+  @media (max-width: 560px) { .ip-kit-card dl { grid-template-columns: 1fr; } .ip-kit-card dt { padding-top: 6px; } }
+  .ip-kit-card ul { margin: 4px 0 0; padding-left: 18px; }
+  .ip-kit-ph { background: var(--warning-soft); color: var(--warning-text); border-radius: 4px; padding: 0 3px; font-weight: 600; }
+  .ip-kit-empty { font-size: 13px; color: var(--muted); }
 
   /* ---- Feature cards ---- */
   .ip-features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 24px 0; }
@@ -203,7 +221,7 @@
   <div id="ip-intro">
     <div class="ip-hero-head">
       <h1 id="ip-title"></h1>
-      <p>Practice interview questions tailored to your resume, then get scored AI feedback on your answers.</p>
+      <p>Practice interview questions tailored to your resume, get scored AI feedback, then build a prep kit with a company brief, STAR stories, and drafted answers.</p>
     </div>
 
     <!-- Inline form -->
@@ -224,15 +242,26 @@
       <button type="button" class="ip-chip" onclick="pickRole(this)">Consultant</button>
     </div>
 
-    <button type="button" class="ip-jd-toggle" id="jd-toggle" onclick="toggleJd()">
+    <button type="button" class="ip-jd-toggle" id="jd-toggle" onclick="toggleJd()" aria-expanded="false" aria-controls="jd-area">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-      Add a job description for more targeted questions
+      Add the job description and company for targeted questions and a company brief
     </button>
     <div class="ip-jd-area" id="jd-area">
       <div class="ip-field" style="margin-top:8px;">
+        <label for="jd">Job description</label>
         <textarea id="jd" rows="4" placeholder="Paste the job description here for more targeted questions..."></textarea>
       </div>
+      <div class="ip-field" style="margin-top:10px;">
+        <label for="ip-company">Company <span style="font-weight:400;">(optional)</span></label>
+        <input id="ip-company" placeholder="e.g. Example Co" autocomplete="organization">
+      </div>
+      <div class="ip-field" style="margin-top:10px;">
+        <label for="ip-notes">Your notes about the company <span style="font-weight:400;">(optional)</span></label>
+        <textarea id="ip-notes" rows="3" placeholder="Things you learned from the recruiter, the company site, or people who work there..."></textarea>
+      </div>
+      <p class="ip-jd-hint">The company brief only uses what you paste here. Applio does not look up the company, so it can't add facts you didn't give it.</p>
     </div>
+    <p class="ip-anon-note" id="ip-anon-note" hidden>Free and unlimited. Generating questions needs a free Applio account, so you'll be asked to sign up when you click Generate.</p>
 
     <!-- Feature cards -->
     <div class="ip-features">
@@ -306,6 +335,7 @@ function hideAILoading() { aiLoadingDone(); }
 var API = window.HIREFLOW_CONFIG.API_URL;
 var TOKEN = localStorage.getItem('hf_token');
 var IS_ANON = !TOKEN; if (IS_ANON) window.addEventListener('load', initAnonTopbar);
+if (IS_ANON) document.getElementById('ip-anon-note').hidden = false;
 function _track(name, meta) { if (!TOKEN) return; fetch(API + '/track', { method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+TOKEN}, body:JSON.stringify({name,meta}) }).catch(function(){}); }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]); }); }
 
@@ -315,6 +345,7 @@ function toggleJd() {
   var tog = document.getElementById('jd-toggle');
   area.classList.toggle('open');
   tog.classList.toggle('open');
+  tog.setAttribute('aria-expanded', area.classList.contains('open') ? 'true' : 'false');
 }
 function signOut() { localStorage.removeItem('hf_token'); location.href = '/'; }
 
@@ -322,6 +353,7 @@ async function generate() {
   if (IS_ANON) { promptSignup('generate your interview questions'); return; }
   var role = document.getElementById('role').value.trim();
   var jd = document.getElementById('jd').value.trim();
+  _practiceCtx = { role: role, jobDescription: jd, company: document.getElementById('ip-company').value.trim(), companyNotes: document.getElementById('ip-notes').value.trim() };
   if (!role) { toast('Enter a role first', { type: 'warn' }); document.getElementById('role').focus(); return; }
   var resume; try { resume = JSON.parse(localStorage.getItem('hf_resume') || '{}'); } catch(e) { resume = {}; }
   var intro = document.getElementById('ip-intro'); if (intro) intro.style.display = 'none';
@@ -374,12 +406,14 @@ var _practiceTimer = null;
 var _practiceStart = null;
 var _practiceAnswers = {};
 var _practiceFeedback = {};
+var _practiceKit = null;
+var _practiceCtx = {};
 var _PRACTICE_KEY = 'hf_interview_session';
 
 function _persistPractice() {
   try {
     localStorage.setItem(_PRACTICE_KEY, JSON.stringify({
-      qs: _practiceQs, answers: _practiceAnswers, feedback: _practiceFeedback, idx: _practiceIdx
+      qs: _practiceQs, answers: _practiceAnswers, feedback: _practiceFeedback, idx: _practiceIdx, kit: _practiceKit, ctx: _practiceCtx
     }));
   } catch(e) {}
 }
@@ -409,7 +443,7 @@ function _resumePractice() {
 
 function _discardSession() {
   try { localStorage.removeItem(_PRACTICE_KEY); } catch(e) {}
-  _practiceQs = []; _practiceAnswers = {}; _practiceFeedback = {}; _practiceIdx = 0;
+  _practiceQs = []; _practiceAnswers = {}; _practiceFeedback = {}; _practiceIdx = 0; _practiceKit = null; _practiceCtx = {};
   var b = document.getElementById('_resume-banner'); if (b) b.remove();
 }
 
@@ -444,6 +478,7 @@ function _startPracticeMode(questions) {
   _practiceIdx = 0;
   _practiceAnswers = {};
   _practiceFeedback = {};
+  _practiceKit = null;
   _persistPractice();
   _renderPracticeQuestion();
 }
@@ -485,7 +520,10 @@ function _renderPracticeQuestion() {
   if (q.tip) {
     html += '<details class="ip-tip" open><summary>'+ICON('sparkle','ico ico-sm')+' Coaching tip</summary><p>'+esc(q.tip)+'</p></details>';
   }
-  html += '<button class="btn btn-ghost btn-sm" id="_pall" style="margin-top:14px;">'+ICON('clipboard','ico ico-sm')+' All Questions</button>';
+  html += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">'
+    + '<button class="btn btn-ghost btn-sm" id="_pall">'+ICON('clipboard','ico ico-sm')+' All Questions</button>'
+    + '<button class="btn btn-secondary btn-sm" id="_pkit">'+ICON('sparkle','ico ico-sm')+' '+(_practiceKit ? 'Open prep kit' : 'Build prep kit')+'</button>'
+    + '</div>';
   html += '</div>';
 
   // Right column: answer area + feedback
@@ -608,6 +646,8 @@ function _renderPracticeQuestion() {
   if (prevBtn) prevBtn.addEventListener('click', function() { clearInterval(_practiceTimer); _practiceIdx--; _renderPracticeQuestion(); });
   if (nextBtn) nextBtn.addEventListener('click', function() { clearInterval(_practiceTimer); _practiceIdx++; _renderPracticeQuestion(); });
   if (allBtn) allBtn.addEventListener('click', _renderAllQuestions);
+  var kitBtn = document.getElementById('_pkit');
+  if (kitBtn) kitBtn.addEventListener('click', function() { _practiceKit ? _renderKit() : _buildKit(); });
 }
 
 function _renderAllQuestions() {
@@ -617,7 +657,8 @@ function _renderAllQuestions() {
   var html = '<div class="ip-practice-card">'
     + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">'
     + '<h3 style="font-size:16px;font-weight:700;">All Questions ('+_practiceQs.length+')</h3>'
-    + '<button class="btn btn-ghost btn-xs" onclick="_renderPracticeQuestion()">'+ICON('arrowLeft','ico ico-sm')+' Back to practice</button>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-secondary btn-xs" onclick="_practiceKit ? _renderKit() : _buildKit()">'+ICON('sparkle','ico ico-sm')+' Prep kit</button>'
+    + '<button class="btn btn-ghost btn-xs" onclick="_renderPracticeQuestion()">'+ICON('arrowLeft','ico ico-sm')+' Back to practice</button></div>'
     + '</div>';
 
   html += _practiceQs.map(function(q2, i) {
@@ -636,6 +677,128 @@ function _renderAllQuestions() {
 
   html += '</div>';
   res.innerHTML = html;
+}
+
+// ── Prep kit: company brief, STAR stories, drafted answers ──
+async function _buildKit() {
+  if (IS_ANON) { promptSignup('build your interview prep kit'); return; }
+  _saveCurrentAnswer();
+  clearInterval(_practiceTimer);
+  var resume; try { resume = JSON.parse(localStorage.getItem('hf_resume') || '{}'); } catch(e) { resume = {}; }
+  // Fields stay filled while practicing; Exit shows them again for edits before a rebuild.
+  var f = function(id, k) { var v = document.getElementById(id).value.trim(); return v || (_practiceCtx && _practiceCtx[k]) || ''; };
+  var ctx = { role: f('role', 'role'), company: f('ip-company', 'company'), jobDescription: f('jd', 'jobDescription'), companyNotes: f('ip-notes', 'companyNotes') };
+  var res = document.getElementById('results');
+  res.innerHTML = (typeof skeleton === 'function') ? skeleton('analysis') : '';
+  showAILoading('Building your prep kit...');
+  try {
+    var r = await fetch(API + '/ai/interview-kit', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json','Authorization':'Bearer '+TOKEN},
+      body: JSON.stringify({ role: ctx.role, company: ctx.company, jobDescription: ctx.jobDescription,
+        companyNotes: ctx.companyNotes, resume: resume, questions: _practiceQs.slice(0, 5).map(function(q){ return q.question; }) })
+    });
+    hideAILoading();
+    if (!r.ok) throw new Error(r.status === 429 ? 'Too many requests at once. This is a short pause, not a usage limit. Wait a few seconds and try again.' : 'The AI is busy right now. Give it a few seconds and try again.');
+    _practiceKit = await r.json();
+    _persistPractice();
+    _renderKit();
+    _track('interview_prep_open', { variant: 'kit' });
+  } catch(e) {
+    hideAILoading();
+    res.innerHTML = '<div class="ip-practice-card" role="alert" style="text-align:center;padding:40px 20px;">'
+      + '<h4 style="margin-bottom:6px;color:var(--danger);">Could not build the prep kit</h4><p style="font-size:13px;color:var(--muted);">'+esc(e instanceof TypeError ? 'Could not reach Applio. Check your connection and try again.' : (e.message||'Please try again.'))+'</p>'
+      + '<button class="btn btn-ghost btn-sm" style="margin-top:12px;" onclick="_renderPracticeQuestion()">Back to practice</button></div>';
+  }
+}
+
+// Escape, then highlight [placeholders] the user must fill in.
+function _kitText(s) { return esc(s).replace(/\[[^\]\n]{1,40}\]/g, function(m){ return '<mark class="ip-kit-ph">'+m+'</mark>'; }); }
+function _kitList(items) { return (items && items.length) ? '<ul>' + items.map(function(x){ return '<li>'+_kitText(x)+'</li>'; }).join('') + '</ul>' : ''; }
+
+function _kitPlainText(k) {
+  var out = [];
+  if (k.brief) {
+    out.push('COMPANY BRIEF (AI-generated from the job description and your notes. Verify before use.)', k.brief.summary || '');
+    [['Priorities', k.brief.priorities], ['Talking points', k.brief.talkingPoints], ['Questions to ask', k.brief.questionsToAsk]].forEach(function(p){
+      if (p[1] && p[1].length) out.push('', p[0] + ':', p[1].map(function(x){ return '- ' + x; }).join('\n'));
+    });
+    out.push('');
+  }
+  if (k.stories && k.stories.length) {
+    out.push('STAR STORIES (drafted from your resume. Fill in the [brackets].)');
+    k.stories.forEach(function(s){ out.push('', s.title + (s.sourceRole ? ' (' + s.sourceRole + ')' : ''), 'Situation: ' + s.situation, 'Task: ' + s.task, 'Action: ' + s.action, 'Result: ' + s.result); });
+    out.push('');
+  }
+  if (k.answers && k.answers.length) {
+    out.push('DRAFTED ANSWERS (rehearse in your own words)');
+    k.answers.forEach(function(a){ out.push('', 'Q: ' + a.question, a.answer); });
+  }
+  return out.join('\n').trim();
+}
+
+function _renderKit() {
+  var k = _practiceKit || {};
+  var res = document.getElementById('results');
+  var html = '<div class="ip-practice-card" id="ip-kit">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px;">'
+    + '<h2 style="font-size:18px;font-weight:700;">Your prep kit</h2>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;">'
+    + '<button class="btn btn-secondary btn-xs" id="_kcopy">'+ICON('clipboard','ico ico-sm')+' Copy kit</button>'
+    + '<button class="btn btn-ghost btn-xs" id="_krebuild">'+ICON('bolt','ico ico-sm')+' Rebuild</button>'
+    + '<button class="btn btn-ghost btn-xs" id="_kback">'+ICON('arrowLeft','ico ico-sm')+' Back to practice</button>'
+    + '</div></div>';
+
+  html += '<section class="ip-kit-sec" aria-labelledby="kit-brief-h"><h3 id="kit-brief-h">Company brief</h3>';
+  if (k.brief) {
+    var from = (k.sources && k.sources.jobDescription && k.sources.companyNotes) ? 'the job description and your notes'
+      : (k.sources && k.sources.companyNotes) ? 'your notes' : 'the job description';
+    html += '<p class="ip-kit-label">AI-generated from ' + from + ' only. Applio did not research the company. Verify before you rely on it.</p>'
+      + '<div class="ip-kit-card"><p style="margin:0;">'+_kitText(k.brief.summary || '')+'</p>'
+      + (k.brief.priorities && k.brief.priorities.length ? '<h4 style="margin-top:12px;">What they seem to prioritize</h4>' + _kitList(k.brief.priorities) : '')
+      + (k.brief.talkingPoints && k.brief.talkingPoints.length ? '<h4 style="margin-top:12px;">Your talking points</h4>' + _kitList(k.brief.talkingPoints) : '')
+      + (k.brief.questionsToAsk && k.brief.questionsToAsk.length ? '<h4 style="margin-top:12px;">Questions to ask them</h4>' + _kitList(k.brief.questionsToAsk) : '')
+      + '</div>';
+  } else {
+    html += '<p class="ip-kit-empty">No brief yet. Exit practice, add the job description or your own notes about the company, then come back and rebuild. Applio only summarizes what you provide.</p>';
+  }
+  html += '</section>';
+
+  html += '<section class="ip-kit-sec" aria-labelledby="kit-star-h"><h3 id="kit-star-h">STAR stories</h3>';
+  if (k.stories && k.stories.length) {
+    html += '<p class="ip-kit-label">Drafted only from your resume. Replace each highlighted [placeholder] with a real detail, or cut it.</p>';
+    html += k.stories.map(function(s){
+      return '<div class="ip-kit-card"><h4>'+_kitText(s.title || 'Story')+'</h4>'
+        + (s.sourceRole ? '<div class="ip-kit-src">From: '+esc(s.sourceRole)+(s.usefulFor ? ' - good for: '+esc(s.usefulFor) : '')+'</div>' : '')
+        + '<dl><dt>Situation</dt><dd>'+_kitText(s.situation)+'</dd><dt>Task</dt><dd>'+_kitText(s.task)+'</dd>'
+        + '<dt>Action</dt><dd>'+_kitText(s.action)+'</dd><dt>Result</dt><dd>'+_kitText(s.result)+'</dd></dl></div>';
+    }).join('');
+  } else {
+    html += '<p class="ip-kit-empty">No stories yet. STAR stories come from the experience and projects in your resume. <a href="/editor">Add experience in the editor</a>, then rebuild.</p>';
+  }
+  html += '</section>';
+
+  html += '<section class="ip-kit-sec" aria-labelledby="kit-ans-h"><h3 id="kit-ans-h">Drafted answers</h3>';
+  if (k.answers && k.answers.length) {
+    html += '<p class="ip-kit-label">Drafts to rehearse in your own words, not scripts to read. Check every claim against your real experience.</p>';
+    html += k.answers.map(function(a){
+      var qi = -1;
+      _practiceQs.forEach(function(q, i){ if (qi < 0 && q.question === a.question) qi = i; });
+      return '<div class="ip-kit-card"><h4>'+esc(a.question)+'</h4><p style="margin:6px 0 0;">'+_kitText(a.answer)+'</p>'
+        + (qi >= 0 ? '<button class="btn btn-ghost btn-xs" style="margin-top:8px;" onclick="_practiceIdx='+qi+';_renderPracticeQuestion();">Practice this question</button>' : '')
+        + '</div>';
+    }).join('');
+  } else {
+    html += '<p class="ip-kit-empty">No drafted answers came back. Try Rebuild.</p>';
+  }
+  html += '</section></div>';
+  res.innerHTML = html;
+  document.getElementById('_kback').addEventListener('click', _renderPracticeQuestion);
+  document.getElementById('_krebuild').addEventListener('click', _buildKit);
+  document.getElementById('_kcopy').addEventListener('click', function() {
+    navigator.clipboard.writeText(_kitPlainText(k)).then(function(){ toast('Prep kit copied', {type:'success'}); }, function(){ toast('Could not copy. Select the text instead.', {type:'warn'}); });
+  });
+  try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch(e) { window.scrollTo(0, 0); }
 }
 
 // ── Voice recorder ──
@@ -726,6 +889,8 @@ document.getElementById('role').addEventListener('keydown', function(e) { if (e.
         _practiceAnswers = saved.answers || {};
         _practiceFeedback = saved.feedback || {};
         _practiceIdx = Math.min(saved.idx || 0, saved.qs.length - 1);
+        _practiceKit = saved.kit || null;
+        _practiceCtx = saved.ctx || {};
         _renderResumeBanner();
       }
     } catch(e) {}

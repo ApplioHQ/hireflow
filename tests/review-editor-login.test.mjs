@@ -105,7 +105,7 @@ test('dismissal holds for the session, including after a reload and further edit
 test('guest template picker copy is truthful: free with a free account', { skip }, async t => {
   const p = await open(t);
   await p.goto(BASE + '/editor'); await p.waitForTimeout(1500);
-  assert.equal(await p.textContent('.tplp-sub'), 'All 31 templates are free with a free account. You can change anytime.');
+  assert.equal(await p.textContent('.tplp-sub'), 'Harvard and Modern work right away, no account needed. The other 29 are free with a free account (no credit card). You can change anytime.');
 });
 
 test('editor page links are root-relative', { skip }, async t => {

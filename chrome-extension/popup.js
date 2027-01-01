@@ -121,7 +121,8 @@ $('save').addEventListener('click', function () {
       title: title, company: company,
       location: $('f-location').value.trim(),
       status: $('f-status').value,
-      notes: url, jd: ''
+      notes: url, jd: '',
+      url: /^https?:\/\//i.test(url) ? url : ''
     });
     return api('/jobs', 'POST', { jobs: jobs, updatedAt: now }, TOKEN);
   }).then(function () {

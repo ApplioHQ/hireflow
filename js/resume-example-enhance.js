@@ -7,6 +7,52 @@
   var article = document.querySelector('.gd-wrap article');
   if (!article) return;
 
+  /* 0) Role-specific preview data, read from this page's own content before the
+     enhancements below rewrite it. The per-page preview script calls
+     window.rxSampleResume(tpl, fallback) so the rendered resume shows this role's
+     summary, skills and bullets instead of one generic filler for every page.
+     It is an illustrative sample: placeholders like X stay as written on the page.
+     Pages whose sample is already role-specific get their own data back unchanged. */
+  var ANON_OPEN = ['harvard', 'modern'];   // mirrors ANON_FREE_TEMPLATES in js/editor.js
+  var rxOuter = document.querySelector('.rp-frame-outer[data-tpl]');
+  var rxTpl = rxOuter ? rxOuter.getAttribute('data-tpl') : '';
+  var rxHref = rxTpl ? '/editor?tpl=' + rxTpl : '/editor';
+  var rxTplName = rxTpl;
+  if (rxTpl && typeof TEMPLATE_DEFS !== 'undefined') TEMPLATE_DEFS.forEach(function (t) { if (t.id === rxTpl) rxTplName = t.name; });
+  var rxSlug = (location.pathname.split('/').pop() || '').replace(/\.html$/, '');
+  var rxH1 = document.querySelector('.gd-hero h1') || document.querySelector('h1');
+  var rxRole = rxH1 ? rxH1.textContent.replace(/\s*resume example.*$/i, '').trim() : '';
+  var rxExample = article.querySelector('.gd-example');
+  var rxSummary = rxExample ? rxExample.textContent.trim() : '';
+  var rxSkills = Array.prototype.map.call(article.querySelectorAll('.gd-chip'), function (c) { return c.textContent.trim(); }).slice(0, 12);
+  var rxBullets = [];
+  Array.prototype.forEach.call(article.querySelectorAll('.gd-section > h2'), function (h) {
+    if (!/bullet/i.test(h.textContent) || rxBullets.length) return;
+    rxBullets = Array.prototype.map.call(h.parentElement.querySelectorAll('li'), function (li) { return li.textContent.trim(); }).slice(0, 7);
+  });
+  // Pages whose title is not a job title get a plausible first job for the sample.
+  var JOB_FOR = { 'college-student': 'Campus Tutor', 'high-school-student': 'Cashier (part-time)', 'internship': 'Marketing Intern',
+    'entry-level': 'Customer Support Associate', 'technology': 'Software Engineer', 'healthcare': 'Registered Nurse',
+    'business-finance': 'Financial Analyst', 'sales-marketing': 'Marketing Specialist' };
+  window.rxSampleResume = function (tpl, fallback) {
+    // Only replace the shared generic filler; pages with their own role-specific sample keep it.
+    var generic = fallback && fallback.experience && fallback.experience.some(function (e) { return /Led key initiatives that improved team output/.test(e.description || ''); });
+    if (!generic || !rxRole || rxBullets.length < 2) return { tpl: tpl, data: fallback };
+    var job = JOB_FOR[rxSlug] || rxRole;
+    var cut = Math.ceil(rxBullets.length / 2);
+    var asLines = function (arr) { return arr.map(function (b) { return '\u2022 ' + b; }).join('\n'); };
+    var data = JSON.parse(JSON.stringify(fallback));
+    data.personal.summary = rxSummary || data.personal.summary;
+    data.personal.github = ''; data.personal.website = '';
+    data.experience = [
+      { title: job, company: 'Northwind', start: '2022', end: 'Present', location: 'Remote', description: asLines(rxBullets.slice(0, cut)) },
+      { title: job, company: 'Lumen Labs', start: '2019', end: '2022', location: 'San Francisco, CA', description: asLines(rxBullets.slice(cut)) }
+    ];
+    data.education = [{ school: 'State University', degree: '[Degree or certificate]', field: '', gpa: '', start: '2015', end: '2019' }];
+    if (rxSkills.length) data.skills = { categories: [{ name: 'Key skills', items: rxSkills }] };
+    return { tpl: tpl, data: data };
+  };
+
   function svg(paths, cls) {
     return '<svg class="' + (cls || '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths + '</svg>';
   }
@@ -29,15 +75,15 @@
     var facts = document.createElement('div');
     facts.className = 'rx-facts';
     facts.innerHTML =
-      '<span class="rx-fact">' + svg(ICO_CHECK) + ' ATS-friendly</span>'
-      + '<span class="rx-fact">' + svg(ICO_COIN) + ' Free, no sign-up</span>'
-      + '<span class="rx-fact">' + svg(ICO_DL) + ' PDF export</span>';
+      '<span class="rx-fact">' + svg(ICO_COIN) + ' 100% free, no credit card</span>'
+      + '<span class="rx-fact">' + svg(ICO_CHECK) + ' Start without an account</span>'
+      + '<span class="rx-fact">' + svg(ICO_DL) + ' Free account to save &amp; download PDF</span>';
     heroInner.appendChild(facts);
   }
 
   /* 2) Section nav from the example page's section headings */
   var slug = function (s) { return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); };
-  var secs = Array.prototype.slice.call(article.querySelectorAll('.gd-section > h2, .gd-faq > h2'));
+  var secs = Array.prototype.slice.call(article.querySelectorAll('.gd-section:not(.rp-section) > h2, .gd-faq > h2'));
   if (secs.length >= 3 && !article.querySelector('.rx-nav')) {
     var nav = document.createElement('nav');
     nav.className = 'rx-nav';
@@ -144,7 +190,7 @@
     var p = sec.querySelector('p');
     if (!p || sec.querySelector('.rx-tpl-card')) return;
     var a = sec.querySelector('a[href*="editor"], a[href*="login"], a[href*="mode=signup"]');
-    var href = (a && a.getAttribute('href')) || '/editor';
+    var href = (a && a.getAttribute('href')) || rxHref;
     var card = document.createElement('div');
     card.className = 'rx-tpl-card';
     p.parentNode.insertBefore(card, p);
@@ -191,7 +237,7 @@
       if (bulletCount) cells.push('<div class="rx-stat"><span class="rx-stat-n">' + bulletCount + '</span><span class="rx-stat-l">Bullet examples</span></div>');
       if (skillCount) cells.push('<div class="rx-stat"><span class="rx-stat-n">' + skillCount + '</span><span class="rx-stat-l">Key skills</span></div>');
       if (faqCount) cells.push('<div class="rx-stat"><span class="rx-stat-n">' + faqCount + '</span><span class="rx-stat-l">FAQs answered</span></div>');
-      cells.push('<div class="rx-stat"><span class="rx-stat-n">1</span><span class="rx-stat-l">Live preview</span></div>');
+      cells.push('<div class="rx-stat"><span class="rx-stat-n">1</span><span class="rx-stat-l">Sample preview</span></div>');
       statsHtml = '<div class="rx-side-card"><div class="rx-side-label">What\'s included</div><div class="rx-stats">' + cells.join('') + '</div></div>';
     }
 
@@ -200,7 +246,7 @@
     side.innerHTML =
       (toc.length >= 3 ? '<div class="rx-side-card rx-toc-card"><div class="rx-side-label">On this page</div><nav class="rx-toc" aria-label="On this page">' + toc.map(function (t) { return '<a href="#' + t.id + '">' + t.label + '</a>'; }).join('') + '</nav></div>' : '')
       + statsHtml
-      + '<div class="rx-side-card rx-side-cta"><div class="rx-side-cta-h">Build your ' + roleLc + ' resume free</div><a class="btn btn-primary" href="/editor">Use this template free</a></div>'
+      + '<div class="rx-side-card rx-side-cta"><div class="rx-side-cta-h">Build your ' + roleLc + ' resume free</div><a class="btn btn-primary" href="' + rxHref + '">Use this template free</a></div>'
       + '<div class="rx-side-card"><div class="rx-side-label">Salary</div><a class="rx-side-link" href="/salary">See ' + roleLc + ' salaries &rarr;</a></div>'
       + (rel.length ? '<div class="rx-side-card"><div class="rx-side-label">Related roles</div><div class="rx-rel-links">' + rel.map(function (r) { return '<a href="' + r.href + '">' + r.text + ' &rarr;</a>'; }).join('') + '</div></div>' : '');
 
@@ -226,7 +272,7 @@
     if (!frameOuter) return;
 
     var ctaRow = rpSection.querySelector('.rp-cta-row');
-    var primaryHref = 'editor', primaryText = 'Use this template free';
+    var primaryHref = rxHref, primaryText = 'Use this template free';
     var ep = ctaRow && ctaRow.querySelector('a');
     if (ep) { primaryHref = ep.getAttribute('href') || primaryHref; primaryText = ep.textContent.trim() || primaryText; }
 
@@ -243,13 +289,23 @@
       + '<a class="btn" href="/ats-checker" style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.28);color:#fff;">Check your ATS score</a>';
     var facts = left.querySelector('.rx-facts');
     if (facts) left.insertBefore(cta, facts); else left.appendChild(cta);
+    if (rxTpl) {
+      var acct = document.createElement('p');
+      acct.className = 'rx-acct';
+      acct.textContent = ANON_OPEN.indexOf(rxTpl) !== -1
+        ? 'Shown in the ' + rxTplName + ' template. No account needed to start.'
+        : 'Shown in the ' + rxTplName + ' template, which needs a free account (no credit card). Harvard and Modern work without one.';
+      left.insertBefore(acct, cta.nextSibling);
+    }
 
     // Right column: the preview, minus its old heading + cta row, with a peek fade + label.
     var rpH2 = rpSection.querySelector('h2'); if (rpH2) rpH2.remove();
     if (ctaRow) ctaRow.remove();
     var fade = document.createElement('div'); fade.className = 'rx-fade';
     frameOuter.appendChild(fade);
-    var label = document.createElement('span'); label.className = 'rx-live'; label.textContent = 'Live preview';
+    var label = document.createElement('span'); label.className = 'rx-live'; label.textContent = 'Illustrative sample';
+    var ifr = frameOuter.querySelector('iframe');
+    if (ifr && !ifr.title) ifr.title = 'Illustrative ' + (rxRole || 'resume') + ' resume sample (fictional person and companies)';
     right.appendChild(frameOuter);
     right.appendChild(label);
     rpSection.parentNode && rpSection.remove();

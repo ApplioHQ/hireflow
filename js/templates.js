@@ -5,46 +5,50 @@
 
 // `cat` groups templates in the picker: Students, Business, Technology, Creative.
 const TEMPLATE_CATEGORIES = ['Your Resume', 'Students', 'Business', 'Technology', 'Creative', 'Industry'];
+// Facets, read from each template's rendered layout (not marketing labels):
+// layout = 'one' (single column), 'two' (two content columns), 'sidebar' (side panel);
+// style = 'traditional' | 'modern' | 'minimal' | 'bold' (solid color header or panel);
+// graphics = decorative elements (skill bars, timeline rail, avatar badge).
 const TEMPLATE_DEFS = [
   // Your Resume, clean default that looks like a standard Word/PDF resume
-  { id: 'plain',        name: 'Plain',          cat: 'Your Resume' },
+  { id: 'plain',        name: 'Plain',          cat: 'Your Resume', layout: 'one', style: 'traditional' },
   // Students
-  { id: 'harvard',      name: 'Harvard',        cat: 'Students' },
-  { id: 'stanford',     name: 'Stanford',       cat: 'Students' },
-  { id: 'modern',       name: 'Modern',         cat: 'Students' },
-  { id: 'minimal',      name: 'Minimal',        cat: 'Students' },
+  { id: 'harvard',      name: 'Harvard',        cat: 'Students', layout: 'one', style: 'traditional' },
+  { id: 'stanford',     name: 'Stanford',       cat: 'Students', layout: 'one', style: 'minimal' },
+  { id: 'modern',       name: 'Modern',         cat: 'Students', layout: 'one', style: 'bold' },
+  { id: 'minimal',      name: 'Minimal',        cat: 'Students', layout: 'one', style: 'minimal' },
   // Business
-  { id: 'consulting',   name: 'Consulting',     cat: 'Business' },
-  { id: 'executive',    name: 'Executive',      cat: 'Business' },
-  { id: 'professional', name: 'Professional',   cat: 'Business' },
-  { id: 'classic',      name: 'Classic',        cat: 'Business' },
-  { id: 'elegant',      name: 'Elegant',        cat: 'Business' },
-  { id: 'ivory',        name: 'Ivory',          cat: 'Business' },
-  { id: 'cascade',      name: 'Cascade',        cat: 'Business' },
+  { id: 'consulting',   name: 'Consulting',     cat: 'Business', layout: 'one', style: 'traditional' },
+  { id: 'executive',    name: 'Executive',      cat: 'Business', layout: 'one', style: 'traditional' },
+  { id: 'professional', name: 'Professional',   cat: 'Business', layout: 'sidebar', style: 'bold' },
+  { id: 'classic',      name: 'Classic',        cat: 'Business', layout: 'one', style: 'traditional' },
+  { id: 'elegant',      name: 'Elegant',        cat: 'Business', layout: 'one', style: 'traditional' },
+  { id: 'ivory',        name: 'Ivory',          cat: 'Business', layout: 'sidebar', style: 'modern' },
+  { id: 'cascade',      name: 'Cascade',        cat: 'Business', layout: 'one', style: 'modern' },
   // Technology
-  { id: 'jake',         name: "Jake's Resume",  cat: 'Technology' },
-  { id: 'faang',        name: 'FAANG',          cat: 'Technology' },
-  { id: 'deedy',        name: 'Deedy',          cat: 'Technology' },
+  { id: 'jake',         name: "Jake's Resume",  cat: 'Technology', layout: 'one', style: 'traditional' },
+  { id: 'faang',        name: 'FAANG',          cat: 'Technology', layout: 'one', style: 'modern' },
+  { id: 'deedy',        name: 'Deedy',          cat: 'Technology', layout: 'two', style: 'modern' },
   // Creative
-  { id: 'creative',     name: 'Creative',       cat: 'Creative' },
-  { id: 'slate',        name: 'Slate',          cat: 'Creative' },
-  { id: 'compact',      name: 'Compact',        cat: 'Creative' },
-  { id: 'timeline',     name: 'Timeline',       cat: 'Creative' },
+  { id: 'creative',     name: 'Creative',       cat: 'Creative', layout: 'one', style: 'bold' },
+  { id: 'slate',        name: 'Slate',          cat: 'Creative', layout: 'one', style: 'bold' },
+  { id: 'compact',      name: 'Compact',        cat: 'Creative', layout: 'one', style: 'modern' },
+  { id: 'timeline',     name: 'Timeline',       cat: 'Creative', layout: 'one', style: 'modern', graphics: true },
   // Industry
-  { id: 'twocolumn',    name: 'Two-Column',     cat: 'Industry' },
-  { id: 'healthcare',   name: 'Healthcare',     cat: 'Industry' },
-  { id: 'sales',        name: 'Sales',          cat: 'Industry' },
-  { id: 'ats',          name: 'ATS Clean',      cat: 'Industry' },
+  { id: 'twocolumn',    name: 'Two-Column',     cat: 'Industry', layout: 'sidebar', style: 'modern' },
+  { id: 'healthcare',   name: 'Healthcare',     cat: 'Industry', layout: 'one', style: 'modern' },
+  { id: 'sales',        name: 'Sales',          cat: 'Industry', layout: 'one', style: 'modern' },
+  { id: 'ats',          name: 'ATS Clean',      cat: 'Industry', layout: 'one', style: 'minimal' },
   // Elite schools & modern
-  { id: 'wharton',      name: 'Wharton',        cat: 'Business' },
-  { id: 'mit',          name: 'MIT',            cat: 'Technology' },
-  { id: 'googledocs',   name: 'Google Docs',    cat: 'Students' },
+  { id: 'wharton',      name: 'Wharton',        cat: 'Business', layout: 'one', style: 'traditional' },
+  { id: 'mit',          name: 'MIT',            cat: 'Technology', layout: 'one', style: 'modern' },
+  { id: 'googledocs',   name: 'Google Docs',    cat: 'Students', layout: 'one', style: 'modern' },
   // New templates
-  { id: 'notion',       name: 'Notion',         cat: 'Technology' },
-  { id: 'sidebar',      name: 'Sidebar',        cat: 'Creative' },
-  { id: 'federal',      name: 'Federal',        cat: 'Industry' },
-  { id: 'academic',     name: 'Academic CV',    cat: 'Industry' },
-  { id: 'infographic',  name: 'Infographic',    cat: 'Creative' },
+  { id: 'notion',       name: 'Notion',         cat: 'Technology', layout: 'one', style: 'minimal' },
+  { id: 'sidebar',      name: 'Sidebar',        cat: 'Creative', layout: 'sidebar', style: 'bold', graphics: true },
+  { id: 'federal',      name: 'Federal',        cat: 'Industry', layout: 'one', style: 'traditional' },
+  { id: 'academic',     name: 'Academic CV',    cat: 'Industry', layout: 'one', style: 'traditional' },
+  { id: 'infographic',  name: 'Infographic',    cat: 'Creative', layout: 'one', style: 'bold', graphics: true },
 ];
 
 const SAMPLE = {

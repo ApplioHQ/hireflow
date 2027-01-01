@@ -79,6 +79,29 @@
     transition:border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
   .jt-mail-field:focus { outline:none; border-color:var(--accent); box-shadow:var(--ring); }
   @media (max-width:640px){ .jt-stats { grid-template-columns:repeat(3,1fr); } }
+  .jt-opt { color:var(--muted); font-weight:400; font-size:12px; }
+  .jt-hint { color:var(--muted); font-size:12px; line-height:1.45; margin:6px 0 0; }
+  .jt-hint.jt-filled { color:var(--text); }
+  .jt-contacts-fs { border:1px solid var(--border); border-radius:var(--r-sm); padding:10px 12px 12px; margin:0 0 14px; min-width:0; }
+  .jt-contacts-fs legend { font-size:13px; font-weight:600; padding:0 6px; }
+  .jt-contact-row { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)) auto; gap:8px; align-items:end; margin-bottom:8px; }
+  .jt-contact-row label { display:block; font-size:12px; color:var(--muted); margin-bottom:3px; }
+  .jt-contact-row input { min-height:40px; }
+  .jt-contact-x { min-width:44px; min-height:44px; padding:0 12px; background:none; border:1px solid var(--border); border-radius:8px; color:var(--muted); cursor:pointer; font-size:13px; }
+  .jt-contact-x:hover { color:var(--text); }
+  @media (max-width:760px){ .jt-contact-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr); padding-bottom:8px; border-bottom:1px solid var(--border); } }
+  .jt-links { display:flex; flex-wrap:wrap; gap:6px 14px; margin-top:8px; font-size:13px; }
+  .jt-links a { color:var(--accent-text); text-decoration:underline; text-underline-offset:2px; overflow-wrap:anywhere; }
+  .jt-sub { color:var(--muted); }
+  .jt-contacts { list-style:none; padding:0; margin:8px 0 0; font-size:13px; display:grid; gap:4px; }
+  .jt-contacts a { color:var(--accent-text); overflow-wrap:anywhere; }
+  .jt-fu-date { font-weight:600; }
+  .jt-followup-alt { color:var(--text); background:var(--bg-2); border:1px solid var(--border); }
+  .jt-followup-alt:hover { background:var(--bg-3); border-color:var(--accent); }
+  .jt-ics { color:var(--accent-text); }
+  .jt-due-btn, .jt-link-btn { font:inherit; font-size:13px; background:none; border:0; padding:4px 2px; cursor:pointer; text-decoration:underline; text-underline-offset:2px; }
+  .jt-due-btn:focus-visible, .jt-link-btn:focus-visible, .jt-contact-x:focus-visible, .jt-links a:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .jt-due-banner { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px; padding:10px 14px; font-size:13px; }
 </style>
 <link rel="manifest" href="/manifest.json">
 <meta name="theme-color" content="#111113">
@@ -117,6 +140,10 @@
   <div id="add-form" style="display:none; margin-bottom:20px;">
     <div class="section-card">
       <h2 style="font-size:1.17em;margin-bottom:14px;" id="form-title">Add New Job</h2>
+      <div class="form-field"><label for="j-url">Job posting link <span class="jt-opt">optional</span></label>
+        <input id="j-url" type="url" inputmode="url" autocomplete="off" placeholder="https://..." aria-describedby="j-url-hint">
+        <p class="jt-hint" id="j-url-hint" aria-live="polite">Paste a link and we fill in what the address itself tells us. Applio does not open or read the page.</p>
+      </div>
       <div class="grid-2">
         <div class="form-field"><label for="j-title">Job Title</label><input id="j-title"></div>
         <div class="form-field"><label for="j-company">Company</label><input id="j-company"></div>
@@ -129,9 +156,24 @@
           </select>
         </div>
       </div>
-      <div class="form-field"><label for="j-notes">Notes / Link</label><input id="j-notes"></div>
+      <div class="form-field"><label for="j-notes">Notes</label><input id="j-notes"></div>
       <div class="form-field"><label for="j-jd">Job description <span style="color:var(--muted); font-weight:400; font-size:12px;">optional, powers the Skill Gap check &amp; tailoring</span></label>
         <textarea id="j-jd" rows="4" placeholder="Paste the posting here…" style="width:100%; box-sizing:border-box; padding:10px 12px; background:var(--bg-2); border:1px solid var(--border); border-radius:8px; color:var(--text); font-size:13px; line-height:1.5; resize:vertical; font-family:inherit;"></textarea></div>
+      <div class="grid-2">
+        <div class="form-field"><label for="j-followup">Follow-up date <span class="jt-opt">optional</span></label>
+          <input id="j-followup" type="date" aria-describedby="j-followup-hint">
+          <p class="jt-hint" id="j-followup-hint">Shows as due in your tracker on this day. Leave blank to be nudged after 7 quiet days.</p>
+        </div>
+        <div class="form-field"><label for="j-resume">Resume sent <span class="jt-opt">optional</span></label>
+          <select id="j-resume" aria-describedby="j-resume-hint"></select>
+          <p class="jt-hint" id="j-resume-hint">Which of your saved resumes went with this application.</p>
+        </div>
+      </div>
+      <fieldset class="jt-contacts-fs">
+        <legend>Contacts <span class="jt-opt">optional, saved only to your own tracker</span></legend>
+        <div id="j-contacts"></div>
+        <button type="button" class="btn btn-ghost btn-sm" id="j-add-contact" onclick="addContactRow()">+ Add contact</button>
+      </fieldset>
       <div style="display:flex; gap:10px;">
         <button class="btn btn-secondary" onclick="toggleForm()">Cancel</button>
         <button class="btn btn-primary" onclick="saveJob()" id="form-save-btn">Save Job</button>
@@ -168,7 +210,8 @@
 <script src="js/notify.js"></script>
 <script src="js/plan.js"></script>
 <script src="js/health-badge.js"></script>
-<script src="js/jobsync.js"></script>
+<script src="js/jobsync.js?v=20261231"></script>
+<script src="js/job-capture.js?v=20261231"></script>
 <script>
 const TOKEN = localStorage.getItem('hf_token');
 if (!TOKEN) location.href = 'login';
@@ -195,28 +238,143 @@ function _uid() { const n = Date.now(); _lastId = n > _lastId ? n : _lastId + 1;
 
 const STATUSES = ['Saved','Applied','Interviewing','Offer','Rejected'];
 const STATUS_COLOR = { Saved:'#64748b', Applied:'#6d4dfc', Interviewing:'#f59e0b', Offer:'#22c55e', Rejected:'#ef4444' };
+const MAX_CONTACTS = 10;
+const CAP = window.HFJobCapture;
 
-// Nudge to follow up on active applications that have gone quiet. Pure client-side:
-// uses statusAt (when the status last changed) and falls back to addedAt for older
-// jobs saved before we tracked it.
-const FOLLOWUP_DAYS = 7;
-function _followUpDays(j){
-  if (j.status !== 'Applied' && j.status !== 'Interviewing') return 0;
-  const since = j.statusAt || j.addedAt || Date.now();
-  const days = Math.floor((Date.now() - since) / 86400000);
-  return days >= FOLLOWUP_DAYS ? days : 0;
-}
+// Follow-up state (see HFJobsSync.followUp): a user-set date wins, otherwise the
+// 7-quiet-days nudge for Applied/Interviewing.
+function _fu(j){ return window.HFJobsSync && HFJobsSync.followUp ? HFJobsSync.followUp(j) : null; }
+function _isDue(j){ const f = _fu(j); return !!(f && f.due); }
 
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function _save(){
   try { localStorage.setItem('hf_jobs', JSON.stringify(jobs)); if (window.HFJobsSync) HFJobsSync.push(); return true; }
   catch(e){ toast('Could not save, your browser storage may be full', { type:'error', duration:4500 }); return false; }
 }
+
+// ---- Saved resumes (hf_resumes, written by the editor) ----
+function _resumes(){
+  try { const a = JSON.parse(localStorage.getItem('hf_resumes') || '[]'); return Array.isArray(a) ? a.filter(r => r && r.id) : []; }
+  catch { return []; }
+}
+function _resumeName(e){
+  const r = (e && e.resume) || {};
+  return String((e && (e.customName || e.name)) || (r.personal && r.personal.fullName) || 'Untitled resume').trim() || 'Untitled resume';
+}
+// The editor keeps the open resume in hf_resume and copies it into the list on
+// save, so for the active entry hf_resume is the fresher timestamp.
+function _resumeUpdatedAt(e){
+  let t = Number(e.updatedAt || (e.resume && e.resume.updatedAt) || 0);
+  try {
+    if (localStorage.getItem('hf_active_id') === e.id) {
+      const cur = JSON.parse(localStorage.getItem('hf_resume') || '{}');
+      if (cur && Number(cur.updatedAt) > t) t = Number(cur.updatedAt);
+    }
+  } catch {}
+  return t;
+}
+function _fillResumeSelect(sent){
+  const sel = document.getElementById('j-resume'), list = _resumes();
+  let html = `<option value="">${list.length ? 'Not recorded' : 'No saved resumes yet'}</option>`;
+  html += list.map(e => `<option value="${esc(e.id)}">${esc(_resumeName(e))}</option>`).join('');
+  if (sent && sent.id && !list.some(e => e.id === sent.id))
+    html += `<option value="${esc(sent.id)}">${esc(sent.name || 'Resume')} (not on this device)</option>`;
+  sel.innerHTML = html;
+  sel.value = sent && sent.id ? String(sent.id) : '';
+}
+
+// ---- Contacts ----
+function addContactRow(c){
+  const box = document.getElementById('j-contacts');
+  if (box.children.length >= MAX_CONTACTS) return toast('Up to ' + MAX_CONTACTS + ' contacts per job', { type:'warn' });
+  c = c || {};
+  const n = box.children.length + 1, row = document.createElement('div');
+  row.className = 'jt-contact-row';
+  row.innerHTML =
+    `<div><label for="jc-name-${n}">Name</label><input id="jc-name-${n}" class="jt-mail-field" data-k="name" autocomplete="off"></div>` +
+    `<div><label for="jc-role-${n}">Role</label><input id="jc-role-${n}" class="jt-mail-field" data-k="role" placeholder="Recruiter, hiring manager..." autocomplete="off"></div>` +
+    `<div><label for="jc-reach-${n}">Email or LinkedIn URL</label><input id="jc-reach-${n}" class="jt-mail-field" data-k="reach" autocomplete="off"></div>` +
+    `<div><label for="jc-notes-${n}">Notes</label><input id="jc-notes-${n}" class="jt-mail-field" data-k="notes" autocomplete="off"></div>` +
+    `<button type="button" class="jt-contact-x" aria-label="Remove contact ${n}">Remove</button>`;
+  box.appendChild(row);
+  row.querySelector('[data-k="name"]').value = c.name || '';
+  row.querySelector('[data-k="role"]').value = c.role || '';
+  row.querySelector('[data-k="reach"]').value = c.email || c.linkedin || '';
+  row.querySelector('[data-k="notes"]').value = c.notes || '';
+  row.querySelector('.jt-contact-x').onclick = () => { row.remove(); document.getElementById('j-add-contact').focus(); };
+  if (!c.name && !c.email && !c.linkedin) row.querySelector('input').focus();
+}
+function _readContacts(){
+  return [...document.querySelectorAll('#j-contacts .jt-contact-row')].map(row => {
+    const v = k => row.querySelector(`[data-k="${k}"]`).value.trim().slice(0, 300);
+    const reach = v('reach'), out = { name: v('name').slice(0, 120), role: v('role').slice(0, 120), email: '', linkedin: '', notes: v('notes') };
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(reach)) out.email = reach;
+    else if (reach) out.linkedin = (CAP && CAP.cleanUrl(reach)) || (CAP && CAP.cleanUrl('https://' + reach.replace(/^\/+/, ''))) || '';
+    return out;
+  }).filter(c => c.name || c.email || c.linkedin || c.notes).slice(0, MAX_CONTACTS);
+}
+
+// ---- Posting link: the URL a job was saved from. Older records kept it in notes. ----
+function _postingUrl(j){
+  if (!CAP) return '';
+  const u = CAP.cleanUrl(j.url);
+  if (u) return u;
+  const n = String(j.notes || '').trim();
+  return /^https?:\/\/\S+$/i.test(n) ? CAP.cleanUrl(n) : '';
+}
+// Lines that only repeat the posting link (extension and MCP saves also append it
+// to notes) are left out of the displayed notes; stored notes are never changed.
+function _notesText(j){
+  const url = _postingUrl(j), text = String(j.notes || '').replace(/\r\n?/g, '\n');
+  return (url ? text.split('\n').filter(l => !(CAP.cleanUrl(l.trim()) === url)).join('\n') : text).trim();
+}
+function _host(u){ try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } }
+
+// Fill title/company from the link or pasted posting, only into fields that are
+// empty or were filled by us earlier (data-auto); anything the user typed stays.
+function _autofill(guess, fromWhat){
+  const filled = [];
+  [['j-title', guess.title, 'title'], ['j-company', guess.company, 'company']].forEach(([id, val, label]) => {
+    const el = document.getElementById(id);
+    if (val && (!el.value.trim() || el.dataset.auto === '1')) { el.value = val; el.dataset.auto = '1'; filled.push(label); }
+  });
+  return filled.length ? `Filled ${filled.join(' and ')} from ${fromWhat}. Check before saving.` : '';
+}
+function _onUrlInput(){
+  const raw = document.getElementById('j-url').value.trim(), hint = document.getElementById('j-url-hint');
+  hint.classList.remove('jt-filled');
+  if (!raw) { hint.textContent = 'Paste a link and we fill in what the address itself tells us. Applio does not open or read the page.'; return; }
+  const p = CAP.parseJobUrl(raw);
+  if (!p.url) { hint.textContent = 'That does not look like a web link (it should start with https://).'; return; }
+  const dup = jobs.find(j => j.id !== editingId && _postingUrl(j) === p.url);
+  let msg = dup ? `Already in your tracker: ${dup.title} at ${dup.company}. ` : '';
+  const from = p.source === 'website' ? 'the website address (a guess)' : p.source ? 'the ' + p.source + ' link' : '';
+  const filled = from ? _autofill(p, from) : '';
+  msg += filled || (p.source ? '' : 'This link does not show the title or company, so add them below.');
+  hint.textContent = msg.trim() || 'Link saved with this job.';
+  if (filled) hint.classList.add('jt-filled');
+}
+function _onJdInput(){
+  if (!CAP) return;
+  const t = document.getElementById('j-jd').value;
+  if (t.trim().length < 20) return;
+  const filled = _autofill(CAP.guessFromText(t), 'the pasted posting');
+  if (filled) { const hint = document.getElementById('j-url-hint'); hint.textContent = filled; hint.classList.add('jt-filled'); }
+}
+
+function _resetForm(){
+  ['j-url','j-title','j-company','j-location','j-notes','j-jd','j-followup'].forEach(id => { const el = document.getElementById(id); el.value = ''; delete el.dataset.auto; });
+  document.getElementById('j-status').value = 'Saved';
+  document.getElementById('j-contacts').innerHTML = '';
+  _fillResumeSelect(null);
+  _onUrlInput();
+}
 function toggleForm(){
   const f=document.getElementById('add-form');
   const opening = f.style.display==='none';
   f.style.display = opening ? '' : 'none';
   if (!opening) { editingId = null; document.getElementById('form-title').textContent='Add New Job'; document.getElementById('form-save-btn').textContent='Save Job'; }
+  else if (!editingId) { _resetForm(); document.getElementById('j-url').focus(); }
 }
 function setFilter(f){ filter=f; render(); }
 
@@ -224,23 +382,40 @@ function saveJob(){
   const title = document.getElementById('j-title').value.trim();
   const company = document.getElementById('j-company').value.trim();
   if (!title || !company) return toast('Title and company are required', { type: 'warn' });
+  const rawUrl = document.getElementById('j-url').value.trim();
+  const url = CAP ? CAP.cleanUrl(rawUrl) : '';
+  if (rawUrl && !url) return toast('The job posting link should start with https://', { type: 'warn' });
   const fields = { title, company,
     location: document.getElementById('j-location').value.trim(),
     status: document.getElementById('j-status').value,
     notes: document.getElementById('j-notes').value.trim(),
     jd: document.getElementById('j-jd').value.trim().slice(0, 8000) };
-  let addedJob = null;
+  // New fields are optional and only stored when set, so older records and other
+  // readers of hf_jobs see the same shape as before.
+  const extra = { url, followUpAt: document.getElementById('j-followup').value, contacts: _readContacts() };
+  const rid = document.getElementById('j-resume').value;
+  let addedJob = null, target;
   if (editingId) {
-    const j = jobs.find(x=>x.id===editingId);
-    if (j) { const changed = j.status !== fields.status; Object.assign(j, fields); if (changed || !j.statusAt) j.statusAt = Date.now(); }
+    target = jobs.find(x=>x.id===editingId);
+    if (target) { const changed = target.status !== fields.status; Object.assign(target, fields); if (changed || !target.statusAt) target.statusAt = Date.now(); }
     toast('Job updated', { type:'success' });
   } else {
-    addedJob = Object.assign({ id: _uid(), addedAt: Date.now(), statusAt: Date.now() }, fields);
+    target = addedJob = Object.assign({ id: _uid(), addedAt: Date.now(), statusAt: Date.now() }, fields);
     jobs.unshift(addedJob);
+  }
+  if (target) {
+    if (extra.url) target.url = extra.url; else delete target.url;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(extra.followUpAt)) target.followUpAt = extra.followUpAt; else delete target.followUpAt;
+    if (extra.contacts.length) target.contacts = extra.contacts; else delete target.contacts;
+    if (!rid) delete target.resumeSent;
+    else if (!target.resumeSent || String(target.resumeSent.id) !== rid) {
+      const e = _resumes().find(r => String(r.id) === rid);
+      if (e) target.resumeSent = { id: e.id, name: _resumeName(e), updatedAt: _resumeUpdatedAt(e), linkedAt: Date.now() };
+    }
   }
   _save();
   _track('job_tracker_save');
-  ['j-title','j-company','j-location','j-notes','j-jd'].forEach(id=>document.getElementById(id).value='');
+  _resetForm();
   editingId = null;
   toggleForm(); render();
   // Close the loop: a freshly-tracked job with a posting is the ideal moment to tailor the
@@ -256,12 +431,18 @@ function saveJob(){
 function editJob(id){
   const j = jobs.find(x=>x.id===id); if(!j) return;
   editingId = id;
+  _resetForm();
+  document.getElementById('j-url').value = j.url || '';
   document.getElementById('j-title').value = j.title || '';
   document.getElementById('j-company').value = j.company || '';
   document.getElementById('j-location').value = j.location || '';
   document.getElementById('j-status').value = j.status || 'Saved';
   document.getElementById('j-notes').value = j.notes || '';
   document.getElementById('j-jd').value = j.jd || '';
+  document.getElementById('j-followup').value = typeof j.followUpAt === 'string' ? j.followUpAt : '';
+  _fillResumeSelect(j.resumeSent);
+  (Array.isArray(j.contacts) ? j.contacts : []).slice(0, MAX_CONTACTS).forEach(c => addContactRow(c));
+  document.getElementById('j-url-hint').textContent = j.url ? 'Link saved with this job.' : 'Paste a link and we fill in what the address itself tells us. Applio does not open or read the page.';
   document.getElementById('form-title').textContent = 'Edit Job';
   document.getElementById('form-save-btn').textContent = 'Save Changes';
   document.getElementById('add-form').style.display = '';
@@ -274,6 +455,26 @@ async function removeJob(id){
   jobs = jobs.filter(j=>j.id!==id); _save(); render();
 }
 function updateStatus(id, s){ const j=jobs.find(x=>x.id===id); if(j){ if(j.status!==s) j.statusAt=Date.now(); j.status=s; _save(); render(); } }
+
+function _isoDay(t){ const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+function _fmtDay(iso){ const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? new Date(+m[1], +m[2]-1, +m[3]).toLocaleDateString(undefined, { month:'short', day:'numeric', year:'numeric' }) : ''; }
+function snoozeFollowUp(id){
+  const j = jobs.find(x=>x.id===id); if(!j) return;
+  j.followUpAt = _isoDay(Date.now() + 7 * 864e5);
+  _save(); render();
+  toast('Follow-up moved to ' + _fmtDay(j.followUpAt), { type:'success' });
+}
+function downloadIcs(id){
+  const j = jobs.find(x=>x.id===id); if(!j || !CAP) return;
+  const date = j.followUpAt || _isoDay(Date.now());
+  const ics = CAP.buildIcs(j, date);
+  if (!ics) return toast('Set a follow-up date first', { type:'warn' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([ics], { type:'text/calendar;charset=utf-8' }));
+  a.download = 'follow-up-' + (String(j.company || 'job').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'job') + '.ics';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
 
 function _statusBadge(s){
   const c = STATUS_COLOR[s] || '#64748b';
@@ -292,19 +493,69 @@ function _renderStats(){
   }).join('');
 }
 
+function _followUpBlock(j){
+  const f = _fu(j);
+  if (!f) return '';
+  const what = j.status === 'Interviewing' ? 'interview' : 'application';
+  if (!f.due) {
+    return f.kind === 'date'
+      ? `<span class="jt-fu-date"> · follow up ${esc(_fmtDay(f.date))}</span>`
+      : '';
+  }
+  const text = f.kind === 'date'
+    ? (f.days === 0 ? `⏰ Follow-up due today on this ${what}.` : `⏰ Follow-up was due ${esc(_fmtDay(f.date))} (${f.days} day${f.days===1?'':'s'} ago).`)
+    : `⏰ No update in ${f.days} days, time to follow up on this ${what}.`;
+  return `<div class="jt-followup">
+    <span>${text}</span>
+    <button class="jt-followup-btn" onclick="draftFollowUp(${j.id})">✉ Draft follow-up</button>
+    <button class="jt-followup-btn jt-followup-alt" onclick="snoozeFollowUp(${j.id})">Remind me in a week</button>
+  </div>`;
+}
+function _linksBlock(j){
+  const out = [], url = _postingUrl(j);
+  if (url) out.push(`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open posting<span class="jt-sub"> (${esc(_host(url))})</span></a>`);
+  const rs = j.resumeSent;
+  if (rs && rs.id) {
+    const e = _resumes().find(r => String(r.id) === String(rs.id));
+    const when = rs.updatedAt ? ' as of ' + new Date(rs.updatedAt).toLocaleDateString() : '';
+    if (e) {
+      const edited = _resumeUpdatedAt(e) > Number(rs.updatedAt || 0) + 1000 ? ', edited since' : '';
+      out.push(`<span>Resume sent: <a href="editor?resume=${encodeURIComponent(e.id)}">${esc(rs.name || _resumeName(e))}</a><span class="jt-sub">${esc(when + edited)}</span></span>`);
+    } else {
+      out.push(`<span>Resume sent: ${esc(rs.name || 'Resume')}<span class="jt-sub">${esc(when)}, not in this device's saved resumes</span></span>`);
+    }
+  }
+  if (j.followUpAt) out.push(`<button class="jt-link-btn jt-ics" onclick="downloadIcs(${j.id})" aria-label="Add follow-up to calendar: ${esc(j.title)} at ${esc(j.company)} (.ics file)">Add follow-up to calendar</button>`);
+  return out.length ? `<div class="jt-links">${out.join('')}</div>` : '';
+}
+function _contactsBlock(j){
+  const cs = Array.isArray(j.contacts) ? j.contacts.filter(c => c && (c.name || c.email || c.linkedin)) : [];
+  if (!cs.length) return '';
+  return `<ul class="jt-contacts" aria-label="Contacts">${cs.map(c => {
+    const reach = [];
+    if (c.email) reach.push(`<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`);
+    const li = CAP && CAP.cleanUrl(c.linkedin);
+    if (li) reach.push(`<a href="${esc(li)}" target="_blank" rel="noopener noreferrer">LinkedIn</a>`);
+    return `<li>${esc(c.name || 'Contact')}${c.role ? `<span class="jt-sub">, ${esc(c.role)}</span>` : ''}${reach.length ? ' · ' + reach.join(' · ') : ''}${c.notes ? `<span class="jt-sub"> · ${esc(c.notes)}</span>` : ''}</li>`;
+  }).join('')}</ul>`;
+}
+
 function render(){
   const q = (document.getElementById('jt-search').value || '').toLowerCase();
-  const list = jobs.filter(j => (filter==='all' || j.status===filter) &&
-    (!q || [j.title,j.company,j.notes,j.location].some(v => (v||'').toLowerCase().includes(q))));
-  const dueCount = jobs.filter(_followUpDays).length;
+  const dueCount = jobs.filter(_isDue).length;
+  if (filter === 'due' && !dueCount) filter = 'all';
+  const list = jobs.filter(j => (filter==='all' || (filter==='due' ? _isDue(j) : j.status===filter)) &&
+    (!q || [j.title,j.company,j.notes,j.location].concat((j.contacts||[]).map(c => c && c.name)).some(v => (v||'').toLowerCase().includes(q))));
   document.getElementById('job-count').innerHTML = jobs.length + ' job' + (jobs.length===1?'':'s') + ' tracked' +
-    (dueCount ? ` · <span class="jt-due">⏰ ${dueCount} to follow up</span>` : '');
+    (dueCount ? ` · <button class="jt-due jt-due-btn" onclick="setFilter('${filter==='due'?'all':'due'}')" aria-pressed="${filter==='due'}">⏰ ${dueCount} to follow up</button>` : '');
   document.getElementById('empty').style.display = jobs.length===0 ? '' : 'none';
   document.querySelectorAll('[data-filter]').forEach(b => { const on = b.dataset.filter===filter; b.classList.toggle('success', on); b.setAttribute('aria-pressed', String(on)); });
   _renderStats();
-  document.getElementById('job-list').innerHTML = (list.length===0 && jobs.length>0)
+  const banner = filter === 'due'
+    ? `<div class="section-card jt-due-banner"><span>Showing ${list.length} follow-up${list.length===1?'':'s'} due.</span><button class="btn btn-ghost btn-xs" onclick="setFilter('all')">Show all jobs</button></div>` : '';
+  document.getElementById('job-list').innerHTML = banner + ((list.length===0 && jobs.length>0)
     ? `<div class="section-card" style="text-align:center;color:var(--muted);padding:30px;">No jobs match your search/filter.</div>`
-    : list.map(j => { const fu = _followUpDays(j); return `
+    : list.map(j => `
     <div class="section-card jt-card" style="margin-bottom:10px;border-left:3px solid ${STATUS_COLOR[j.status]||'#64748b'};">
       <div class="jt-row">
         <div style="min-width:0;">
@@ -315,12 +566,11 @@ function render(){
               ${STATUSES.map(s=>`<option ${j.status===s?'selected':''}>${s}</option>`).join('')}
             </select>
           </div>
-          <div class="jt-meta">${j.location?esc(j.location)+' · ':''}added ${new Date(j.addedAt).toLocaleDateString()}</div>
-          ${fu ? `<div class="jt-followup">
-            <span>⏰ No update in ${fu} days, time to follow up on this ${j.status==='Interviewing'?'interview':'application'}.</span>
-            <button class="jt-followup-btn" onclick="draftFollowUp(${j.id})">✉ Draft follow-up</button>
-          </div>` : ''}
-          ${j.notes ? `<p class="jt-notes">${esc(String(j.notes).replace(/\r\n?/g, '\n').trim())}</p>`:''}
+          <div class="jt-meta">${j.location?esc(j.location)+' · ':''}added ${new Date(j.addedAt).toLocaleDateString()}${_isDue(j) ? '' : _followUpBlock(j)}</div>
+          ${_isDue(j) ? _followUpBlock(j) : ''}
+          ${_linksBlock(j)}
+          ${_contactsBlock(j)}
+          ${_notesText(j) ? `<p class="jt-notes">${esc(_notesText(j))}</p>` : ''}
         </div>
         <div>
           <div class="jt-actions">
@@ -332,23 +582,26 @@ function render(){
         </div>
       </div>
     </div>
-  `; }).join('');
+  `).join(''));
 }
 // Generate a ready-to-send follow-up email for a stale application/interview.
 // Pure client-side template (no AI, no backend) tailored to the job's status.
+// Uses the first saved contact's name and email when there is one.
 function draftFollowUp(id){
   const j = jobs.find(x=>x.id===id); if(!j) return;
   const interviewing = j.status === 'Interviewing';
+  const c = (Array.isArray(j.contacts) ? j.contacts : []).find(x => x && (x.name || x.email)) || {};
+  const first = String(c.name || '').trim().split(/\s+/)[0];
   const subject = interviewing
     ? `Thank you for the ${j.title} interview`
     : `Following up on my ${j.title} application`;
   const body = interviewing
-    ? `Hi [Interviewer],\n\nThank you again for taking the time to speak with me about the ${j.title} role at ${j.company}. I really enjoyed our conversation about [topic you discussed] and came away even more excited about the opportunity.\n\nPlease let me know if there's anything else I can provide. I look forward to hearing about the next steps.\n\nBest regards,\n[Your name]`
-    : `Hi [Hiring Manager],\n\nI recently applied for the ${j.title} role at ${j.company} and wanted to reaffirm my strong interest. I'm excited about [what draws you to the role], and I believe my experience in [your strength] would let me contribute quickly.\n\nI'd welcome the chance to discuss the role further and am happy to share any additional information. Thank you for your time and consideration.\n\nBest regards,\n[Your name]`;
-  _openEmailDialog(subject, body);
+    ? `Hi ${first || '[Interviewer]'},\n\nThank you again for taking the time to speak with me about the ${j.title} role at ${j.company}. I really enjoyed our conversation about [topic you discussed] and came away even more excited about the opportunity.\n\nPlease let me know if there's anything else I can provide. I look forward to hearing about the next steps.\n\nBest regards,\n[Your name]`
+    : `Hi ${first || '[Hiring Manager]'},\n\nI recently applied for the ${j.title} role at ${j.company} and wanted to reaffirm my strong interest. I'm excited about [what draws you to the role], and I believe my experience in [your strength] would let me contribute quickly.\n\nI'd welcome the chance to discuss the role further and am happy to share any additional information. Thank you for your time and consideration.\n\nBest regards,\n[Your name]`;
+  _openEmailDialog(subject, body, c.email || '');
 }
 
-function _openEmailDialog(subject, body){
+function _openEmailDialog(subject, body, to){
   const old = document.getElementById('mail-dialog-bd'); if (old) old.remove();
   const bd = document.createElement('div');
   bd.id = 'mail-dialog-bd';
@@ -358,7 +611,9 @@ function _openEmailDialog(subject, body){
     '<div class="section-card" role="dialog" aria-modal="true" aria-labelledby="md-h" aria-describedby="md-sub" style="max-width:560px;width:100%;max-height:calc(100dvh - 40px);overflow:auto;position:relative;">' +
       '<button id="md-x" class="jt-mail-x" aria-label="Close">×</button>' +
       '<h2 id="md-h" style="font-size:1.17em;margin:0 0 4px;padding-right:40px;">✉ Follow-up email</h2>' +
-      '<p id="md-sub" style="font-size:13px;color:var(--muted);margin:0 0 14px;">Fill in the [bracketed] bits, then copy or open in your mail app.</p>' +
+      '<p id="md-sub" style="font-size:13px;color:var(--muted);margin:0 0 14px;">Fill in the [bracketed] bits, then copy or open in your mail app. Applio never sends email for you.</p>' +
+      '<label for="md-to" class="jt-mail-label">To</label>' +
+      '<input id="md-to" class="jt-mail-field" type="email" style="margin:4px 0 12px;">' +
       '<label for="md-subj" class="jt-mail-label">Subject</label>' +
       '<input id="md-subj" class="jt-mail-field" style="margin:4px 0 12px;">' +
       '<label for="md-body" class="jt-mail-label">Message</label>' +
@@ -369,6 +624,7 @@ function _openEmailDialog(subject, body){
       '</div>' +
     '</div>';
   document.body.appendChild(bd);
+  bd.querySelector('#md-to').value = to || '';
   bd.querySelector('#md-subj').value = subject;
   bd.querySelector('#md-body').value = body;
   const onKey = e => { if (e.key === 'Escape') close(); };
@@ -383,11 +639,17 @@ function _openEmailDialog(subject, body){
     catch { toast('Copy failed, select the text manually', { type:'warn' }); }
   };
   bd.querySelector('#md-open').onclick = () => {
+    const t = encodeURIComponent(bd.querySelector('#md-to').value.trim());
     const s = encodeURIComponent(bd.querySelector('#md-subj').value);
     const b = encodeURIComponent(bd.querySelector('#md-body').value);
-    window.location.href = `mailto:?subject=${s}&body=${b}`;
+    window.location.href = `mailto:${t}?subject=${s}&body=${b}`;
   };
 }
+
+document.getElementById('j-url').addEventListener('input', _onUrlInput);
+document.getElementById('j-jd').addEventListener('input', _onJdInput);
+['j-title','j-company'].forEach(id => document.getElementById(id).addEventListener('input', e => { delete e.target.dataset.auto; }));
+_fillResumeSelect(null);
 
 function signOut(){ localStorage.removeItem('hf_token'); location.href='/'; }
 

@@ -35,7 +35,7 @@
     "AI writes cover letter from resume + job description",
     "Multiple tone options (professional, enthusiastic, concise)",
     "Export to PDF, copy to clipboard",
-    "Free, no account required for basic use"
+    "Free and unlimited, generating needs a free account (no credit card)"
   ],
   "offers": {
     "@type": "Offer",
@@ -72,6 +72,8 @@
     line-height:1.5;
   }
   .cl-using-warn a { color: var(--accent-text); font-weight: 600; }
+  .cl-anon-note { margin-top: 16px; padding: 12px 14px; border-radius: var(--r-sm); border: 1px solid rgba(109,77,252,.3); background: rgba(109,77,252,.08); font-size: 13.5px; line-height: 1.55; color: var(--text); }
+  .cl-anon-links { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
   /* Narrow phones: previously tried position:sticky for the Generate
      button, but it overlapped the Tone/Length controls at scroll-top.
      The simpler fix is natural flow with scroll-padding so the Generate
@@ -149,6 +151,11 @@
     <p>Generate a tailored first draft from your resume and the job you're applying to. Always review and edit before sending.</p>
   </div>
   <div id="active-resume-strip"></div>
+  <div class="cl-anon-note" id="cl-anon-note" role="note" hidden>
+    <strong>Generating a letter needs a free Applio account.</strong>
+    It uses AI, so we ask you to sign in first. No credit card and no usage limits. You can fill in the form now; what you type is kept when you sign up.
+    <span class="cl-anon-links"><a href="login?mode=signup" class="btn btn-primary btn-sm">Create free account</a> <a href="login" class="btn btn-ghost btn-sm">Sign in</a></span>
+  </div>
 
   <div class="cl-grid">
     <!-- Form -->
@@ -202,6 +209,7 @@
 <script src="js/plan.js"></script>
 <script src="js/active-resume.js" defer></script>
 <script src="js/health-badge.js"></script>
+<script src="js/letter-designs.js"></script>
 <script>
 const API = window.HIREFLOW_CONFIG.API_URL;
 const TOKEN = localStorage.getItem('hf_token');
@@ -320,14 +328,54 @@ function _renderLetter(text){
   var g = document.getElementById('cl-grounded'); if (g) g.style.display = '';
   document.getElementById('cl-body').innerHTML =
     '<div class="cl-paper" id="cl-paper" contenteditable="true" spellcheck="true">' + esc(text) + '</div>';
+  if (window.LetterDesigns) LetterDesigns.mount({ actions: document.getElementById('cl-actions'), getResume: _resume,
+    getText: function(){ var el = document.getElementById('cl-paper'); return el ? el.innerText : lastLetter; } });
 }
 
 function generate(){
   // Generation needs an account (the worker's abuse limits are per account),
-  // but it is never capped or paywalled.
-  if (IS_ANON) { promptSignup('generate your tailored cover letter'); return; }
+  // but it is never capped or paywalled. The gate is disclosed above the form.
+  if (IS_ANON) { _saveClDraft(); promptSignup('generate your tailored cover letter'); return; }
   return _requestLetter();
 }
+
+// Carry typed inputs across sign-up/sign-in (also written by the
+// cover-letter-generator landing form). Restored once, only into empty fields.
+var CL_DRAFT_KEY = 'hf_cl_draft';
+function _saveClDraft(){
+  try {
+    localStorage.setItem(CL_DRAFT_KEY, JSON.stringify({
+      company: document.getElementById('cl-company').value.trim(),
+      role: document.getElementById('cl-role').value.trim(),
+      jd: document.getElementById('cl-jd').value.trim().slice(0, 8000),
+      highlights: document.getElementById('cl-highlights').value.trim(),
+      tone: tone, length: length, ts: Date.now()
+    }));
+  } catch (e) {}
+}
+function _restoreClDraft(){
+  var d = null;
+  try { d = JSON.parse(localStorage.getItem(CL_DRAFT_KEY) || 'null'); } catch (e) {}
+  if (!d) return;
+  if (IS_ANON) return;  // keep it until the visitor is signed in
+  try { localStorage.removeItem(CL_DRAFT_KEY); } catch (e) {}
+  if (!d.ts || Date.now() - Number(d.ts) > 60 * 60 * 1000) return;
+  [['cl-company', d.company], ['cl-role', d.role], ['cl-jd', d.jd], ['cl-highlights', d.highlights]].forEach(function (p) {
+    var el = document.getElementById(p[0]);
+    if (el && !el.value && p[1]) el.value = String(p[1]);
+  });
+  if (d.tone) _setTone(String(d.tone));
+  if (d.length) _setLength(String(d.length));
+}
+// Any sign-up / sign-in link clicked while signed out keeps the draft and
+// returns here after auth instead of the editor.
+document.addEventListener('click', function (e) {
+  if (!IS_ANON) return;
+  var a = e.target.closest && e.target.closest('a[href^="login"], a[href^="/login"]');
+  if (!a) return;
+  _saveClDraft();
+  try { localStorage.setItem('hf_after_signup', 'cover-letter'); } catch (_) {}
+});
 
 function _errorState(title, msg, hint){
   document.getElementById('cl-body').innerHTML =
@@ -440,9 +488,11 @@ document.addEventListener('click', function(e){
 (async () => {
   await loadCurrentUser();
   document.getElementById('cl-title').innerHTML = ICON('doc') + ' <span>Cover Letter Maker</span>';
-  document.getElementById('cl-gen').innerHTML = ICON('sparkle') + ' <span>Generate cover letter</span>';
+  document.getElementById('cl-gen').innerHTML = ICON('sparkle') + ' <span>' + (IS_ANON ? 'Generate (free account)' : 'Generate cover letter') + '</span>';
+  if (IS_ANON) document.getElementById('cl-anon-note').hidden = false;
+  _restoreClDraft();
   document.getElementById('cl-copy').innerHTML = ICON('check','ico ico-sm') + ' <span>Copy</span>';
-  document.getElementById('cl-download').innerHTML = ICON('download','ico ico-sm') + ' <span>Download</span>';
+  document.getElementById('cl-download').innerHTML = ICON('download','ico ico-sm') + ' <span>Download .txt</span>';
   document.getElementById('cl-regen').innerHTML = ICON('bolt','ico ico-sm') + ' <span>Regenerate</span>';
   _loadingState();
   // Previously the skeleton was the terminal state -- nothing ever

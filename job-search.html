@@ -103,7 +103,51 @@
   .js-cta-block { margin-top: 48px; padding: 32px; background: var(--bg-1); border: 1px solid var(--border); border-radius: var(--r-lg); text-align: center; }
   .js-cta-block h2 { font-size: 22px; font-weight: 800; margin-bottom: 8px; }
   .js-cta-block p { color: var(--muted); font-size: 15px; margin-bottom: 16px; max-width: 460px; margin-left: auto; margin-right: auto; }
-  @media (max-width: 600px) { .js-form { flex-direction: column; } }
+  .js-form { margin-bottom: 14px; }
+  .js-filters { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; margin: 0 0 28px; padding: 0; border: 0; }
+  .js-filters legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .js-f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .js-f select { min-height: 40px; padding: 8px 10px; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--text); font-size: 14px; font-family: inherit; }
+  .js-f select:focus-visible, .js-check input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .js-f select:disabled { opacity: .55; }
+  .js-check { flex-direction: row; align-items: center; gap: 8px; min-height: 40px; font-size: 14px; color: var(--text); }
+  .js-check input { width: 18px; height: 18px; accent-color: var(--accent); }
+  .js-fhint { font-weight: 400; font-size: 11px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .js-title { margin: 0; }
+  .js-pay { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
+  .js-pay-src { font-size: 11px; font-weight: 600; color: var(--muted); }
+  .js-pay.est .js-salary { color: var(--text); }
+  .js-pay.est .js-pay-src { color: #d4a017; }
+  .js-muted { color: var(--muted); font-weight: 500; }
+  .js-loc { margin-bottom: 4px; }
+  .js-dates { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+  .js-age.old { color: #e8a33d; font-weight: 600; }
+  .js-signals { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; padding: 0; }
+  .js-sig { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--bg-2); color: var(--muted); border: 1px solid var(--border); }
+  .js-sig.warn { color: #e8a33d; border-color: rgba(232,163,61,.4); background: rgba(232,163,61,.08); }
+  .js-overlap { font-size: 13px; color: var(--muted); margin: 0 0 12px; }
+  .js-overlap summary { cursor: pointer; color: var(--text); font-weight: 600; }
+  .js-overlap p { margin: 6px 0 0; line-height: 1.5; }
+  .js-save {
+    display: inline-flex; align-items: center; gap: 4px; padding: 7px 14px; min-height: 34px;
+    background: var(--bg-2); color: var(--text); border: 1px solid var(--border);
+    border-radius: var(--r-sm); font-size: 13px; font-weight: 700; text-decoration: none; cursor: pointer; font-family: inherit;
+  }
+  .js-save:hover:not(:disabled) { border-color: var(--accent); }
+  .js-save:disabled { color: #22c55e; cursor: default; }
+  .js-save:focus-visible, .js-apply:focus-visible, .js-tailor:focus-visible, .js-page-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .js-notes { list-style: none; margin: 0 0 14px; padding: 10px 14px; background: var(--bg-2); border-radius: var(--r-sm); font-size: 13px; color: var(--muted); line-height: 1.5; }
+  .js-notes li + li { margin-top: 4px; }
+  .js-hint { font-size: 13px; color: var(--muted); margin: 0 0 14px; }
+  .js-empty h2 { font-size: 18px; font-weight: 700; color: var(--text); margin-bottom: 8px; }
+  @media (max-width: 600px) {
+    .js-form { flex-direction: column; }
+    .js-filters { display: grid; grid-template-columns: 1fr 1fr; }
+    .js-card-top { flex-direction: column; }
+    .js-pay { align-items: flex-start; text-align: left; }
+    .js-tags { margin-left: 0; }
+  }
 </style>
 </head>
 <body class="app-body-scroll">
@@ -154,6 +198,47 @@
     <button type="submit" class="js-btn" id="search-btn">Search jobs</button>
   </form>
 
+  <fieldset class="js-filters" aria-describedby="js-filter-help">
+    <legend>Filter results</legend>
+    <label class="js-f">Posted
+      <select id="f-days">
+        <option value="1">Past 24 hours</option>
+        <option value="3">Past 3 days</option>
+        <option value="7">Past week</option>
+        <option value="30" selected>Past 30 days</option>
+        <option value="any">Any time</option>
+      </select>
+    </label>
+    <label class="js-f">Sort
+      <select id="f-sort">
+        <option value="relevance" selected>Most relevant</option>
+        <option value="date">Newest first</option>
+      </select>
+    </label>
+    <label class="js-f">Distance <span class="js-fhint" id="f-distance-hint">(add a location)</span>
+      <select id="f-distance">
+        <option value="0" selected>Any distance</option>
+        <option value="8">Within 5 mi (8 km)</option>
+        <option value="16">Within 10 mi (16 km)</option>
+        <option value="40">Within 25 mi (40 km)</option>
+        <option value="80">Within 50 mi (80 km)</option>
+      </select>
+    </label>
+    <label class="js-f">Minimum pay (per year)
+      <select id="f-pay">
+        <option value="0" selected>Any pay</option>
+        <option value="30000">30,000+</option>
+        <option value="50000">50,000+</option>
+        <option value="75000">75,000+</option>
+        <option value="100000">100,000+</option>
+        <option value="150000">150,000+</option>
+      </select>
+    </label>
+    <label class="js-f js-check"><input type="checkbox" id="f-remote"> Remote only</label>
+  </fieldset>
+  <p id="js-filter-help" class="sr-only">Some filters depend on the job data source. After a search, a note explains how each filter was applied.</p>
+
+  <div id="js-live" class="sr-only" role="status" aria-live="polite"></div>
   <div id="results-area"></div>
 
   <div class="js-cta-block">
@@ -168,133 +253,10 @@
 </footer>
 
 <script src="/js/config.js"></script>
-<script>
-(function () {
-  var API = window.HIREFLOW_CONFIG ? window.HIREFLOW_CONFIG.API_URL : '';
-  var form = document.getElementById('search-form');
-  var area = document.getElementById('results-area');
-  var btn = document.getElementById('search-btn');
-  var currentPage = 1;
-  var lastQ = '', lastLoc = '';
-
-  function formatSalary(min, max, currency) {
-    if (!min && !max) return '';
-    var sym = { USD: '$', GBP: '£', EUR: '€', CAD: 'CA$', AUD: 'A$', INR: '₹', SGD: 'S$', NZD: 'NZ$', BRL: 'R$', MXN: 'MX$', CHF: 'CHF ', PLN: 'PLN ', ZAR: 'R' }[currency] || currency + ' ';
-    var fmt = function (n) { return Math.round(n).toLocaleString(); };
-    if (min && max && min !== max) return sym + fmt(min) + ', ' + sym + fmt(max);
-    return sym + fmt(min || max);
-  }
-
-  function timeAgo(dateStr) {
-    if (!dateStr) return '';
-    var d = new Date(dateStr);
-    var diff = (Date.now() - d.getTime()) / 1000;
-    if (diff < 3600) return Math.floor(diff / 60) + 'm ago';
-    if (diff < 86400) return Math.floor(diff / 3600) + 'h ago';
-    var days = Math.floor(diff / 86400);
-    if (days === 1) return '1 day ago';
-    if (days < 30) return days + ' days ago';
-    return d.toLocaleDateString();
-  }
-
-  function renderResults(data) {
-    if (!data.results || !data.results.length) {
-      area.innerHTML = '<div class="js-empty"><h3>No jobs match your search</h3><p>Try broader keywords or a different location.</p></div>';
-      return;
-    }
-    var html = '<div class="js-meta"><span class="js-count">' + data.total.toLocaleString() + ' jobs found</span><span class="js-region">' + data.country + '</span></div>';
-    html += '<div class="js-results">';
-    data.results.forEach(function (j) {
-      var sal = formatSalary(j.salary_min, j.salary_max, j.currency);
-      var ago = timeAgo(j.created);
-      html += '<div class="js-card">';
-      html += '<div class="js-card-top"><div class="js-title">' + esc(j.title) + '</div>';
-      if (sal) html += '<div class="js-salary">' + sal + '</div>';
-      html += '</div>';
-      if (j.company) html += '<div class="js-company">' + esc(j.company) + '</div>';
-      html += '<div class="js-loc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>' + esc(j.location) + (ago ? ' · ' + ago : '') + '</div>';
-      if (j.description) html += '<div class="js-desc">' + esc(j.description) + '…</div>';
-      html += '<div class="js-card-actions">';
-      if (j.url) html += '<a class="js-apply" href="' + esc(j.url) + '" target="_blank" rel="noopener noreferrer">Apply →</a>';
-      html += '<a class="js-tailor" href="/editor">Tailor resume to this job →</a>';
-      var tags = [];
-      if (j.contract_type) tags.push(j.contract_type);
-      if (j.contract_time) tags.push(j.contract_time);
-      if (j.category) tags.push(j.category);
-      if (tags.length) {
-        html += '<div class="js-tags">';
-        tags.forEach(function (t) { html += '<span class="js-tag">' + esc(t) + '</span>'; });
-        html += '</div>';
-      }
-      html += '</div></div>';
-    });
-    html += '</div>';
-
-    if (data.pages > 1) {
-      html += '<div class="js-pager">';
-      for (var i = 1; i <= data.pages; i++) {
-        html += '<button class="js-page-btn' + (i === data.page ? ' active' : '') + '" data-page="' + i + '">' + i + '</button>';
-      }
-      html += '</div>';
-    }
-
-    area.innerHTML = html;
-    area.querySelectorAll('.js-page-btn').forEach(function (b) {
-      b.addEventListener('click', function () {
-        currentPage = parseInt(b.getAttribute('data-page'));
-        doSearch(currentPage);
-      });
-    });
-  }
-
-  function esc(s) {
-    var el = document.createElement('span');
-    el.textContent = s || '';
-    return el.innerHTML;
-  }
-
-  function doSearch(page) {
-    var q = document.getElementById('q').value.trim();
-    var loc = document.getElementById('loc').value.trim();
-    if (!q) return;
-    lastQ = q; lastLoc = loc; currentPage = page || 1;
-
-    btn.disabled = true;
-    area.innerHTML = '<div class="js-loading">Searching jobs…</div>';
-
-    var params = new URLSearchParams({ q: q, page: String(currentPage) });
-    if (loc) params.set('location', loc);
-
-    fetch(API + '/job-search?' + params.toString())
-      .then(function (r) { return r.json(); })
-      .then(function (data) {
-        btn.disabled = false;
-        if (data.error) {
-          area.innerHTML = '<div class="js-empty"><h3>Something went wrong</h3><p>' + esc(data.error) + '</p></div>';
-          return;
-        }
-        renderResults(data);
-        window.scrollTo({ top: area.offsetTop - 80, behavior: 'smooth' });
-      })
-      .catch(function () {
-        btn.disabled = false;
-        area.innerHTML = '<div class="js-empty"><h3>Connection error</h3><p>Check your internet and try again.</p></div>';
-      });
-  }
-
-  form.addEventListener('submit', function (e) {
-    e.preventDefault();
-    doSearch(1);
-  });
-
-  var urlParams = new URLSearchParams(window.location.search);
-  if (urlParams.get('q')) {
-    document.getElementById('q').value = urlParams.get('q');
-    if (urlParams.get('location')) document.getElementById('loc').value = urlParams.get('location');
-    doSearch(1);
-  }
-})();
-</script>
+<script src="/js/jobsync.js"></script>
+<script src="/js/ats-engine.js"></script>
+<script src="/js/jd-redflags.js"></script>
+<script src="/js/job-search.js"></script>
 <script src="/js/pwa.js" defer></script>
 <script src="/js/site-nav.js?v=20261229" defer></script>
 </body>

@@ -95,7 +95,7 @@ function faqs(t){
     { q:`Is the ${t.name} resume template free?`,
       a:`Yes. You can build a resume with the ${t.name} template completely free in Applio, customize the colors and fonts, and download it. No credit card is required to start.` },
     { q:`Is the ${t.name} template ATS-friendly?`,
-      a:`Yes. The ${t.name} template uses a clean, single-flow structure with standard section headings, so Applicant Tracking Systems can parse every line. Applio also includes a free ATS checker to score your resume against any job.` },
+      a:`Yes. The ${t.name} template uses a clean, single-flow structure with standard section headings, so applicant tracking systems can read it in order. No template can guarantee how a specific employer's system reads it. Applio also includes a free ATS checker to score your resume against any job.` },
     { q:`Who should use the ${t.name} resume template?`,
       a:`${t.bestFor.slice(0,3).join(', ')}. ${t.why}` },
     { q:`Can I customize the ${t.name} template?`,

@@ -118,13 +118,19 @@
       N.push({ tone: 'accent', icon: 'compass', title: 'Set your target role', text: "Tell Applio what you're aiming for and it tailors its coaching to you.", cta: { label: 'Set up', focus: 'profile' } });
     }
 
-    // Follow-ups: Applied/Interviewing that have gone quiet (mirrors the tracker's 7-day rule)
-    jobs.filter(function (j) { return (j.status === 'Applied' || j.status === 'Interviewing') && daysSince(j.statusAt || j.addedAt) >= 7; })
-      .sort(function (a, b) { return (a.statusAt || a.addedAt) - (b.statusAt || b.addedAt); })
+    // Follow-ups due: a date the user set in the tracker, or Applied/Interviewing that
+    // have gone quiet for 7 days (same rule as the tracker, via HFJobsSync.followUp).
+    var fuOf = function (j) { return window.HFJobsSync && HFJobsSync.followUp ? HFJobsSync.followUp(j) : null; };
+    jobs.map(function (j) { return { j: j, f: fuOf(j) }; })
+      .filter(function (x) { return x.f && x.f.due; })
+      .sort(function (a, b) { return b.f.days - a.f.days; })
       .slice(0, 3)
-      .forEach(function (j) {
-        var d = daysSince(j.statusAt || j.addedAt);
-        N.push({ tone: 'warn', icon: 'clock', title: 'Follow up with ' + esc(j.company), text: "It's been " + d + ' days on “' + esc(j.title) + '”. A short nudge keeps you top of mind.', cta: { label: 'Open tracker', href: 'jobs' } });
+      .forEach(function (x) {
+        var j = x.j, f = x.f;
+        var text = f.kind === 'date'
+          ? (f.days === 0 ? 'You planned to follow up today on “' : 'Your follow-up was due ' + f.days + ' day' + (f.days === 1 ? '' : 's') + ' ago on “') + esc(j.title) + '”.'
+          : "It's been " + f.days + ' days on “' + esc(j.title) + '”. A short nudge keeps you top of mind.';
+        N.push({ tone: 'warn', icon: 'clock', title: 'Follow up with ' + esc(j.company), text: text, cta: { label: 'Open tracker', href: 'jobs' } });
       });
 
     // Upcoming interviews

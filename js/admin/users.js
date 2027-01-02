@@ -159,8 +159,12 @@ function filterUsers(){
   markSort('user-dir-table',Number(column),ascending);
   // Writers store numeric ms; anything else (including numbers outside the Date range)
   // sorts as missing (0), matching how renderUserDir displays it.
-  var sv=function(u){var v=u[key];return key==='downloadsUsed'?(typeof v==='number'&&isFinite(v)?v:0):(_dirMs(v)?v:0);};
-  _filteredUsers.sort(function(a,b){return (sv(a)-sv(b))*(ascending?1:-1);});
+  var sv=function(u){var v=u[key];return key==='downloadsUsed'?(_isCount(v)?v:null):(_dirMs(v)?v:0);};
+  _filteredUsers.sort(function(a,b){
+    var x=sv(a),y=sv(b);
+    if(x===null||y===null)return (x===null)-(y===null);
+    return (x-y)*(ascending?1:-1);
+  });
   _userPage=1;
   renderUserDir();
 }
@@ -213,7 +217,7 @@ function renderUserDir(){
       +'<td class="usr-dim">'+esc(ago)+'</td>'
       +'<td><span class="usr-pill usr-pill-'+(u.oauth?'g':'e')+'">'+source+'</span></td>'
       +'<td class="usr-loc" title="'+esc(loc)+'">'+esc(loc)+'</td>'
-      +'<td class="mono usr-num">'+(u.downloadsUsed||0)+'</td>'
+      +'<td class="mono usr-num">'+(_isCount(u.downloadsUsed)?u.downloadsUsed.toLocaleString():'-')+'</td>'
       +'<td class="usr-cat">'+esc(u.category||'--')+'</td>'
       +'<td>'+(_usrCanDelete(u)?'<button class="btn btn-ghost btn-sm usr-del" data-delete-index="'+(start+index)+'" aria-label="Delete account for '+esc(displayEmail)+'" title="Delete user">Delete</button>'
         :'<span class="src-note" style="margin:0">'+(!hasEmail?'No email on record':u.deletable===false?'Record does not match its storage key':u.deletable===true||'deleteRef' in u?'Delete check malformed in this response':'Delete check not reported in this response')+'; delete unavailable</span>')+'</td>'
@@ -386,7 +390,9 @@ function _usrDetailHtml(d){
     +_usrTile('How they found Applio',_usrDl([['Self-reported source',_usrT(d.attribution)],['First-touch channel',_usrT(d.firstTouchChannel)]]))
     +_usrTile('Activity',_usrStrip(d.days,d.activeDayCount),'wide')
     +_usrTile('AI features',_usrDl([['AI uses',_usrN(d.aiUseCount)],['First AI use',_usrWhen(d.firstAiAt,true)]])+_usrCounts(d.aiFeatures,_aiLabel,'<span class="usr-none">No AI feature use recorded</span>'))
-    +_usrTile('Exports and features',_usrDl([['Downloads',_usrN(d.downloadsUsed)],['First export',_usrWhen(d.firstExportAt,true)]])+_usrCounts(d.features,_featureLabel,'<span class="usr-none">No feature events recorded</span>'))
+    +_usrTile('Exports and features',_usrDl([['Exports',_usrN(d.downloadsUsed)],['First export',_usrWhen(d.firstExportAt,true)]])
+      +'<p class="src-note">PDF, Google Docs and print events. Older downloads may lack a format. Opening the print dialog counts even if the user cancels.</p>'
+      +_usrCounts(d.features,_featureLabel,'<span class="usr-none">No feature events recorded</span>'))
     +_usrTile('Outcomes and referrals',_usrOutcomes(d.outcomes)+_usrDl([['Referrals',_usrN(d.referralCount)]]))
     +_usrTile('Onboarding answers',onb==null?'<p class="usr-d-line">'+USR_NR+'</p>':_usrDl([['Stage',o('stage')],['Target role',o('targetRole')],['Seniority',o('seniority')],['Challenge',o('challenge')],['Heard from',o('heardFrom')],['Template',o('template')]]))
     +_usrTile('Consent',_usrDl([['Marketing email',c('marketing')],['Research',c('research')],['Testimonial contact',c('testimonial_contact')]]))

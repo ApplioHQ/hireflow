@@ -230,7 +230,7 @@ test('drawer through the real worker: click opens it, the request carries the ro
   const seed = {
     ...U('rich', { name: 'Rich Row', createdAt: FAKE_NOW - 10 * DAY, lastSeen: FAKE_NOW - DAY, oauth: 'google', hash: 'x', salt: 'y', driveRefreshToken: 'tok-secret',
       geo: { country: 'GB', city: 'Leeds', region: 'R' }, category: 'nurse', attribution: 'reddit', firstTouch: { ch: 'search:google' }, days: ['2027-01-18', '2027-01-19'], activeDayCount: 9,
-      aiUseCount: 3, aiFeatures: { tailor: 2, ats: 1 }, features: { download_pdf: 1 }, downloadsUsed: 1, firstAiAt: FAKE_NOW - 5 * DAY, firstExportAt: Date.parse('2026-11-01T12:00:00Z'),
+      aiUseCount: 3, aiFeatures: { tailor: 2, ats: 1 }, features: { download_pdf: 5, export_print: 1, export_template: 6 }, downloadsUsed: 0, firstAiAt: FAKE_NOW - 5 * DAY, firstExportAt: Date.parse('2026-11-01T12:00:00Z'),
       interviewWins: [{ outcome: 'offer', ts: Math.floor((FAKE_NOW - 2 * DAY) / 1000) }], referralCount: 2, referralCode: 'REFCODE1' }),
     ...U('bare', { createdAt: FAKE_NOW - 3 * DAY, hash: 'x' }),
     'onboarding:rich@example.test': { stage: 'Got an interview', targetRole: 'Nurse', company: 'SecretCo', location: 'Leeds' },
@@ -241,6 +241,7 @@ test('drawer through the real worker: click opens it, the request carries the ro
   // Unmasked, to read identity text.
   await page.locator('#user-hide-emails').focus(); await page.keyboard.press('Space');
   await page.fill('#user-search', 'rich');
+  assert.equal(await page.innerText('#user-dir-body .usr-num'), '6');
   await page.click('#user-dir-body td:text-is("Rich Row")');   // a click on the row (not a control) opens it too
   await waitDrawerSettled(page);
   assert.equal(await drawerOpen(page), true);
@@ -257,6 +258,8 @@ test('drawer through the real worker: click opens it, the request carries the ro
   assert.match(tx, /Self-reported source reddit First-touch channel search:google/);
   assert.match(tx, /AI uses 3/);
   assert.match(tx, /Tailor to Job 2/);
+  assert.match(tx, /Exports 6 First export/);
+  assert.doesNotMatch(tx, /export template/i);
   assert.match(tx, /First export Nov 1, 2026[^]*unreliable: recorded before this timestamp existed/, 'pre-boundary first-use time is flagged');
   assert.match(tx, /First AI use Jan 15, 2027/);
   assert.doesNotMatch(tx, /First AI use [^]{0,40}unreliable/, 'a valid first AI use is not flagged');
@@ -273,12 +276,12 @@ test('drawer through the real worker: click opens it, the request carries the ro
   await page.click('#user-dir-body .usr-open');
   await waitDrawerSettled(page);
   const bare = await drawerText(page);
-  for (const label of ['Last seen', 'Country', 'Category', 'Self-reported source', 'First-touch channel', 'AI uses', 'First AI use', 'Downloads', 'First export', 'Referrals', 'Active days, all time'])
+  for (const label of ['Last seen', 'Country', 'Category', 'Self-reported source', 'First-touch channel', 'AI uses', 'First AI use', 'Exports', 'First export', 'Referrals', 'Active days, all time'])
     assert.match(bare, new RegExp(label + ' not recorded'), label);
   assert.match(bare, /Sign-in Email and password/);
   assert.match(bare, /Onboarding answers not recorded/i);
   assert.match(bare, /Marketing email not recorded/);
-  assert.doesNotMatch(bare, /AI uses 0|Downloads 0|Referrals 0/);
+  assert.doesNotMatch(bare, /AI uses 0|Exports 0|Referrals 0/);
   assert.deepEqual(errors, []);
 });
 

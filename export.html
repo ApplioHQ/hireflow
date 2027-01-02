@@ -131,12 +131,11 @@
 <script>
 const TOKEN = localStorage.getItem('hf_token');
 if (!TOKEN) { try { localStorage.setItem('hf_after_signup','export'); } catch(_){} location.href = 'login?mode=signup'; }
-// Aggregate counters only. `variant` says which path produced the file (a server
-// PDF vs the print dialog, where we cannot know whether the user saved).
+// Only the format counts toward account exports. Template and path are aggregate-only.
 function _trackExport(name, variant) {
   if (!TOKEN) return;
   const send = (n, v) => fetch(window.HIREFLOW_CONFIG.API_URL + '/track', {
-    method: 'POST',
+    method: 'POST', keepalive: true,
     headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + TOKEN },
     body: JSON.stringify(v ? { name: n, meta: { variant: v } } : { name: n }),
   }).catch(() => {});
@@ -344,12 +343,19 @@ function _doPrint() {
 // One-time pre-flight so the browser's print dialog doesn't quietly re-margin or
 // scale the page (the #1 cause of "misaligned" PDFs, and something a web page
 // cannot set for the user). After they've seen it once we go straight to print.
-function printFrame() {
-  if (!(_exportFrame && _exportFrame.contentWindow)) { window.print(); return; }
+function printFrame(name = 'export_print', variant) {
+  // Count once at handoff, never on a cancelled setup tip. The browser
+  // doesn't tell us if the user saved or cancelled in the native dialog.
+  const print = () => {
+    if (_exportFrame && _exportFrame.contentWindow) _doPrint();
+    else window.print();
+    _trackExport(name, variant);
+  };
+  if (!(_exportFrame && _exportFrame.contentWindow)) { print(); return; }
   let seen = false;
   try { seen = localStorage.getItem('hf_print_tip_seen') === '1'; } catch (_) {}
-  if (seen) { _doPrint(); return; }
-  _showPrintTip();
+  if (seen) { print(); return; }
+  _showPrintTip(print);
 }
 function _closePrintTip() {
   const o = document.getElementById('print-tip-overlay');
@@ -366,7 +372,7 @@ function _isMobileExport() {
 function _printTipRow(n, html) {
   return '<li style="display:flex;gap:11px;align-items:flex-start;"><span style="flex:0 0 auto;width:22px;height:22px;border-radius:50%;background:linear-gradient(135deg,#6d4dfc,#8a73f8);color:#fff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;">' + n + '</span><span style="font-size:13.5px;color:var(--text);line-height:1.5;">' + html + '</span></li>';
 }
-function _showPrintTip() {
+function _showPrintTip(print) {
   _closePrintTip();
   const mobile = _isMobileExport();
   const ios = (function(){ try { return /iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1); } catch(_) { return false; } })();
@@ -411,25 +417,24 @@ function _showPrintTip() {
       try { localStorage.setItem('hf_print_tip_seen', '1'); } catch (_) {}
     }
     _closePrintTip();
-    _doPrint();
+    print();
   };
 }
 
 async function tryExport(fmt) {
-  // Downloads are unlimited for everyone, so there is nothing to count or gate here.
   if (fmt === 'pdf') {
     try {
       const rendered = await downloadAuthoritativePdf();
       if (!rendered) {
         if (typeof toast === 'function') toast('Saving via your browser. Choose "Save as PDF" as the destination.', { type: 'info', duration: 5000 });
-        printFrame();
+        printFrame('download_pdf', 'print_fallback');
+      } else {
+        _trackExport('download_pdf', 'server');
       }
-      _trackExport('download_pdf', rendered ? 'server' : 'print_fallback');
     } catch (e) {
       if (e && e.code === 'resume_too_large') {
         if (typeof toast === 'function') toast('Resume is large. Choose "Save as PDF" in the print dialog to save it.', { type: 'info', duration: 5000 });
-        printFrame();
-        _trackExport('export_print', 'too_large');
+        printFrame('export_print', 'too_large');
       } else {
         if (typeof toast === 'function') toast(e.message || 'PDF export failed. Please try again.', { type: 'error' });
         return;

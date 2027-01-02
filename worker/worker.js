@@ -1092,7 +1092,7 @@ async function adminListUsers(req, env) {
     oauth: u.oauth ? "google" : null,
     name: u.name || null,
     geo: u.geo ? { country: u.geo.country || null } : null,   // country only; city stays server-side
-    downloadsUsed: u.downloadsUsed || 0,
+    downloadsUsed: _adminExportCount(u),
     attribution: u.attribution || null,
     // Additive: true only when the key the delete endpoint builds from this email
     // (trim + lowercase) is exactly this record's storage key.
@@ -1140,6 +1140,8 @@ async function adminUserDetail(req, env) {
   const consent = rawConsent ? parse(rawConsent) : null;
   const testi = rawTesti ? parse(rawTesti) : null;
   const site = rawSite ? parse(rawSite) : null;
+  const features = counts(u.features);
+  if (features) delete features.export_template; // older records also stored this aggregate event
   return { user: {
     email: u.email,
     name: str(u.name),
@@ -1154,8 +1156,8 @@ async function adminUserDetail(req, env) {
     days: Array.isArray(u.days) ? u.days.filter(d => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)).slice(-60) : null,
     aiUseCount: num(u.aiUseCount),
     aiFeatures: counts(u.aiFeatures),
-    features: counts(u.features),
-    downloadsUsed: num(u.downloadsUsed),
+    features,
+    downloadsUsed: _adminExportCount(u),
     firstAiAt: num(u.firstAiAt),
     firstExportAt: num(u.firstExportAt),
     outcomes: Array.isArray(u.interviewWins)
@@ -1283,6 +1285,30 @@ function _weekStart(day) {
   return _dayOffset(day, -((dow + 6) % 7));               // Monday
 }
 const EXPORT_EVENTS = new Set(["download_pdf", "export_gdoc", "export_print"]);
+// Admin keeps the old API field names for cached clients. The old quota counter
+// and format events overlapped, so only the excess can contribute to the baseline.
+function _recordedExports(u) {
+  const f = u.features ?? {};
+  if (typeof f !== "object" || Array.isArray(f)) return null;
+  let total = 0, recorded = false;
+  for (const name of EXPORT_EVENTS) {
+    const n = f[name];
+    if (n == null) continue;
+    if (!Number.isSafeInteger(n) || n < 0) return null;
+    recorded = true;
+    total += n;
+  }
+  return Number.isSafeInteger(total) ? (recorded ? total : undefined) : null;
+}
+function _adminExportCount(u) {
+  const tracked = _recordedExports(u);
+  const legacy = Number.isSafeInteger(u.downloadsUsed) && u.downloadsUsed >= 0 ? u.downloadsUsed : null;
+  if (tracked === undefined) return legacy;
+  if (tracked === null) return null;
+  const offset = u.legacyExportOffset ?? 0;
+  if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(tracked + offset)) return null;
+  return Math.max(legacy ?? 0, tracked + offset);
+}
 function _hasExported(u) {
   const f = u.features || {};
   return (Number(u.downloadsUsed) || 0) > 0 || Number(f.download_pdf) > 0 || Number(f.export_gdoc) > 0 || Number(f.export_print) > 0;
@@ -1634,11 +1660,10 @@ async function adminAnalytics(req, env) {
         if ((Number(u.aiFeatures[k]) || 0) > 0) usersByFeature[k] = (usersByFeature[k] || 0) + 1;
       }
     }
-    const dl = Number(u.downloadsUsed) || 0;
+    const dl = _adminExportCount(u) ?? 0;
     totalDownloads += dl;
     if (dl > 0) everDownloaded++;
-    const features = u.features || {};
-    const hasExported = dl > 0 || Number(features.download_pdf) > 0 || Number(features.export_gdoc) > 0 || Number(features.export_print) > 0;
+    const hasExported = _hasExported(u);
     if (hasExported) exportedUsers++;
     if (u.aiUsed) usedAi++;
     if (u.aiUsed || hasExported) activated++;
@@ -1851,6 +1876,7 @@ async function adminAnalytics(req, env) {
   for (const u of records) {
     if (!u.features) continue;
     for (const k in u.features) {
+      if (k === "export_template") continue;
       if ((Number(u.features[k]) || 0) > 0) usersByNonAiFeature[k] = (usersByNonAiFeature[k] || 0) + 1;
     }
   }
@@ -2884,7 +2910,15 @@ async function _bumpFeature(env, name, email) {
       const raw = await env.HIREFLOW_KV.get(`user:${email.toLowerCase()}`);
       if (raw) {
         const u = JSON.parse(raw);
-        if (EXPORT_EVENTS.has(name) && !_hasExported(u) && !u.firstExportAt) u.firstExportAt = Date.now();
+        if (EXPORT_EVENTS.has(name)) {
+          if (!_hasExported(u) && !u.firstExportAt) u.firstExportAt = Date.now();
+          // Freeze the historical gap before counting the next export, so each
+          // new event advances the displayed count even on legacy accounts.
+          if (Number.isSafeInteger(u.downloadsUsed) && u.downloadsUsed > 0 && u.legacyExportOffset == null) {
+            const tracked = _recordedExports(u) ?? 0;
+            if (u.downloadsUsed > tracked) u.legacyExportOffset = u.downloadsUsed - tracked;
+          }
+        }
         u.features = u.features || {};
         u.features[name] = (u.features[name] || 0) + 1;
         await env.HIREFLOW_KV.put(`user:${email.toLowerCase()}`, JSON.stringify(u));
@@ -2924,7 +2958,9 @@ async function trackFeature(req, env) {
   const variant = meta.variant ? String(meta.variant).toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 40) : null;
   const email = payload.email || null;
 
-  const tasks = [_bumpFeature(env, name, email)];
+  // The export page sends both requests together. Only the format may write
+  // the account, or the template write can overwrite the export.
+  const tasks = [_bumpFeature(env, name, name === "export_template" ? null : email)];
   if (variant) tasks.push(_bumpFeature(env, `${name}:${variant}`, null));
   await Promise.all(tasks);
   return { ok: true };

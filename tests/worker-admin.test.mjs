@@ -324,6 +324,34 @@ test('export variants are accepted as aggregate-only counters', async () => {
   assert.deepEqual(d.templateExports, { harvard: 1 });
   const u = JSON.parse(env.HIREFLOW_KV.m.get('user:t@example.test'));
   assert.equal('download_pdf:print_fallback' in (u.features || {}), false, 'variant never stored per user');
+  assert.deepEqual(u.features, { download_pdf: 1 }, 'template tracking must not rewrite the account');
+});
+
+test('one count per format event across admin list, detail and analytics, including older accounts', async () => {
+  const email = 'exports@example.test';
+  const token = await sign({ email, exp: Math.floor(Date.now() / 1000) + 3600 });
+  for (const [legacy, pdfs, expected] of [[0, 5, 5], [5, 5, 5], [7, 2, 7], [4, 0, 4], [0, 0, 0]]) {
+    const env = envWith(user(email, { downloadsUsed: legacy, features: { download_pdf: pdfs, export_template: 9, template_select: 10 } }));
+    const check = async n => {
+      const list = (await call(env, '/admin/users')).body;
+      const detail = (await call(env, '/admin/users/detail', { method: 'POST', body: { email, ref: list.users[0].deleteRef } })).body.user;
+      const d = (await call(env, '/admin/analytics')).body;
+      assert.deepEqual([list.users[0].downloadsUsed, detail.downloadsUsed, d.totalDownloads, d.avgDownloads], [n,n,n,n]);
+      assert.equal(d.everDownloaded, n ? 1 : 0);
+      assert.equal(d.exportedUsers, n ? 1 : 0);
+      assert.equal('export_template' in detail.features, false);
+      return d;
+    };
+    await check(expected);
+    const track = name => call(env, '/track', { method: 'POST', token, body: { name } });
+    await Promise.all([track('download_pdf'), track('export_template')]);
+    await check(expected + 1);
+    await track('export_gdoc');
+    await track('export_print');
+    const d = await check(expected + 3);
+    assert.equal(d.dailyBreakdown.at(-1).exports, 3, 'only new format events enter daily totals');
+    assert.equal(JSON.parse(env.HIREFLOW_KV.m.get('user:' + email)).downloadsUsed, legacy, 'no quota writes');
+  }
 });
 
 // ---- Outcome coverage and onboarding display buckets (synthetic data only) ----
